@@ -10,6 +10,7 @@ Documento de trabajo para el producto mínimo viable. No hay calendario: cada fa
 - Una hoja activa por análisis.
 - Solo lectura: DataPilot no modifica el libro.
 - Datos del libro: Office.js los lee y el backend local los procesa. El LLM recibe un resumen estructurado de resultados, no todas las filas.
+- El chat responde solo desde ese resumen: si la pregunta pide una cifra, la calcula código determinista, no el modelo.
 - Gráficos en el panel: **Recharts** (React + Fluent UI). No Plotly.
 
 ## Arquitectura (MVP)
@@ -27,13 +28,14 @@ LangGraph + Ollama (Qwen 4B o 9B)
 Panel React (Fluent UI + Recharts)
 ```
 
+El chat reutiliza el mismo camino: la pregunta entra por FastAPI y se responde con el resumen ya calculado. Una cifra la produce código determinista sobre el resumen; solo el texto lo redacta Ollama.
+
 Plataforma: Excel de escritorio en Windows. Manifiesto XML tradicional.
 
 ## Fuera de este MVP
 
 - Corregir datos o escribir en el libro.
 - Resaltar celdas o insertar gráficos en las hojas.
-- Chat conversacional.
 - Varias hojas o varios libros a la vez.
 - Informes exportables y cambio de modelo local desde la UI.
 - Excel en la web, Mac y distribución comercial.
@@ -141,20 +143,21 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 **Criterio de hecho:** valores atípicos conocidos se detectan; el método y la columna son visibles en el panel.
 
-## Fase 8 — Insights de IA
+## Fase 8 — Insights de IA y chat
 
 | | |
 |---|---|
 | Issue | DP-09 |
-| Entregable | Informe en lenguaje natural con evidencias |
+| Entregable | Informe en lenguaje natural con evidencias y chat sobre el resumen calculado |
 
 - LangGraph + Ollama (Qwen 4B o 9B según hardware).
 - El modelo recibe solo el resumen estructurado ya calculado.
 - Salida JSON con esquema, validada con Pydantic.
 - Cada conclusión incluye evidencias (métricas, periodos, columnas).
 - El contenido de las celdas se trata como datos, no como instrucciones.
+- Chat sobre el resumen: el modelo no ve las filas. Si la pregunta pide una cifra, la obtiene código determinista sobre el resumen y el modelo solo la explica; no se ejecuta código generado por el modelo.
 
-**Criterio de hecho:** las cifras del texto coinciden con el backend; no hay cantidades ni causas inventadas.
+**Criterio de hecho:** las cifras del texto coinciden con el backend y no hay cantidades ni causas inventadas; el chat responde con la cifra calculada y su fuente, y no responde con nada que no esté en el resumen.
 
 ## Fase 9 — Cierre de MVP
 
@@ -182,7 +185,7 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 | DP-06 | Crear el generador de gráficos | 5 |
 | DP-07 | Implementar la comparación temporal | 6 |
 | DP-08 | Incorporar detección de anomalías | 7 |
-| DP-09 | Integrar Ollama y LangGraph | 8 |
+| DP-09 | Integrar Ollama, LangGraph y el chat sobre el resumen | 8 |
 | DP-10 | Evaluación, pruebas y entrega | 9 |
 
 Las issues aún no están creadas. Este fichero es la fuente para abrirlas con `/delivery-workflow` cuando se pida.
