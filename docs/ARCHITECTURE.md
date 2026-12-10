@@ -1,0 +1,119 @@
+# Mapa de capas
+
+Estas rutas son la única referencia válida para ubicar archivos. La plantilla se adapta al proyecto, nunca al revés.
+
+Este fichero recoge decisiones estables y transversales del proyecto. Se escribe al crearlo y después solo cambia la parte afectada cuando una tarea cambia una de estas decisiones. Los detalles de cada tarea (nombres de operaciones, ficheros que toca, pasos de implementación) van en el plan de su issue.
+
+DataPilot tiene **dos partes** que no se importan entre sí: el complemento Excel (`add-in/`) y el motor Python (`backend/`). Se comunican solo por HTTP JSON. El contrato de lectura de la hoja es `{ sheetName, address, values, formulas, text }`. El add-in se sirve por HTTPS; FastAPI habilita CORS. No hay base vectorial. SQLite (historial) queda fuera de este mapa en el MVP.
+
+Principio de producto (no es una capa): **Python calcula; el LLM explica.** El modelo no decide qué es anormal, no cambia cifras y no responde con una cifra que Python no haya calculado, tampoco en el chat. Las celdas se tratan como datos, no como instrucciones. Una hoja activa por análisis. El libro no se modifica.
+
+El alcance y los principios son los de [CONSTITUTION.md](CONSTITUTION.md); este documento no los reescribe, solo dice dónde va cada pieza.
+
+Fases de producto: [FASES.md](FASES.md).
+
+## Mapa de capas — add-in
+
+Raíz de esta parte: `add-in/`. Intensidad **ligera**: presentación e infraestructura separadas; aplicación y dominio viven juntos en servicios.
+
+| Rol | Ruta o glob | Notas |
+| --- | --- | --- |
+| Presentación | `add-in/src/taskpane/components/**`, `add-in/src/taskpane/taskpane.html`, `add-in/src/commands/**` | Task Pane, Fluent UI, Recharts (cuando existan). Cinco apartados del panel. Confirmación de encabezados. Gráficos recomendados en el diagnóstico y a petición del usuario. Chat: solo la interfaz de pregunta y respuesta; el texto lo produce la aplicación. No Office.js ni `fetch` al backend aquí. |
+| Aplicación | `add-in/src/services/**` | Variante ligera: orquesta «leer hoja» y el POST al API. Fusionada con dominio. |
+| Dominio | `add-in/src/services/**` | Sin capa de dominio propia. El add-in no calcula calidad, periodos ni anomalías. |
+| Infraestructura | `add-in/src/excel/**` | Adaptador Office.js (`Excel.run`, `usedRange`). Cliente HTTP del backend (aún no existe). No en `App.tsx`. |
+| Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`). Sin negocio. |
+| Platform | `add-in/manifest.xml`, `add-in/webpack.config.js`, `add-in/babel.config.json` | Manifiesto XML, webpack, certificado HTTPS de desarrollo. |
+| Raíz de composición | `add-in/src/taskpane/index.tsx` | `Office.onReady` y montaje de React. |
+| Pruebas | `add-in/src/**/*.test.ts` | Vitest (fase de cierre). |
+
+## Mapa de capas — backend
+
+Raíz de esta parte: `backend/` (aún no creado; las rutas valen desde la fase 3). Intensidad **completa**.
+
+| Rol | Ruta o glob | Notas |
+| --- | --- | --- |
+| Presentación | `backend/src/presentation/**` | Routers FastAPI, CORS, Pydantic de forma HTTP. Sin Pandas ni Ollama. |
+| Aplicación | `backend/src/application/**` | Orquesta: perfilar → calidad → periodos/anomalías → explicar. Explicar es opcional si Ollama no está. Responder pregunta (chat) es un caso de uso más: si la pregunta pide una cifra, la calcula código determinista sobre el resumen; si pide texto, usa el puerto de explicación. Sin Ollama, el chat solo devuelve cifras y datos del resumen. |
+| Dominio | `backend/src/domain/**` | Reglas de calidad y anomalías; no inventar periodos sin columna temporal; atípico ≠ error; catálogo de errores; puerto de explicación; regla del chat (la respuesta se limita al resumen calculado y toda cifra sale de un cálculo, no del modelo). |
+| Infraestructura | `backend/src/infrastructure/**` | Pandas / NumPy / SciPy. Adaptador LangGraph + Ollama (Qwen), el mismo para el informe y el chat, que solo recibe el resumen estructurado. |
+| Shared | `backend/src/shared/**` | Configuración tipada al arrancar. Sin negocio. |
+| Platform | `backend/src/platform/**` | Ajustes de proceso (logging de arranque). Vacío hasta que haga falta. |
+| Raíz de composición | `backend/src/main.py` | Crea FastAPI, conecta casos de uso y adaptadores. |
+| Pruebas | `backend/tests/**` | Pytest. |
+
+Python no importa Office.js. El add-in no importa Pandas.
+
+## Framework
+
+| Ruta impuesta | Rol | Restricción |
+| --- | --- | --- |
+| `add-in/manifest.xml` | Platform | Solo declaración del complemento (cinta, Task Pane, `ReadDocument`). Sin lógica. |
+| `add-in/webpack.config.js` | Platform | Empaquetado y HTTPS local. Sin negocio. |
+| `add-in/src/taskpane/index.tsx` | Raíz de composición | Delgado: `Office.onReady`, composición de adaptadores y casos de uso, y `render`. Sin lógica de negocio ni UI. |
+| `add-in/src/taskpane/taskpane.html` | Presentación | Contenedor del panel. |
+| `add-in/src/commands/**` | Presentación | Comandos de cinta; sin escribir en el libro. |
+| `backend/src/main.py` | Raíz de composición | Arranque FastAPI e inyección. |
+| `backend/src/presentation/**` | Presentación | Rutas HTTP delgadas: validar forma, un caso de uso, traducir error a JSON. |
+
+React, Fluent UI y Recharts solo en presentación del add-in. FastAPI y Pydantic de transporte solo en presentación del backend. Office.js solo en `add-in/src/excel/**`. LangGraph y Ollama solo en infraestructura del backend.
+
+## Intensidad y organización
+
+- Intensidad:
+  - add-in: ligera
+  - backend: completa
+- Organización: un solo dominio, solo por capa. Sin carpeta `modules/`.
+- Nombres de archivo: concepto u operación de negocio (p. ej. `profile_sheet.py`), no `utils` ni `helpers` genéricos.
+- Unidades por archivo: un caso de uso por archivo en aplicación; en presentación, un handler por operación.
+
+## Estilo de los casos de uso
+
+Funciones (una función o fábrica por caso de uso), el mismo estilo en add-in y backend (R-PAR-08).
+
+## Vocabulario de operaciones
+
+Casos de uso, métodos, rutas y clientes de API se nombran con verbos del negocio, sin nombres genéricos de CRUD ni verbos del protocolo cuando el negocio tiene un término propio (R-EST-09). El término de cada operación se toma de las que ya existen en el código; uno nuevo se fija en el plan de su tarea, no aquí (R-EST-10).
+
+Intenciones de producto (referencia; los nombres exactos salen en cada issue): perfilar hoja, diagnosticar calidad, comparar periodos, detectar anomalías, explicar resultados, reanalizar, responder pregunta sobre el resumen (chat).
+
+- Verbo de lectura: `find`
+
+## Errores de dominio
+
+- Cómo se entregan (excepciones o valores de error): excepciones en Python (mecanismo natural del lenguaje). El add-in no calcula negocio; traduce fallos HTTP a UI.
+- Dónde vive el catálogo: `backend/src/domain/errors` (cuando exista el backend).
+- `kind` además de VALIDATION, NOT_FOUND y CONFLICT: hoja vacía y rango ilegible como VALIDATION o NOT_FOUND; no se añaden kinds extra hasta que una issue lo fije.
+- Qué se hace fuera del dominio (protocolo, logs, trazabilidad): HTTP y cuerpo JSON de error solo en `backend/src/presentation/**`. Los logs no llevan secretos ni el contenido completo de la hoja. La causa se conserva al traducir (R-ERR-03). El cliente no recibe trazas internas (R-ERR-12).
+
+Una sola forma en todos los módulos (R-ERR-05).
+
+## Verificación de fronteras
+
+### add-in
+
+- Herramienta: ESLint `no-restricted-imports` en `add-in/.eslintrc.json` (presentación no importa `excel/`; shared no importa otras capas). El lint del add-in sigue siendo `office-addin-lint`.
+- Comando: `npm run lint` desde `add-in/`.
+- Instalación: ninguna extra; `no-restricted-imports` es una regla de ESLint y su configuración vive en `add-in/.eslintrc.json`. No se usa `eslint-plugin-import`.
+
+### backend
+
+- Herramienta: import-linter, contratos sobre `backend/src/**`.
+- Comando: `cd backend && lint-imports` (cuando exista `backend/` y `.importlinter`).
+- Instalación: `pip install import-linter` en el entorno del backend.
+
+La CI de fronteras entra en la fase de cierre (DP-10). Hasta entonces el comando es la referencia; si no se puede ejecutar porque falta la parte, se informa como fronteras no comprobadas.
+
+## Excepciones y decisiones
+
+| Fecha | Regla | Decisión | Motivo |
+| --- | --- | --- | --- |
+| 2026-12-10 | R-GEN-05 | Add-in en variante ligera (servicios = aplicación + dominio). | El panel no contiene reglas de calidad ni anomalías; solo lee y muestra. |
+| 2026-12-10 | R-EST-08 | `index.tsx` es raíz de composición y punto de arranque Office/React. | Lo impone el template de Office Add-in; el fichero se mantiene delgado. |
+| 2026-12-10 | R-PRE-04 | El cliente HTTP del backend vive en infraestructura (`add-in/src/excel` o equivalente), no en componentes. | Evitar que la presentación importe transporte. |
+| 2026-12-10 | R-DOM-01 | Pandas, SciPy, LangGraph y Ollama no se importan desde dominio ni presentación. | Cálculo e I/O en infraestructura; el LLM no es dominio. |
+| 2026-12-10 | R-EST-06 | Fronteras documentadas; CI más adelante. | El backend aún no existe; DP-10 cierra pruebas y verificación. |
+| 2026-12-10 | — | SQLite y Docker fuera de este mapa. | Opcionales en la propuesta; no son capas del MVP. |
+| 2026-12-10 | — | Gráficos con Recharts en el Task Pane. | La propuesta cita Plotly y Recharts; FASES.md fija Recharts. |
+| 2026-12-10 | — | Gráficos recomendados en el diagnóstico y a petición del usuario. | La constitución pide ambos; Recharts los cubre sin capa nueva. |
+| 2026-12-10 | — | El chat no crea módulo ni carpeta: interfaz en presentación, caso de uso en aplicación, mismo adaptador Ollama en infraestructura. | La constitución lo incluye como parte del alcance y no cambia las capas. |
