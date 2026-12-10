@@ -4,6 +4,8 @@ Complemento de Microsoft Excel (Task Pane) que analiza la hoja activa con cálcu
 
 Fases del MVP, criterios de hecho y mapeo de issues: [docs/FASES.md](docs/FASES.md).
 
+Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Estado
 
 - **Add-in (Fase 1):** scaffold en [`add-in/`](add-in/); ver [add-in/README.md](add-in/README.md).
