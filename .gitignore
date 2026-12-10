@@ -18,3 +18,10 @@ Desktop.ini
 .vscode/
 *.log
 data/
+
+# APM / delivery-workflow (regenerar con apm install)
+apm_modules/
+.agents/
+.cursor/
+.opencode/
+opencode.json

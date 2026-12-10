@@ -1,0 +1,51 @@
+{
+  "plugins": [
+    "office-addins"
+  ],
+  "extends": [
+    "plugin:office-addins/react"
+  ],
+  "overrides": [
+    {
+      "files": ["src/taskpane/components/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/excel/**", "../excel/*", "../../excel/*", "@excel", "@excel/*"],
+                "message": "La presentación no importa infraestructura Office.js."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/taskpane/**",
+                  "**/excel/**",
+                  "**/services/**",
+                  "**/commands/**",
+                  "@excel",
+                  "@excel/*",
+                  "@services",
+                  "@services/*"
+                ],
+                "message": "Shared no importa otras capas."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
