@@ -4,9 +4,12 @@ Complemento de Microsoft Excel (Task Pane) que analiza la hoja activa con cálcu
 
 Fases del MVP, criterios de hecho y mapeo de issues: [docs/FASES.md](docs/FASES.md).
 
+Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Estado
 
-Esqueleto para desarrollo local. Aún no hay add-in ni backend; el orden de trabajo está en [docs/FASES.md](docs/FASES.md).
+- **Add-in (Fase 1):** scaffold en [`add-in/`](add-in/); ver [add-in/README.md](add-in/README.md).
+- **Backend:** pendiente (a partir de la fase 3 en [docs/FASES.md](docs/FASES.md)).
 
 ## Entorno local
 
@@ -14,6 +17,17 @@ Esqueleto para desarrollo local. Aún no hay add-in ni backend; el orden de trab
 git clone https://github.com/josemii01/DataPilot.git
 cd DataPilot
 ```
+
+### Complemento Excel
+
+```bash
+cd add-in
+npm install
+npx office-addin-dev-certs install
+npm start
+```
+
+En Excel (Windows), pestaña **Inicio** → **DataPilot** → **Abrir panel**.
 
 ## Delivery workflow (APM)
 
