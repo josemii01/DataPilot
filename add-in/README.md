@@ -63,10 +63,18 @@ npm run validate
 npm run build
 ```
 
-## Alcance actual (Fase 1 / DP-01)
+## Estructura (`docs/ARCHITECTURE.md`)
 
-- Panel lateral con pantalla de bienvenida.
-- Permiso `ReadDocument` en el manifiesto; no se escribe en la hoja.
-- Sin lectura Office.js ni llamadas al backend (fases siguientes).
+- `src/taskpane/components/` — presentación (Fluent UI). No importa Office.js.
+- `src/services/` — casos de uso ligeros (orquestan puertos).
+- `src/excel/` — adaptador Office.js (solo lectura).
+- `src/shared/` — tipos del payload de la hoja.
+- `src/taskpane/index.tsx` — raíz de composición.
+
+## Alcance actual
+
+- Panel lateral con pantalla de bienvenida (aún no llama a `findActiveSheet`).
+- Permiso `ReadDocument`; no se escribe en la hoja.
+- Sin llamadas al backend.
 
 Basado en la plantilla [Office-Addin-TaskPane-React](https://github.com/OfficeDev/Office-Addin-TaskPane-React).

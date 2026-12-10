@@ -16,6 +16,12 @@
       "es7",
       "dom"
     ],
+    "baseUrl": ".",
+    "paths": {
+      "@shared/*": ["src/shared/*"],
+      "@services/*": ["src/services/*"],
+      "@excel/*": ["src/excel/*"]
+    }
   },
   "exclude": [
     "node_modules"

@@ -1,5 +1,6 @@
 /* eslint-disable no-undef */
 
+const path = require("path");
 const devCerts = require("office-addin-dev-certs");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
@@ -31,6 +32,11 @@ module.exports = async (env, options) => {
     },
     resolve: {
       extensions: [".ts", ".tsx", ".html", ".js"],
+      alias: {
+        "@shared": path.resolve(__dirname, "src/shared"),
+        "@services": path.resolve(__dirname, "src/services"),
+        "@excel": path.resolve(__dirname, "src/excel"),
+      },
     },
     module: {
       rules: [
