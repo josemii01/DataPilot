@@ -1,7 +1,8 @@
 """Ruta HTTP del diagnóstico de calidad de la hoja.
 
 Valida la forma del payload de siete campos y traduce el diagnóstico a JSON.
-Sin Pandas y sin reglas de dominio: el cálculo vive en las capas de dentro.
+Sin Pandas ni cálculo: toma del dominio el catálogo de tipos de incidencia
+para que el contrato HTTP no pueda divergir de él.
 """
 
 from __future__ import annotations
@@ -13,15 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from src.application.diagnose_quality import QualityIssue, SheetQuality
 from src.application.sheet_payload import SheetPayload
+from src.domain.quality_rules import QUALITY_ISSUE_TYPES
 from src.presentation.sheet_payload_request import SheetPayloadRequest
 
-QualityIssueType = Literal[
-    "empty-cell",
-    "duplicate-row",
-    "excel-error",
-    "wrong-type",
-    "inconsistent-category",
-]
+QualityIssueType = Literal[*QUALITY_ISSUE_TYPES]
 
 
 class QualityIssueResponse(BaseModel):

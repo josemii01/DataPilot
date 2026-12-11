@@ -2,7 +2,8 @@ export type QualityIssueType =
   "empty-cell" | "duplicate-row" | "excel-error" | "wrong-type" | "inconsistent-category";
 
 // Mismo catálogo y orden que QUALITY_ISSUE_TYPES en
-// backend/src/domain/quality_rules.py: cambiar los dos sitios a la vez.
+// backend/src/domain/quality_rules.py, del que deriva el Literal del router
+// HTTP. Cambiar los dos sitios a la vez.
 export const QUALITY_ISSUE_TYPES: QualityIssueType[] = [
   "empty-cell",
   "duplicate-row",

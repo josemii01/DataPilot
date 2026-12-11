@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from fastapi.testclient import TestClient
 
+from src.domain.quality_rules import QUALITY_ISSUE_TYPES
+from src.presentation.quality_router import QualityIssueType
+
 QUALITY_PATH = "/quality"
 PANEL_ORIGIN = "https://localhost:3000"
 FOREIGN_ORIGIN = "https://example.com"
-ISSUE_TYPES = (
-    "empty-cell",
-    "duplicate-row",
-    "excel-error",
-    "wrong-type",
-    "inconsistent-category",
-)
+ISSUE_TYPES = QUALITY_ISSUE_TYPES
+
+
+def test_router_issue_types_come_from_the_domain_catalog() -> None:
+    assert get_args(QualityIssueType) == QUALITY_ISSUE_TYPES
 
 
 def grid_payload(

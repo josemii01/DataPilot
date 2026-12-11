@@ -13,8 +13,8 @@ from typing import Sequence
 
 from src.domain.column_type import is_empty_cell
 
-# Catálogo compartido: mantener el mismo orden y los mismos ids en
-# add-in/src/shared/sheetQuality.ts y, por derivación, en el panel.
+# Catálogo compartido: el router HTTP deriva su Literal de esta tupla y el
+# add-in mantiene el mismo orden e ids en src/shared/sheetQuality.ts.
 QUALITY_ISSUE_TYPES = (
     "empty-cell",
     "duplicate-row",
@@ -65,7 +65,11 @@ def category_key(label: str) -> str:
 
 
 def rows_are_equal(left: Sequence[object], right: Sequence[object]) -> bool:
-    """Dos filas son iguales si coinciden celda a celda, con los vacíos como uno solo."""
+    """Dos filas son iguales si coinciden celda a celda, con los vacíos como uno solo.
+
+    Se mantiene como regla pura de comparación; la detección de duplicados del
+    caso de uso no la usa: indexa las filas con `comparable_cell` en un dict.
+    """
     length = max(len(left), len(right))
     return all(
         comparable_cell(left, index) == comparable_cell(right, index)
