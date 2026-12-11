@@ -103,3 +103,9 @@ def test_the_alias_does_not_reach_longer_labels() -> None:
 
 def test_rows_with_a_number_and_its_text_are_not_equal() -> None:
     assert not rows_are_equal([1, "Madrid"], ["1", "Madrid"])
+
+
+def test_rows_with_a_boolean_and_a_number_are_not_equal() -> None:
+    assert not rows_are_equal([True, "Madrid"], [1, "Madrid"])
+    assert not rows_are_equal([False], [0])
+    assert rows_are_equal([True], [True])

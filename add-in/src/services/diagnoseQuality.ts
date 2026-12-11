@@ -1,16 +1,9 @@
 import type { SheetPayload } from "../shared/sheetPayload";
+import { QUALITY_ISSUE_TYPES } from "../shared/sheetQuality";
 import type { QualityIssue, QualityIssueType, SheetQuality } from "../shared/sheetQuality";
 import { QualityRequestError } from "./qualityRequestError";
 
 export type DiagnoseQuality = (payload: SheetPayload) => Promise<SheetQuality>;
-
-const QUALITY_ISSUE_TYPES: QualityIssueType[] = [
-  "empty-cell",
-  "duplicate-row",
-  "excel-error",
-  "wrong-type",
-  "inconsistent-category",
-];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

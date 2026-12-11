@@ -18,6 +18,7 @@ import {
 } from "@fluentui/react-components";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { ColumnProfile, ColumnType, SheetProfile } from "../../shared/sheetProfile";
+import { QUALITY_ISSUE_TYPES } from "../../shared/sheetQuality";
 import type { QualityIssueType, SheetQuality } from "../../shared/sheetQuality";
 import { detectHeader } from "../../services/detectHeader";
 import type { HeaderState } from "../../services/detectHeader";
@@ -52,14 +53,6 @@ const QUALITY_ISSUE_LABELS: Record<QualityIssueType, string> = {
   "wrong-type": "Tipo incorrecto",
   "inconsistent-category": "Categoría inconsistente",
 };
-
-const QUALITY_ISSUE_TYPES: QualityIssueType[] = [
-  "empty-cell",
-  "duplicate-row",
-  "excel-error",
-  "wrong-type",
-  "inconsistent-category",
-];
 
 const QUALITY_ISSUE_COLORS: Record<
   QualityIssueType,

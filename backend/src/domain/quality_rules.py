@@ -13,6 +13,8 @@ from typing import Sequence
 
 from src.domain.column_type import is_empty_cell
 
+# Catálogo compartido: mantener el mismo orden y los mismos ids en
+# add-in/src/shared/sheetQuality.ts y, por derivación, en el panel.
 QUALITY_ISSUE_TYPES = (
     "empty-cell",
     "duplicate-row",
@@ -66,13 +68,18 @@ def rows_are_equal(left: Sequence[object], right: Sequence[object]) -> bool:
     """Dos filas son iguales si coinciden celda a celda, con los vacíos como uno solo."""
     length = max(len(left), len(right))
     return all(
-        _comparable_cell(left, index) == _comparable_cell(right, index)
+        comparable_cell(left, index) == comparable_cell(right, index)
         for index in range(length)
     )
 
 
-def _comparable_cell(row: Sequence[object], index: int) -> object:
+def comparable_cell(row: Sequence[object], index: int) -> object:
+    """Celda comparable: vacíos como None y booleanos marcados para no igualarlos a 1 y 0."""
     if index >= len(row):
         return None
     value = row[index]
-    return None if is_empty_cell(value) else value
+    if is_empty_cell(value):
+        return None
+    if isinstance(value, bool):
+        return (True, value)
+    return (False, value)

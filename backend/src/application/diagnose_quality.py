@@ -11,8 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Callable
-
 from src.application.sheet_payload import SheetPayload
 from src.domain.column_type import (
     ColumnType,
@@ -24,6 +22,7 @@ from src.domain.column_type import (
 from src.domain.quality_rules import (
     QUALITY_ISSUE_TYPES,
     category_key,
+    comparable_cell,
     is_excel_error,
     text_represents_number,
 )
@@ -59,9 +58,6 @@ class SheetQuality:
     address: str
     summary: Mapping[str, int]
     issues: tuple[QualityIssue, ...]
-
-
-DiagnoseQuality = Callable[[SheetPayload], SheetQuality]
 
 
 def diagnose_quality(payload: SheetPayload, date_text: DateTextParser) -> SheetQuality:
@@ -169,8 +165,7 @@ def _duplicate_issue(
     """Incidencia de una fila que repite los valores de otra anterior."""
     row = _grid_row(payload.values, row_index)
     current = tuple(
-        None if is_empty_cell(value) else value
-        for value in (cell_at(row, index) for index in range(payload.column_count))
+        comparable_cell(row, index) for index in range(payload.column_count)
     )
     original_row = seen_rows.get(current)
     if original_row is None:
