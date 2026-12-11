@@ -8,7 +8,7 @@ Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](
 
 ## Estado
 
-- **Add-in (fases 2 a 4):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
+- **Add-in (fases 2 a 5):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); con el perfil listo, añade la sección de gráficos: recomienda un tipo según las columnas y permite elegir entre líneas, barras, circular, histograma y dispersión, dibujados en el panel sin peticiones nuevas al backend; con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
 - **Backend (fases 3 y 4):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; y `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; ver [docs/FASES.md](docs/FASES.md).
 
 ## Entorno local

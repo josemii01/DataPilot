@@ -1,5 +1,6 @@
 import * as React from "react";
 import Header from "./Header";
+import ChartSection from "./ChartSection";
 import {
   Badge,
   Button,
@@ -392,6 +393,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 )}
               </section>
             ) : null}
+
+            {profileStatus === "ready" && profile ? <ChartSection payload={payload} profile={profile} /> : null}
 
             {isTrimmed ? (
               <Text className={styles.note}>
