@@ -8,7 +8,7 @@ Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](
 
 ## Estado
 
-- **Add-in (Fase 1):** scaffold en [`add-in/`](add-in/); ver [add-in/README.md](add-in/README.md).
+- **Add-in (Fase 2):** lee la hoja activa y la muestra en el panel, sin backend; ver [add-in/README.md](add-in/README.md).
 - **Backend:** pendiente (a partir de la fase 3 en [docs/FASES.md](docs/FASES.md)).
 
 ## Entorno local

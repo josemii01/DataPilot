@@ -4,7 +4,7 @@ Estas rutas son la única referencia válida para ubicar archivos. La plantilla 
 
 Este fichero recoge decisiones estables y transversales del proyecto. Se escribe al crearlo y después solo cambia la parte afectada cuando una tarea cambia una de estas decisiones. Los detalles de cada tarea (nombres de operaciones, ficheros que toca, pasos de implementación) van en el plan de su issue.
 
-DataPilot tiene **dos partes** que no se importan entre sí: el complemento Excel (`add-in/`) y el motor Python (`backend/`). Se comunican solo por HTTP JSON. El contrato de lectura de la hoja es `{ sheetName, address, values, formulas, text }`. El add-in se sirve por HTTPS; FastAPI habilita CORS. No hay base vectorial. SQLite (historial) queda fuera de este mapa en el MVP.
+DataPilot tiene **dos partes** que no se importan entre sí: el complemento Excel (`add-in/`) y el motor Python (`backend/`). Se comunican solo por HTTP JSON. El contrato de lectura de la hoja es `{ sheetName, address, values, formulas, text, rowCount, columnCount }`, leído con `getUsedRangeOrNullObject(true)`: solo celdas visibles del rango usado. El add-in se sirve por HTTPS; FastAPI habilita CORS. No hay base vectorial. SQLite (historial) queda fuera de este mapa en el MVP.
 
 Principio de producto (no es una capa): **Python calcula; el LLM explica.** El modelo no decide qué es anormal, no cambia cifras y no responde con una cifra que Python no haya calculado, tampoco en el chat. Las celdas se tratan como datos, no como instrucciones. Una hoja activa por análisis. El libro no se modifica.
 
@@ -19,7 +19,7 @@ Raíz de esta parte: `add-in/`. Intensidad **ligera**: presentación e infraestr
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `add-in/src/taskpane/components/**`, `add-in/src/taskpane/taskpane.html`, `add-in/src/commands/**` | Task Pane, Fluent UI, Recharts (cuando existan). Cinco apartados del panel. Confirmación de encabezados. Gráficos recomendados en el diagnóstico y a petición del usuario. Chat: solo la interfaz de pregunta y respuesta; el texto lo produce la aplicación. No Office.js ni `fetch` al backend aquí. |
-| Aplicación | `add-in/src/services/**` | Variante ligera: orquesta «leer hoja» y el POST al API. Fusionada con dominio. |
+| Aplicación | `add-in/src/services/**` | Variante ligera: orquesta «leer hoja» (`findActiveSheet.ts`); servicios de lectura `sheetReadError.ts`, `detectHeader.ts`, `findSheetTable.ts`. Fusionada con dominio. |
 | Dominio | `add-in/src/services/**` | Sin capa de dominio propia. El add-in no calcula calidad, periodos ni anomalías. |
 | Infraestructura | `add-in/src/excel/**` | Adaptador Office.js (`Excel.run`, `usedRange`). Cliente HTTP del backend (aún no existe). No en `App.tsx`. |
 | Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`). Sin negocio. |
@@ -81,8 +81,8 @@ Intenciones de producto (referencia; los nombres exactos salen en cada issue): p
 
 ## Errores de dominio
 
-- Cómo se entregan (excepciones o valores de error): excepciones en Python (mecanismo natural del lenguaje). El add-in no calcula negocio; traduce fallos HTTP a UI.
-- Dónde vive el catálogo: `backend/src/domain/errors` (cuando exista el backend).
+- Cómo se entregan (excepciones o valores de error): excepciones en Python (mecanismo natural del lenguaje). El add-in no calcula negocio; su adaptador de lectura lanza `SheetReadError` con los códigos `empty-sheet` (hoja vacía) e `invalid-range` (rango ilegible), y el panel los presenta.
+- Dónde vive el catálogo: el catálogo de esta sección es el del backend, `backend/src/domain/errors`, que aún no existe; el add-in solo tiene el error tipado de lectura en `add-in/src/services/sheetReadError.ts`.
 - `kind` además de VALIDATION, NOT_FOUND y CONFLICT: hoja vacía y rango ilegible como VALIDATION o NOT_FOUND; no se añaden kinds extra hasta que una issue lo fije.
 - Qué se hace fuera del dominio (protocolo, logs, trazabilidad): HTTP y cuerpo JSON de error solo en `backend/src/presentation/**`. Los logs no llevan secretos ni el contenido completo de la hoja. La causa se conserva al traducir (R-ERR-03). El cliente no recibe trazas internas (R-ERR-12).
 

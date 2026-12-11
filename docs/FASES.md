@@ -17,7 +17,7 @@ Documento de trabajo para el producto mínimo viable. No hay calendario: cada fa
 
 ```text
 Excel (Add-in Task Pane)
-  Office.js → payload { sheetName, address, values, formulas, text }
+  Office.js → payload { sheetName, address, values, formulas, text, rowCount, columnCount }
        ↓ HTTPS + CORS
 FastAPI (Pydantic)
        ↓
@@ -188,4 +188,4 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 | DP-09 | Integrar Ollama, LangGraph y el chat sobre el resumen | 8 |
 | DP-10 | Evaluación, pruebas y entrega | 9 |
 
-Las issues aún no están creadas. Este fichero es la fuente para abrirlas con `/delivery-workflow` cuando se pida.
+Este fichero es la fuente para abrir con `/delivery-workflow` las issues de esta tabla cuando se pida.

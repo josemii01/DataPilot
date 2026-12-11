@@ -7,7 +7,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 ## Documentos
 
 - [README.md](README.md): requisitos, comandos y uso local.
-- [docs/CONSTITUTION.md](docs/CONSTITUTION.md): objetivo, alcance, principios y datos personales.
+- [docs/CONSTITUTION.md](docs/CONSTITUTION.md): objetivo, alcance y principios.
 - [docs/FASES.md](docs/FASES.md): fases del MVP y límites de cada una.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): capas, módulos y fronteras.
 
