@@ -25,7 +25,6 @@ from src.domain.quality_rules import (
     QUALITY_ISSUE_TYPES,
     category_key,
     is_excel_error,
-    rows_are_equal,
     text_represents_number,
 )
 from src.domain.sheet_profile import cell_at, column_names
@@ -74,7 +73,7 @@ def diagnose_quality(payload: SheetPayload, date_text: DateTextParser) -> SheetQ
     )
     column_types = _column_types(payload, date_text)
     located: list[_LocatedIssue] = []
-    seen_rows: list[tuple[int, Sequence[object]]] = []
+    seen_rows: dict[tuple[object, ...], int] = {}
     for row_index in range(FIRST_DATA_ROW, payload.row_count):
         located.extend(_cell_issues(payload, names, column_types, row_index))
         duplicate = _duplicate_issue(payload, row_index, seen_rows)
@@ -165,22 +164,25 @@ def _cell_issue(
 def _duplicate_issue(
     payload: SheetPayload,
     row_index: int,
-    seen_rows: list[tuple[int, Sequence[object]]],
+    seen_rows: dict[tuple[object, ...], int],
 ) -> _LocatedIssue | None:
     """Incidencia de una fila que repite los valores de otra anterior."""
-    current = _grid_row(payload.values, row_index) or ()
-    for original_row, seen in seen_rows:
-        if not rows_are_equal(current, seen):
-            continue
-        issue = QualityIssue(
-            type="duplicate-row",
-            column="",
-            row=row_index + 1,
-            reason=f"Repite los valores de la fila {original_row}.",
-        )
-        return (row_index + 1, NO_COLUMN_INDEX, _ISSUE_TYPE_ORDER[issue.type]), issue
-    seen_rows.append((row_index + 1, current))
-    return None
+    row = _grid_row(payload.values, row_index)
+    current = tuple(
+        None if is_empty_cell(value) else value
+        for value in (cell_at(row, index) for index in range(payload.column_count))
+    )
+    original_row = seen_rows.get(current)
+    if original_row is None:
+        seen_rows[current] = row_index + 1
+        return None
+    issue = QualityIssue(
+        type="duplicate-row",
+        column="",
+        row=row_index + 1,
+        reason=f"Repite los valores de la fila {original_row}.",
+    )
+    return (row_index + 1, NO_COLUMN_INDEX, _ISSUE_TYPE_ORDER[issue.type]), issue
 
 
 def _category_issues(
