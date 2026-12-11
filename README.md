@@ -52,7 +52,13 @@ cd backend
 .venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"
 ```
 
-El panel llama a `https://localhost:8000/profile`; con el motor parado, el aviso «Motor local no disponible» ofrece reintentar.
+El host y el puerto se pasan a uvicorn con `--host` y `--port`: las variables `DATAPILOT_HOST` y `DATAPILOT_PORT` no cambian el arranque. Si el panel no usa el puerto 3000, permite su origen antes de arrancar:
+
+```powershell
+$env:DATAPILOT_CORS_ORIGINS = "https://localhost:3000,https://localhost:3001"
+```
+
+El panel llama a `https://localhost:8000/profile`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
 
 ## Delivery workflow (APM)
 
