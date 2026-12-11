@@ -25,7 +25,7 @@ Raíz de esta parte: `add-in/`. Intensidad **ligera**: presentación e infraestr
 | Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`). Sin negocio. |
 | Platform | `add-in/manifest.xml`, `add-in/webpack.config.js`, `add-in/babel.config.json` | Manifiesto XML, webpack, certificado HTTPS de desarrollo. |
 | Raíz de composición | `add-in/src/taskpane/index.tsx` | `Office.onReady` y montaje de React. |
-| Pruebas | `add-in/src/**/*.test.ts` | Vitest (fase de cierre). |
+| Pruebas | `add-in/src/**/*.test.ts` | Vitest en entorno `node` desde la fase 2 para la lógica; los tests de UI se amplían en la fase de cierre. |
 
 ## Mapa de capas — backend
 
