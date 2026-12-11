@@ -87,9 +87,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     void readSheet();
   }, [readSheet]);
 
-  const headerState: HeaderState = payload ? detectHeader(payload) : "none";
+  const headerState = React.useMemo<HeaderState>(
+    () => (payload ? detectHeader(payload) : "none"),
+    [payload]
+  );
   const showsHeader = headerState === "certain" || headerAnswer === "header";
-  const table = payload ? findSheetTable(payload) : null;
+  const table = React.useMemo(() => (payload ? findSheetTable(payload) : null), [payload]);
   const isTrimmed =
     payload !== null &&
     table !== null &&
