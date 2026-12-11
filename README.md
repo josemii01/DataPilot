@@ -8,8 +8,8 @@ Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](
 
 ## Estado
 
-- **Add-in (fases 2 y 3):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y, con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
-- **Backend (fase 3):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; ver [docs/FASES.md](docs/FASES.md).
+- **Add-in (fases 2 a 4):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
+- **Backend (fases 3 y 4):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; y `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; ver [docs/FASES.md](docs/FASES.md).
 
 ## Entorno local
 
@@ -58,7 +58,7 @@ El host y el puerto se pasan a uvicorn con `--host` y `--port`: las variables `D
 $env:DATAPILOT_CORS_ORIGINS = "https://localhost:3000,https://localhost:3001"
 ```
 
-El panel llama a `https://localhost:8000/profile`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
+El panel llama a `https://localhost:8000/profile` y `https://localhost:8000/quality`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
 
 ## Delivery workflow (APM)
 

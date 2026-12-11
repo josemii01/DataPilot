@@ -72,15 +72,15 @@ npm test
 ## Estructura (`docs/ARCHITECTURE.md`)
 
 - `src/taskpane/components/` — presentación (Fluent UI). No importa Office.js.
-- `src/services/` — casos de uso ligeros (`findActiveSheet.ts`, `profileSheet.ts`), errores tipados (`sheetReadError.ts`, `profileRequestError.ts`) y reglas de lectura (`detectHeader.ts`, `findSheetTable.ts`).
-- `src/excel/` — adaptador Office.js (solo lectura) y cliente HTTP del backend (`httpProfileSheet.ts`).
-- `src/shared/` — tipos del payload de la hoja (`sheetPayload.ts`) y del perfil (`sheetProfile.ts`).
+- `src/services/` — casos de uso ligeros (`findActiveSheet.ts`, `profileSheet.ts`, `diagnoseQuality.ts`), errores tipados (`sheetReadError.ts`, `profileRequestError.ts`, `qualityRequestError.ts`) y reglas de lectura (`detectHeader.ts`, `findSheetTable.ts`).
+- `src/excel/` — adaptador Office.js (solo lectura) y clientes HTTP del backend (`httpProfileSheet.ts`, `httpDiagnoseQuality.ts`).
+- `src/shared/` — tipos del payload de la hoja (`sheetPayload.ts`), del perfil (`sheetProfile.ts`) y del diagnóstico de calidad (`sheetQuality.ts`).
 - `src/taskpane/index.tsx` — raíz de composición.
 
 ## Alcance actual
 
 - Panel lateral que lee la hoja activa al abrirse: muestra el rango con sus recuentos, una vista previa de la tabla (hasta 50 filas × 20 columnas) y la pregunta de encabezado cuando no hay certeza; en hoja vacía o rango ilegible ofrece «Leer de nuevo».
 - Permiso `ReadDocument`; no se escribe en la hoja.
-- Con el backend arrancado (`https://localhost:8000`), la hoja leída se envía a `POST /profile` y el panel pinta el perfil por columna: tipo, únicos y estadísticas; con el motor caído, «Motor local no disponible» con «Reintentar».
+- Con el backend arrancado (`https://localhost:8000`), la hoja leída se envía a `POST /profile` y `POST /quality`: el panel pinta el perfil por columna (tipo, únicos y estadísticas) y el diagnóstico de calidad (resumen por tipo y tabla de incidencias con tipo, columna, fila y motivo); «Reanalizar» vuelve a leer la hoja y repite ambos análisis; con el motor caído, muestra el aviso «Motor local no disponible» con «Reintentar».
 
 Basado en la plantilla [Office-Addin-TaskPane-React](https://github.com/OfficeDev/Office-Addin-TaskPane-React).

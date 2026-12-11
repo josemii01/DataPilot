@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Callable, Protocol, Sequence
 
+from src.application.sheet_payload import SheetPayload
 from src.domain.column_type import (
     ClassifiedCell,
     ColumnType,
@@ -20,19 +21,6 @@ from src.domain.column_type import (
     column_type_of,
 )
 from src.domain.sheet_profile import UNIQUE_SAMPLE_LIMIT, cell_at, column_names, unique_values
-
-
-@dataclass(frozen=True)
-class SheetPayload:
-    """Payload de siete campos con la hoja activa."""
-
-    sheet_name: str
-    address: str
-    values: tuple[tuple[object, ...], ...]
-    formulas: tuple[tuple[str, ...], ...]
-    text: tuple[tuple[str, ...], ...]
-    row_count: int
-    column_count: int
 
 
 @dataclass(frozen=True)

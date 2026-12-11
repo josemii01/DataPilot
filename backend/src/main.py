@@ -18,10 +18,13 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.application.profile_sheet import SheetPayload, SheetProfile, profile_sheet
+from src.application.diagnose_quality import SheetQuality, diagnose_quality
+from src.application.profile_sheet import SheetProfile, profile_sheet
+from src.application.sheet_payload import SheetPayload
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
 from src.infrastructure.pandas_date_text import PandasDateText
 from src.presentation.profile_router import create_profile_router
+from src.presentation.quality_router import create_quality_router
 from src.shared.config import load_settings
 
 
@@ -34,6 +37,9 @@ def create_app() -> FastAPI:
     def profile(payload: SheetPayload) -> SheetProfile:
         return profile_sheet(payload, date_text, column_statistics)
 
+    def quality(payload: SheetPayload) -> SheetQuality:
+        return diagnose_quality(payload, date_text)
+
     app = FastAPI(title="DataPilot")
     app.add_middleware(
         CORSMiddleware,
@@ -42,6 +48,7 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type"],
     )
     app.include_router(create_profile_router(profile))
+    app.include_router(create_quality_router(quality))
     return app
 
 

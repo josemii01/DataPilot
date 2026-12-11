@@ -1,0 +1,78 @@
+"""Ruta HTTP del diagnóstico de calidad de la hoja.
+
+Valida la forma del payload de siete campos y traduce el diagnóstico a JSON.
+Sin Pandas y sin reglas de dominio: el cálculo vive en las capas de dentro.
+"""
+
+from __future__ import annotations
+
+from typing import Callable, Literal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+
+from src.application.diagnose_quality import QualityIssue, SheetQuality
+from src.application.sheet_payload import SheetPayload
+from src.presentation.sheet_payload_request import SheetPayloadRequest
+
+QualityIssueType = Literal[
+    "empty-cell",
+    "duplicate-row",
+    "excel-error",
+    "wrong-type",
+    "inconsistent-category",
+]
+
+
+class QualityIssueResponse(BaseModel):
+    """Incidencia de calidad de una celda o de una fila."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    type: QualityIssueType
+    column: str
+    row: int
+    reason: str
+
+
+class SheetQualityResponse(BaseModel):
+    """Resumen por tipo e incidencias de la hoja."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    sheet_name: str = Field(alias="sheetName")
+    address: str
+    summary: dict[QualityIssueType, int]
+    issues: list[QualityIssueResponse]
+
+
+DiagnoseQuality = Callable[[SheetPayload], SheetQuality]
+
+
+def create_quality_router(diagnose_quality: DiagnoseQuality) -> APIRouter:
+    """Crea el router que sirve POST /quality con el caso de uso recibido."""
+    router = APIRouter()
+
+    @router.post("/quality", response_model=SheetQualityResponse)
+    def diagnose_quality_handler(payload: SheetPayloadRequest) -> SheetQualityResponse:
+        return _quality_response(diagnose_quality(payload.to_sheet_payload()))
+
+    return router
+
+
+def _quality_response(sheet_quality: SheetQuality) -> SheetQualityResponse:
+    return SheetQualityResponse(
+        sheet_name=sheet_quality.sheet_name,
+        address=sheet_quality.address,
+        summary=dict(sheet_quality.summary),
+        issues=[_issue_response(issue) for issue in sheet_quality.issues],
+    )
+
+
+def _issue_response(issue: QualityIssue) -> QualityIssueResponse:
+    return QualityIssueResponse(
+        type=issue.type,
+        column=issue.column,
+        row=issue.row,
+        reason=issue.reason,
+    )

@@ -1,0 +1,78 @@
+"""Reglas puras del diagnóstico de calidad de la hoja.
+
+Cinco reglas sobre los valores ya leídos: celda vacía, fila duplicada, error de
+Excel, tipo incorrecto y categoría inconsistente. Las funciones no tienen
+estado: el mismo payload produce siempre las mismas incidencias.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Sequence
+
+from src.domain.column_type import is_empty_cell
+
+QUALITY_ISSUE_TYPES = (
+    "empty-cell",
+    "duplicate-row",
+    "excel-error",
+    "wrong-type",
+    "inconsistent-category",
+)
+
+EXCEL_ERROR_LITERALS = ("#N/A", "#VALUE!", "#DIV/0!", "#NAME?", "#REF!", "#NULL!", "#NUM!")
+
+LABEL_ALIASES = {"C REAL": "CIUDAD REAL"}
+
+_NUMBER_PATTERN = re.compile(r"[+-]?[0-9]+(?:[.,][0-9]+)?")
+
+
+def is_excel_error(cell: object) -> bool:
+    """La celda es un literal de error de Excel, sin distinguir caja ni espacios."""
+    if not isinstance(cell, str):
+        return False
+    return cell.strip().upper() in EXCEL_ERROR_LITERALS
+
+
+def text_represents_number(text: str) -> bool:
+    """El texto representa un número: signo opcional, dígitos y un separador decimal."""
+    value = text.strip()
+    if value == "":
+        return False
+    return _NUMBER_PATTERN.fullmatch(value) is not None
+
+
+def normalize_label(label: str) -> str:
+    """Etiqueta en mayúsculas, sin acentos ni puntuación y con espacios colapsados."""
+    upper = unicodedata.normalize("NFD", label.upper())
+    without_accents = "".join(
+        character for character in upper if unicodedata.category(character) != "Mn"
+    )
+    without_punctuation = "".join(
+        " " if unicodedata.category(character).startswith("P") else character
+        for character in without_accents
+    )
+    return " ".join(without_punctuation.split())
+
+
+def category_key(label: str) -> str:
+    """Etiqueta canónica de una categoría: normalizada y con los alias fijos resueltos."""
+    normalized = normalize_label(label)
+    return LABEL_ALIASES.get(normalized, normalized)
+
+
+def rows_are_equal(left: Sequence[object], right: Sequence[object]) -> bool:
+    """Dos filas son iguales si coinciden celda a celda, con los vacíos como uno solo."""
+    length = max(len(left), len(right))
+    return all(
+        _comparable_cell(left, index) == _comparable_cell(right, index)
+        for index in range(length)
+    )
+
+
+def _comparable_cell(row: Sequence[object], index: int) -> object:
+    if index >= len(row):
+        return None
+    value = row[index]
+    return None if is_empty_cell(value) else value
