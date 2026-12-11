@@ -21,7 +21,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Build: `cd add-in && npm run build`
 - Validar manifiesto: `cd add-in && npm run validate`
 - Parar: `cd add-in && npm stop`
-- Pruebas del frontend (Vitest): `cd add-in && npm test` (el script se añadirá al configurar Vitest)
+- Pruebas del frontend (Vitest): `cd add-in && npm test`
 
 ## Cómo se trabaja
 

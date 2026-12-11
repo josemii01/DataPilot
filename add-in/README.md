@@ -4,7 +4,7 @@ Task Pane de Excel (Office Add-in) con React, TypeScript y Fluent UI. Manifiesto
 
 ## Requisitos
 
-- Node.js 20 LTS o superior (véase `engines` en `package.json`).
+- Node.js 20 LTS o superior.
 - Microsoft Excel de escritorio (Windows).
 - Cuenta Microsoft 365 o licencia de Office con complementos.
 
@@ -61,6 +61,12 @@ npm run validate
 
 ```bash
 npm run build
+```
+
+## Pruebas
+
+```bash
+npm test
 ```
 
 ## Estructura (`docs/ARCHITECTURE.md`)
