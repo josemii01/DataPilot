@@ -22,6 +22,10 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Validar manifiesto: `cd add-in && npm run validate`
 - Parar: `cd add-in && npm stop`
 - Pruebas del frontend (Vitest): `cd add-in && npm test`
+- Entorno del backend: `cd backend && python -m venv .venv && .venv\Scripts\pip install -r requirements.txt`
+- Pruebas del backend (pytest): `cd backend && .venv\Scripts\pytest`
+- Fronteras del backend (import-linter): `cd backend && .venv\Scripts\lint-imports`
+- Arrancar el backend (uvicorn con TLS en `https://localhost:8000`): `cd backend && .venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"`
 
 ## Cómo se trabaja
 

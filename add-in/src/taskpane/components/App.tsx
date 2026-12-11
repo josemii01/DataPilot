@@ -17,17 +17,28 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import type { SheetPayload } from "../../shared/sheetPayload";
+import type { ColumnProfile, ColumnType, SheetProfile } from "../../shared/sheetProfile";
 import { detectHeader } from "../../services/detectHeader";
 import type { HeaderState } from "../../services/detectHeader";
 import { findSheetTable } from "../../services/findSheetTable";
+import type { ProfileSheet } from "../../services/profileSheet";
 import { SheetReadError } from "../../services/sheetReadError";
 
 interface AppProps {
   title: string;
   loadSheet: () => Promise<SheetPayload>;
+  profileSheet: ProfileSheet;
 }
 
 type HeaderAnswer = "header" | "data" | null;
+
+type ProfileStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+
+const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
+  numeric: "Numérica",
+  categorical: "Categórica",
+  temporal: "Temporal",
+};
 
 const useStyles = makeStyles({
   root: {
@@ -59,29 +70,99 @@ const useStyles = makeStyles({
   tableWrapper: {
     overflowX: "auto",
   },
+  profile: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  columnCard: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  columnHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+  },
 });
+
+function formatNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function formatSample(column: ColumnProfile): string {
+  if (column.uniqueSample.length === 0) {
+    return "Sin valores";
+  }
+  return column.uniqueSample.map((value) => String(value)).join(", ");
+}
+
+function formatStatistics(column: ColumnProfile): string {
+  if (column.type === "numeric") {
+    const { mean, median, min, max, std } = column.statistics;
+    const deviation = std === null ? "sin desviación" : `desviación ${formatNumber(std)}`;
+    return `Media ${formatNumber(mean)} · mediana ${formatNumber(median)} · mínimo ${formatNumber(
+      min
+    )} · máximo ${formatNumber(max)} · ${deviation}`;
+  }
+  if (column.type === "temporal") {
+    const { minDate, maxDate } = column.statistics;
+    return `Desde ${minDate ?? "sin fecha"} hasta ${maxDate ?? "sin fecha"}`;
+  }
+  const { counts } = column.statistics;
+  if (counts.length === 0) {
+    return "Sin recuentos";
+  }
+  return counts.map((entry) => `${entry.value}: ${entry.count}`).join(" · ");
+}
+
+const COLUMN_TYPE_COLORS: Record<ColumnType, "brand" | "important" | "informative"> = {
+  numeric: "informative",
+  categorical: "important",
+  temporal: "brand",
+};
 
 const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
-  const { title, loadSheet } = props;
+  const { title, loadSheet, profileSheet } = props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
     "reading"
   );
   const [payload, setPayload] = React.useState<SheetPayload | null>(null);
   const [headerAnswer, setHeaderAnswer] = React.useState<HeaderAnswer>(null);
+  const [profile, setProfile] = React.useState<SheetProfile | null>(null);
+  const [profileStatus, setProfileStatus] = React.useState<ProfileStatus>("idle");
+
+  const requestProfile = React.useCallback(
+    async (nextPayload: SheetPayload) => {
+      setProfileStatus("requesting");
+      setProfile(null);
+      try {
+        setProfile(await profileSheet(nextPayload));
+        setProfileStatus("ready");
+      } catch {
+        setProfileStatus("backend-unreachable");
+      }
+    },
+    [profileSheet]
+  );
 
   const readSheet = React.useCallback(async () => {
     setStatus("reading");
     setPayload(null);
     setHeaderAnswer(null);
+    setProfile(null);
+    setProfileStatus("idle");
     try {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
       setStatus("read");
+      void requestProfile(nextPayload);
     } catch (error) {
       setStatus(error instanceof SheetReadError ? error.kind : "invalid-range");
     }
-  }, [loadSheet]);
+  }, [loadSheet, requestProfile]);
 
   React.useEffect(() => {
     void readSheet();
@@ -98,7 +179,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     table !== null &&
     (table.shownRowCount < payload.rowCount || table.shownColumnCount < payload.columnCount);
 
-  const headerRow = showsHeader && table ? table.rows[0] ?? [] : null;
+  const headerRow = showsHeader && table ? (table.rows[0] ?? []) : null;
   const bodyRows = table ? (showsHeader ? table.rows.slice(1) : table.rows) : [];
 
   return (
@@ -147,6 +228,46 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   <Button onClick={() => setHeaderAnswer("data")}>No, es dato</Button>
                 </div>
               </div>
+            ) : null}
+
+            {profileStatus === "requesting" ? <Spinner label="Perfilando la hoja" /> : null}
+
+            {profileStatus === "backend-unreachable" ? (
+              <Card>
+                <Badge appearance="filled" color="danger">
+                  Motor local no disponible
+                </Badge>
+                <Text>
+                  El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
+                  disponibles.
+                </Text>
+                <Button appearance="primary" onClick={() => void requestProfile(payload)}>
+                  Reintentar
+                </Button>
+              </Card>
+            ) : null}
+
+            {profileStatus === "ready" && profile ? (
+              <section className={styles.profile} aria-label="Perfil de la hoja activa">
+                {profile.columns.length === 0 ? (
+                  <Text className={styles.note}>La hoja no tiene columnas que perfilar.</Text>
+                ) : null}
+                {profile.columns.map((column, columnIndex) => (
+                  <Card key={columnIndex} className={styles.columnCard}>
+                    <div className={styles.columnHeading}>
+                      <Text weight="semibold">
+                        {column.name === "" ? "Sin encabezado" : column.name}
+                      </Text>
+                      <Badge appearance="tint" color={COLUMN_TYPE_COLORS[column.type]}>
+                        {COLUMN_TYPE_LABELS[column.type]}
+                      </Badge>
+                    </div>
+                    <Text className={styles.note}>{column.uniqueCount} valores únicos</Text>
+                    <Text className={styles.note}>Muestra: {formatSample(column)}</Text>
+                    <Text className={styles.note}>{formatStatistics(column)}</Text>
+                  </Card>
+                ))}
+              </section>
             ) : null}
 
             {isTrimmed ? (

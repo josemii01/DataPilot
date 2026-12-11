@@ -1,0 +1,54 @@
+[importlinter]
+root_package = src
+
+[importlinter:contract:capas]
+name = Capas del backend
+type = layers
+layers =
+    src.presentation
+    src.application
+    src.domain
+    src.shared
+
+[importlinter:contract:presentacion-sin-infraestructura]
+name = La presentación no monta adaptadores
+type = forbidden
+source_modules =
+    src.presentation
+forbidden_modules =
+    src.infrastructure
+
+[importlinter:contract:aplicacion-sin-infraestructura]
+name = La aplicación no importa Pandas ni adaptadores
+type = forbidden
+source_modules =
+    src.application
+forbidden_modules =
+    src.infrastructure
+
+[importlinter:contract:dominio-sin-infraestructura]
+name = El dominio no importa adaptadores
+type = forbidden
+source_modules =
+    src.domain
+forbidden_modules =
+    src.infrastructure
+
+[importlinter:contract:infraestructura-sin-presentacion]
+name = La infraestructura no conoce las rutas HTTP
+type = forbidden
+source_modules =
+    src.infrastructure
+forbidden_modules =
+    src.presentation
+
+[importlinter:contract:shared-sin-capas]
+name = La configuración compartida no importa capas
+type = forbidden
+source_modules =
+    src.shared
+forbidden_modules =
+    src.domain
+    src.application
+    src.infrastructure
+    src.presentation
