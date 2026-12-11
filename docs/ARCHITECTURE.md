@@ -19,10 +19,10 @@ Raíz de esta parte: `add-in/`. Intensidad **ligera**: presentación e infraestr
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `add-in/src/taskpane/components/**`, `add-in/src/taskpane/taskpane.html`, `add-in/src/commands/**` | Task Pane, Fluent UI, Recharts (cuando existan). Cinco apartados del panel. Confirmación de encabezados. Gráficos recomendados en el diagnóstico y a petición del usuario. Chat: solo la interfaz de pregunta y respuesta; el texto lo produce la aplicación. No Office.js ni `fetch` al backend aquí. |
-| Aplicación | `add-in/src/services/**` | Variante ligera: orquesta «leer hoja» (`findActiveSheet.ts`) y «perfilar hoja» (`profileSheet.ts`); errores tipados `sheetReadError.ts` y `profileRequestError.ts`; reglas de lectura `detectHeader.ts`, `findSheetTable.ts`. Fusionada con dominio. |
+| Aplicación | `add-in/src/services/**` | Variante ligera: orquesta «leer hoja» (`findActiveSheet.ts`), «perfilar hoja» (`profileSheet.ts`) y «diagnosticar calidad» (`diagnoseQuality.ts`); errores tipados `sheetReadError.ts`, `profileRequestError.ts` y `qualityRequestError.ts`; reglas de lectura `detectHeader.ts`, `findSheetTable.ts`. Fusionada con dominio. |
 | Dominio | `add-in/src/services/**` | Sin capa de dominio propia. El add-in no calcula calidad, periodos ni anomalías. |
-| Infraestructura | `add-in/src/excel/**` | Adaptador Office.js (`Excel.run`, `usedRange`). Cliente HTTP del backend (`httpProfileSheet.ts`, `POST https://localhost:8000/profile`). No en `App.tsx`. |
-| Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`) y del perfil (`sheetProfile.ts`). Sin negocio. |
+| Infraestructura | `add-in/src/excel/**` | Adaptador Office.js (`Excel.run`, `usedRange`). Clientes HTTP del backend (`httpProfileSheet.ts`, `POST https://localhost:8000/profile`; `httpDiagnoseQuality.ts`, `POST https://localhost:8000/quality`). No en `App.tsx`. |
+| Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`), del perfil (`sheetProfile.ts`) y del diagnóstico de calidad (`sheetQuality.ts`). Sin negocio. |
 | Platform | `add-in/manifest.xml`, `add-in/webpack.config.js`, `add-in/babel.config.json` | Manifiesto XML, webpack, certificado HTTPS de desarrollo. |
 | Raíz de composición | `add-in/src/taskpane/index.tsx` | `Office.onReady` y montaje de React. |
 | Pruebas | `add-in/src/**/*.test.ts` | Vitest en entorno `node` desde la fase 2 para la lógica; los tests de UI se amplían en la fase de cierre. |
@@ -33,7 +33,7 @@ Raíz de esta parte: `backend/`, ya creado en la fase 3 con las capas de la tabl
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
-| Presentación | `backend/src/presentation/**` | Routers FastAPI, CORS, Pydantic de forma HTTP. Sin Pandas ni Ollama. |
+| Presentación | `backend/src/presentation/**` | Routers FastAPI (`/profile`, `/quality`), CORS, Pydantic de forma HTTP. Sin Pandas ni Ollama. |
 | Aplicación | `backend/src/application/**` | Orquesta: perfilar → calidad → periodos/anomalías → explicar. Explicar es opcional si Ollama no está. Responder pregunta (chat) es un caso de uso más: si la pregunta pide una cifra, la calcula código determinista sobre el resumen; si pide texto, usa el puerto de explicación. Sin Ollama, el chat solo devuelve cifras y datos del resumen. |
 | Dominio | `backend/src/domain/**` | Reglas de calidad y anomalías; no inventar periodos sin columna temporal; atípico ≠ error; catálogo de errores; puerto de explicación; regla del chat (la respuesta se limita al resumen calculado y toda cifra sale de un cálculo, no del modelo). |
 | Infraestructura | `backend/src/infrastructure/**` | Pandas / NumPy / SciPy. Adaptador LangGraph + Ollama (Qwen), el mismo para el informe y el chat, que solo recibe el resumen estructurado. |
@@ -82,7 +82,7 @@ Intenciones de producto (referencia; los nombres exactos salen en cada issue): p
 ## Errores de dominio
 
 - Cómo se entregan (excepciones o valores de error): excepciones en Python (mecanismo natural del lenguaje). El add-in no calcula negocio; su adaptador de lectura lanza `SheetReadError` con los códigos `empty-sheet` (hoja vacía) e `invalid-range` (rango ilegible), y el panel los presenta.
-- Dónde vive el catálogo: el catálogo de esta sección es el del backend, `backend/src/domain/errors`, que aún no existe; el add-in tiene los errores tipados de lectura y de perfilado en `add-in/src/services/`: `SheetReadError` y `ProfileRequestError` (`kind: "backend-unreachable"`).
+- Dónde vive el catálogo: el catálogo de esta sección es el del backend, `backend/src/domain/errors`, que aún no existe; el add-in tiene los errores tipados de lectura, perfilado y diagnóstico de calidad en `add-in/src/services/`: `SheetReadError`, `ProfileRequestError` y `QualityRequestError` (los dos últimos con `kind: "backend-unreachable"`).
 - `kind` además de VALIDATION, NOT_FOUND y CONFLICT: hoja vacía y rango ilegible como VALIDATION o NOT_FOUND; no se añaden kinds extra hasta que una issue lo fije.
 - Qué se hace fuera del dominio (protocolo, logs, trazabilidad): HTTP y cuerpo JSON de error solo en `backend/src/presentation/**`. Los logs no llevan secretos ni el contenido completo de la hoja. La causa se conserva al traducir (R-ERR-03). El cliente no recibe trazas internas (R-ERR-12).
 

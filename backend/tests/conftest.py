@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src.main import create_app
+
+FIXTURES_PATH = Path(__file__).parent / "fixtures"
 
 SALES_HEADER = ["fecha", "producto", "provincia", "unidades", "facturación"]
 
@@ -53,3 +57,16 @@ def sales_sheet_payload() -> dict[str, Any]:
 @pytest.fixture
 def profile_client() -> TestClient:
     return TestClient(create_app())
+
+
+@pytest.fixture
+def sales_quality_payload() -> dict[str, Any]:
+    """Hoja de ventas de la fixture con una incidencia de cada regla de calidad."""
+    fixture = FIXTURES_PATH / "sales_quality.json"
+    return json.loads(fixture.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def quality_client() -> TestClient:
+    return TestClient(create_app())
+

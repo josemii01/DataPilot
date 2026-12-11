@@ -7,10 +7,10 @@ from datetime import date
 from src.application.profile_sheet import (
     CategoricalCount,
     NumericStatistics,
-    SheetPayload,
     TemporalSpan,
     profile_sheet,
 )
+from src.application.sheet_payload import SheetPayload
 
 PARSED_TEXTS = {"03/01/2026": date(2026, 1, 3)}
 

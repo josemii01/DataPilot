@@ -7,6 +7,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from src.application import profile_sheet as profile_sheet_module
+from src.application.sheet_payload import SheetPayload
+from src.presentation import profile_router as profile_router_module
+from src.presentation.sheet_payload_request import SheetPayloadRequest
+
 PROFILE_PATH = "/profile"
 PANEL_ORIGIN = "https://localhost:3000"
 FOREIGN_ORIGIN = "https://example.com"
@@ -383,3 +388,29 @@ def test_preflight_does_not_allow_a_foreign_origin(profile_client: TestClient) -
     )
 
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_profile_case_uses_the_moved_payload_contract() -> None:
+    assert profile_sheet_module.SheetPayload is SheetPayload
+
+
+def test_profile_router_uses_the_moved_request_contract() -> None:
+    assert profile_router_module.SheetPayloadRequest is SheetPayloadRequest
+
+
+def test_the_app_serves_profile_and_quality_with_the_shared_contracts(
+    profile_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    profile_response = profile_client.post(PROFILE_PATH, json=sales_sheet_payload)
+    quality_response = profile_client.post("/quality", json=sales_sheet_payload)
+
+    assert profile_response.status_code == 200
+    assert quality_response.status_code == 200
+    assert [column["name"] for column in profile_response.json()["columns"]] == [
+        "fecha",
+        "producto",
+        "provincia",
+        "unidades",
+        "facturación",
+    ]
+    assert set(quality_response.json()) == {"sheetName", "address", "summary", "issues"}

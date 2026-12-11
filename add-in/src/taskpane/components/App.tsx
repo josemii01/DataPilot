@@ -18,9 +18,12 @@ import {
 } from "@fluentui/react-components";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { ColumnProfile, ColumnType, SheetProfile } from "../../shared/sheetProfile";
+import { QUALITY_ISSUE_TYPES } from "../../shared/sheetQuality";
+import type { QualityIssueType, SheetQuality } from "../../shared/sheetQuality";
 import { detectHeader } from "../../services/detectHeader";
 import type { HeaderState } from "../../services/detectHeader";
 import { findSheetTable } from "../../services/findSheetTable";
+import type { DiagnoseQuality } from "../../services/diagnoseQuality";
 import type { ProfileSheet } from "../../services/profileSheet";
 import { SheetReadError } from "../../services/sheetReadError";
 
@@ -28,16 +31,38 @@ interface AppProps {
   title: string;
   loadSheet: () => Promise<SheetPayload>;
   profileSheet: ProfileSheet;
+  diagnoseQuality: DiagnoseQuality;
 }
 
 type HeaderAnswer = "header" | "data" | null;
 
 type ProfileStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
 
+type QualityStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+
 const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
   numeric: "Numérica",
   categorical: "Categórica",
   temporal: "Temporal",
+};
+
+const QUALITY_ISSUE_LABELS: Record<QualityIssueType, string> = {
+  "empty-cell": "Celda vacía",
+  "duplicate-row": "Fila duplicada",
+  "excel-error": "Error de Excel",
+  "wrong-type": "Tipo incorrecto",
+  "inconsistent-category": "Categoría inconsistente",
+};
+
+const QUALITY_ISSUE_COLORS: Record<
+  QualityIssueType,
+  "brand" | "danger" | "important" | "informative" | "warning"
+> = {
+  "empty-cell": "warning",
+  "duplicate-row": "important",
+  "excel-error": "danger",
+  "wrong-type": "informative",
+  "inconsistent-category": "brand",
 };
 
 const useStyles = makeStyles({
@@ -85,6 +110,22 @@ const useStyles = makeStyles({
     alignItems: "center",
     gap: "8px",
   },
+  quality: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  qualityHeading: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+  },
+  qualitySummary: {
+    display: "flex",
+    gap: "8px",
+    flexWrap: "wrap",
+  },
 });
 
 function formatNumber(value: number): string {
@@ -125,7 +166,7 @@ const COLUMN_TYPE_COLORS: Record<ColumnType, "brand" | "important" | "informativ
 
 const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
-  const { title, loadSheet, profileSheet } = props;
+  const { title, loadSheet, profileSheet, diagnoseQuality } = props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
     "reading"
   );
@@ -133,6 +174,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [headerAnswer, setHeaderAnswer] = React.useState<HeaderAnswer>(null);
   const [profile, setProfile] = React.useState<SheetProfile | null>(null);
   const [profileStatus, setProfileStatus] = React.useState<ProfileStatus>("idle");
+  const [quality, setQuality] = React.useState<SheetQuality | null>(null);
+  const [qualityStatus, setQualityStatus] = React.useState<QualityStatus>("idle");
 
   const requestProfile = React.useCallback(
     async (nextPayload: SheetPayload) => {
@@ -148,21 +191,38 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     [profileSheet]
   );
 
+  const requestQuality = React.useCallback(
+    async (nextPayload: SheetPayload) => {
+      setQualityStatus("requesting");
+      setQuality(null);
+      try {
+        setQuality(await diagnoseQuality(nextPayload));
+        setQualityStatus("ready");
+      } catch {
+        setQualityStatus("backend-unreachable");
+      }
+    },
+    [diagnoseQuality]
+  );
+
   const readSheet = React.useCallback(async () => {
     setStatus("reading");
     setPayload(null);
     setHeaderAnswer(null);
     setProfile(null);
     setProfileStatus("idle");
+    setQuality(null);
+    setQualityStatus("idle");
     try {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
       setStatus("read");
       void requestProfile(nextPayload);
+      void requestQuality(nextPayload);
     } catch (error) {
       setStatus(error instanceof SheetReadError ? error.kind : "invalid-range");
     }
-  }, [loadSheet, requestProfile]);
+  }, [loadSheet, requestProfile, requestQuality]);
 
   React.useEffect(() => {
     void readSheet();
@@ -267,6 +327,69 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                     <Text className={styles.note}>{formatStatistics(column)}</Text>
                   </Card>
                 ))}
+              </section>
+            ) : null}
+
+            {qualityStatus === "requesting" ? <Spinner label="Diagnosticando la calidad" /> : null}
+
+            {qualityStatus === "backend-unreachable" ? (
+              <Card>
+                <Badge appearance="filled" color="danger">
+                  Motor local no disponible
+                </Badge>
+                <Text>
+                  El motor local no responde en {payload.sheetName}. El diagnóstico no está
+                  disponible; la lectura, la tabla y el perfil siguen disponibles.
+                </Text>
+                <Button appearance="primary" onClick={() => void requestQuality(payload)}>
+                  Reintentar
+                </Button>
+              </Card>
+            ) : null}
+
+            {qualityStatus === "ready" && quality ? (
+              <section className={styles.quality} aria-label="Diagnóstico de calidad de la hoja">
+                <div className={styles.qualityHeading}>
+                  <Text weight="semibold">Diagnóstico de calidad</Text>
+                  <Button onClick={() => void readSheet()}>Reanalizar</Button>
+                </div>
+                <div className={styles.qualitySummary}>
+                  {QUALITY_ISSUE_TYPES.map((type) => (
+                    <Badge key={type} appearance="tint" color={QUALITY_ISSUE_COLORS[type]}>
+                      {QUALITY_ISSUE_LABELS[type]}: {quality.summary[type]}
+                    </Badge>
+                  ))}
+                </div>
+                {quality.issues.length === 0 ? (
+                  <Text className={styles.note}>La hoja no tiene incidencias de calidad.</Text>
+                ) : (
+                  <div className={styles.tableWrapper}>
+                    <Table size="extra-small" aria-label="Incidencias de calidad de la hoja">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHeaderCell>Tipo</TableHeaderCell>
+                          <TableHeaderCell>Columna</TableHeaderCell>
+                          <TableHeaderCell>Fila</TableHeaderCell>
+                          <TableHeaderCell>Motivo</TableHeaderCell>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {quality.issues.map((issue, issueIndex) => (
+                          <TableRow key={issueIndex}>
+                            <TableCell>
+                              <Badge appearance="tint" color={QUALITY_ISSUE_COLORS[issue.type]}>
+                                {QUALITY_ISSUE_LABELS[issue.type]}
+                              </Badge>
+                            </TableCell>
+                            <TableCellLayout>{issue.column === "" ? "—" : issue.column}</TableCellLayout>
+                            <TableCellLayout>{issue.row}</TableCellLayout>
+                            <TableCellLayout>{issue.reason}</TableCellLayout>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
               </section>
             ) : null}
 
