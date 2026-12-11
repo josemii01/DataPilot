@@ -6,4 +6,6 @@ export type SheetPayload = {
   values: SheetCellValue[][];
   formulas: string[][];
   text: string[][];
+  rowCount: number;
+  columnCount: number;
 };

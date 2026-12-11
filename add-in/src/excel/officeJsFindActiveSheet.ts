@@ -1,4 +1,5 @@
 import type { FindActiveSheet } from "../services/findActiveSheet";
+import { SheetReadError } from "../services/sheetReadError";
 import type { SheetCellValue, SheetPayload } from "../shared/sheetPayload";
 
 /* global Excel */
@@ -32,23 +33,32 @@ function asValueGrid(grid: unknown): SheetCellValue[][] {
 }
 
 export const officeJsFindActiveSheet: FindActiveSheet = async (): Promise<SheetPayload> => {
-  return Excel.run(async (context) => {
-    const sheet = context.workbook.worksheets.getActiveWorksheet();
-    const usedRange = sheet.getUsedRangeOrNullObject(true);
-    sheet.load("name");
-    usedRange.load(["values", "text", "formulas", "address"]);
-    await context.sync();
+  try {
+    return await Excel.run(async (context) => {
+      const sheet = context.workbook.worksheets.getActiveWorksheet();
+      const usedRange = sheet.getUsedRangeOrNullObject(true);
+      sheet.load("name");
+      usedRange.load(["values", "text", "formulas", "address", "rowCount", "columnCount"]);
+      await context.sync();
 
-    if (usedRange.isNullObject) {
-      throw new Error("empty-sheet");
+      if (usedRange.isNullObject) {
+        throw new SheetReadError("empty-sheet");
+      }
+
+      return {
+        sheetName: sheet.name,
+        address: usedRange.address,
+        values: asValueGrid(usedRange.values),
+        formulas: asStringGrid(usedRange.formulas),
+        text: asStringGrid(usedRange.text),
+        rowCount: usedRange.rowCount,
+        columnCount: usedRange.columnCount,
+      };
+    });
+  } catch (error) {
+    if (error instanceof SheetReadError) {
+      throw error;
     }
-
-    return {
-      sheetName: sheet.name,
-      address: usedRange.address,
-      values: asValueGrid(usedRange.values),
-      formulas: asStringGrid(usedRange.formulas),
-      text: asStringGrid(usedRange.text),
-    };
-  });
+    throw new SheetReadError("invalid-range", error);
+  }
 };

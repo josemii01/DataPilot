@@ -72,14 +72,14 @@ npm test
 ## Estructura (`docs/ARCHITECTURE.md`)
 
 - `src/taskpane/components/` — presentación (Fluent UI). No importa Office.js.
-- `src/services/` — casos de uso ligeros (orquestan puertos).
+- `src/services/` — casos de uso ligeros (`findActiveSheet.ts`) y reglas de lectura (`sheetReadError.ts`, `detectHeader.ts`, `findSheetTable.ts`).
 - `src/excel/` — adaptador Office.js (solo lectura).
 - `src/shared/` — tipos del payload de la hoja.
 - `src/taskpane/index.tsx` — raíz de composición.
 
 ## Alcance actual
 
-- Panel lateral con pantalla de bienvenida (aún no llama a `findActiveSheet`).
+- Panel lateral que lee la hoja activa al abrirse: muestra el rango con sus recuentos, una vista previa de la tabla (hasta 50 filas × 20 columnas) y la pregunta de encabezado cuando no hay certeza; en hoja vacía o rango ilegible ofrece «Leer de nuevo».
 - Permiso `ReadDocument`; no se escribe en la hoja.
 - Sin llamadas al backend.
 

@@ -9,24 +9,21 @@ import { findActiveSheet } from "../services/findActiveSheet";
 
 const title = "DataPilot";
 
-const ports = {
-  findActiveSheet: () => findActiveSheet(officeJsFindActiveSheet),
-};
+const loadSheet = () => findActiveSheet(officeJsFindActiveSheet);
 
 const rootElement: HTMLElement | null = document.getElementById("container");
 const root = rootElement ? createRoot(rootElement) : undefined;
 
-const render = (Component: React.FC<{ title: string }>) => {
+const render = (Component: React.FC<{ title: string; loadSheet: typeof loadSheet }>) => {
   root?.render(
     <FluentProvider theme={webLightTheme}>
-      <Component title={title} />
+      <Component title={title} loadSheet={loadSheet} />
     </FluentProvider>
   );
 };
 
 /* Render application after Office initializes */
 Office.onReady(() => {
-  void ports;
   render(App);
 });
 
