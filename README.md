@@ -8,8 +8,8 @@ Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](
 
 ## Estado
 
-- **Add-in (Fase 1):** scaffold en [`add-in/`](add-in/); ver [add-in/README.md](add-in/README.md).
-- **Backend:** pendiente (a partir de la fase 3 en [docs/FASES.md](docs/FASES.md)).
+- **Add-in (fases 2 a 5):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); con el perfil listo, añade la sección de gráficos: recomienda un tipo según las columnas y permite elegir entre líneas, barras, circular, histograma y dispersión, dibujados en el panel sin peticiones nuevas al backend; con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
+- **Backend (fases 3 y 4):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; y `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; ver [docs/FASES.md](docs/FASES.md).
 
 ## Entorno local
 
@@ -29,9 +29,40 @@ npm start
 
 En Excel (Windows), pestaña **Inicio** → **DataPilot** → **Abrir panel**.
 
+### Motor Python (backend)
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+```
+
+Pruebas y verificación de fronteras:
+
+```powershell
+cd backend
+.venv\Scripts\pytest
+.venv\Scripts\lint-imports
+```
+
+Arranque del servicio con TLS en `https://localhost:8000`, reutilizando el certificado de desarrollo del complemento (instalado antes con `npx office-addin-dev-certs install` desde `add-in/`):
+
+```powershell
+cd backend
+.venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"
+```
+
+El host y el puerto se pasan a uvicorn con `--host` y `--port`: las variables `DATAPILOT_HOST` y `DATAPILOT_PORT` no cambian el arranque. Si el panel no usa el puerto 3000, permite su origen antes de arrancar:
+
+```powershell
+$env:DATAPILOT_CORS_ORIGINS = "https://localhost:3000,https://localhost:3001"
+```
+
+El panel llama a `https://localhost:8000/profile` y `https://localhost:8000/quality`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
+
 ## Delivery workflow (APM)
 
-Instalado **venturars/delivery-workflow#v4.0.0** para **Cursor** y **OpenCode** (`apm.yml`).
+Instalado **venturars/delivery-workflow#v4.4.0** para **Cursor** y **OpenCode** (`apm.yml`).
 
 1. `cp .env.example .env` y define `FORGE_TOKEN` (o `GITHUB_TOKEN`).
 2. **Cursor:** abre el proyecto; skills en `.agents/skills/`; orquestador `/delivery-workflow`.

@@ -1,19 +1,70 @@
 import * as React from "react";
 import Header from "./Header";
+import ChartSection from "./ChartSection";
 import {
   Badge,
+  Button,
   Card,
-  CardHeader,
   makeStyles,
+  Spinner,
+  Table,
+  TableBody,
+  TableCell,
+  TableCellLayout,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
   Text,
-  Title3,
   tokens,
 } from "@fluentui/react-components";
-import { DataBarVertical24Regular } from "@fluentui/react-icons";
+import type { SheetPayload } from "../../shared/sheetPayload";
+import type { ColumnProfile, ColumnType, SheetProfile } from "../../shared/sheetProfile";
+import { QUALITY_ISSUE_TYPES } from "../../shared/sheetQuality";
+import type { QualityIssueType, SheetQuality } from "../../shared/sheetQuality";
+import { detectHeader } from "../../services/detectHeader";
+import type { HeaderState } from "../../services/detectHeader";
+import { findSheetTable } from "../../services/findSheetTable";
+import type { DiagnoseQuality } from "../../services/diagnoseQuality";
+import type { ProfileSheet } from "../../services/profileSheet";
+import { SheetReadError } from "../../services/sheetReadError";
 
 interface AppProps {
   title: string;
+  loadSheet: () => Promise<SheetPayload>;
+  profileSheet: ProfileSheet;
+  diagnoseQuality: DiagnoseQuality;
 }
+
+type HeaderAnswer = "header" | "data" | null;
+
+type ProfileStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+
+type QualityStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+
+const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
+  numeric: "Numérica",
+  categorical: "Categórica",
+  temporal: "Temporal",
+};
+
+const QUALITY_ISSUE_LABELS: Record<QualityIssueType, string> = {
+  "empty-cell": "Celda vacía",
+  "duplicate-row": "Fila duplicada",
+  "excel-error": "Error de Excel",
+  "wrong-type": "Tipo incorrecto",
+  "inconsistent-category": "Categoría inconsistente",
+};
+
+const QUALITY_ISSUE_COLORS: Record<
+  QualityIssueType,
+  "brand" | "danger" | "important" | "informative" | "warning"
+> = {
+  "empty-cell": "warning",
+  "duplicate-row": "important",
+  "excel-error": "danger",
+  "wrong-type": "informative",
+  "inconsistent-category": "brand",
+};
 
 const useStyles = makeStyles({
   root: {
@@ -26,34 +77,358 @@ const useStyles = makeStyles({
     gap: "16px",
     padding: "16px",
   },
-  intro: {
+  summary: {
     color: tokens.colorNeutralForeground2,
-    lineHeight: tokens.lineHeightBase300,
+  },
+  note: {
+    color: tokens.colorNeutralForeground3,
+  },
+  question: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  actions: {
+    display: "flex",
+    gap: "8px",
+    flexWrap: "wrap",
+  },
+  tableWrapper: {
+    overflowX: "auto",
+  },
+  profile: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  columnCard: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  columnHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+  },
+  quality: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  qualityHeading: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+  },
+  qualitySummary: {
+    display: "flex",
+    gap: "8px",
+    flexWrap: "wrap",
   },
 });
 
+function formatNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function formatSample(column: ColumnProfile): string {
+  if (column.uniqueSample.length === 0) {
+    return "Sin valores";
+  }
+  return column.uniqueSample.map((value) => String(value)).join(", ");
+}
+
+function formatStatistics(column: ColumnProfile): string {
+  if (column.type === "numeric") {
+    const { mean, median, min, max, std } = column.statistics;
+    const deviation = std === null ? "sin desviación" : `desviación ${formatNumber(std)}`;
+    return `Media ${formatNumber(mean)} · mediana ${formatNumber(median)} · mínimo ${formatNumber(
+      min
+    )} · máximo ${formatNumber(max)} · ${deviation}`;
+  }
+  if (column.type === "temporal") {
+    const { minDate, maxDate } = column.statistics;
+    return `Desde ${minDate ?? "sin fecha"} hasta ${maxDate ?? "sin fecha"}`;
+  }
+  const { counts } = column.statistics;
+  if (counts.length === 0) {
+    return "Sin recuentos";
+  }
+  return counts.map((entry) => `${entry.value}: ${entry.count}`).join(" · ");
+}
+
+const COLUMN_TYPE_COLORS: Record<ColumnType, "brand" | "important" | "informative"> = {
+  numeric: "informative",
+  categorical: "important",
+  temporal: "brand",
+};
+
 const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
+  const { title, loadSheet, profileSheet, diagnoseQuality } = props;
+  const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
+    "reading"
+  );
+  const [payload, setPayload] = React.useState<SheetPayload | null>(null);
+  const [headerAnswer, setHeaderAnswer] = React.useState<HeaderAnswer>(null);
+  const [profile, setProfile] = React.useState<SheetProfile | null>(null);
+  const [profileStatus, setProfileStatus] = React.useState<ProfileStatus>("idle");
+  const [quality, setQuality] = React.useState<SheetQuality | null>(null);
+  const [qualityStatus, setQualityStatus] = React.useState<QualityStatus>("idle");
+
+  const requestProfile = React.useCallback(
+    async (nextPayload: SheetPayload) => {
+      setProfileStatus("requesting");
+      setProfile(null);
+      try {
+        setProfile(await profileSheet(nextPayload));
+        setProfileStatus("ready");
+      } catch {
+        setProfileStatus("backend-unreachable");
+      }
+    },
+    [profileSheet]
+  );
+
+  const requestQuality = React.useCallback(
+    async (nextPayload: SheetPayload) => {
+      setQualityStatus("requesting");
+      setQuality(null);
+      try {
+        setQuality(await diagnoseQuality(nextPayload));
+        setQualityStatus("ready");
+      } catch {
+        setQualityStatus("backend-unreachable");
+      }
+    },
+    [diagnoseQuality]
+  );
+
+  const readSheet = React.useCallback(async () => {
+    setStatus("reading");
+    setPayload(null);
+    setHeaderAnswer(null);
+    setProfile(null);
+    setProfileStatus("idle");
+    setQuality(null);
+    setQualityStatus("idle");
+    try {
+      const nextPayload = await loadSheet();
+      setPayload(nextPayload);
+      setStatus("read");
+      void requestProfile(nextPayload);
+      void requestQuality(nextPayload);
+    } catch (error) {
+      setStatus(error instanceof SheetReadError ? error.kind : "invalid-range");
+    }
+  }, [loadSheet, requestProfile, requestQuality]);
+
+  React.useEffect(() => {
+    void readSheet();
+  }, [readSheet]);
+
+  const headerState = React.useMemo<HeaderState>(
+    () => (payload ? detectHeader(payload) : "none"),
+    [payload]
+  );
+  const showsHeader = headerState === "certain" || headerAnswer === "header";
+  const table = React.useMemo(() => (payload ? findSheetTable(payload) : null), [payload]);
+  const isTrimmed =
+    payload !== null &&
+    table !== null &&
+    (table.shownRowCount < payload.rowCount || table.shownColumnCount < payload.columnCount);
+
+  const headerRow = showsHeader && table ? (table.rows[0] ?? []) : null;
+  const bodyRows = table ? (showsHeader ? table.rows.slice(1) : table.rows) : [];
 
   return (
     <div className={styles.root}>
-      <Header logo="assets/logo-filled.png" title={props.title} message={props.title} />
+      <Header logo="assets/logo-filled.png" title={title} sheetName={payload?.sheetName} />
       <div className={styles.content}>
-        <Badge appearance="filled" color="success">
-          Listo para analizar
-        </Badge>
-        <Text className={styles.intro}>
-          DataPilot examinará la hoja activa con análisis estadístico y, más adelante, explicaciones en
-          lenguaje natural. En esta versión solo se muestra el panel de bienvenida; no se leen datos ni se
-          modifica el libro.
-        </Text>
-        <Card>
-          <CardHeader
-            image={<DataBarVertical24Regular />}
-            header={<Title3>Próximo paso</Title3>}
-            description="Lectura automática de la hoja activa (fase 2)."
-          />
-        </Card>
+        {status === "reading" ? <Spinner label="Leyendo la hoja activa" /> : null}
+
+        {status === "empty-sheet" ? (
+          <Card>
+            <Badge appearance="filled" color="warning">
+              Hoja vacía
+            </Badge>
+            <Text>La hoja activa no tiene celdas usadas visibles.</Text>
+            <Button appearance="primary" onClick={() => void readSheet()}>
+              Leer de nuevo
+            </Button>
+          </Card>
+        ) : null}
+
+        {status === "invalid-range" ? (
+          <Card>
+            <Badge appearance="filled" color="danger">
+              Rango ilegible
+            </Badge>
+            <Text>El rango de la hoja activa no se puede leer.</Text>
+            <Button appearance="primary" onClick={() => void readSheet()}>
+              Leer de nuevo
+            </Button>
+          </Card>
+        ) : null}
+
+        {status === "read" && payload && table ? (
+          <>
+            <Text className={styles.summary}>
+              {payload.address} · {payload.rowCount} filas × {payload.columnCount} columnas
+            </Text>
+
+            {headerState === "ambiguous" && headerAnswer === null ? (
+              <div className={styles.question}>
+                <Text>¿La primera fila es encabezado?</Text>
+                <div className={styles.actions}>
+                  <Button appearance="primary" onClick={() => setHeaderAnswer("header")}>
+                    Sí, es encabezado
+                  </Button>
+                  <Button onClick={() => setHeaderAnswer("data")}>No, es dato</Button>
+                </div>
+              </div>
+            ) : null}
+
+            {profileStatus === "requesting" ? <Spinner label="Perfilando la hoja" /> : null}
+
+            {profileStatus === "backend-unreachable" ? (
+              <Card>
+                <Badge appearance="filled" color="danger">
+                  Motor local no disponible
+                </Badge>
+                <Text>
+                  El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
+                  disponibles.
+                </Text>
+                <Button appearance="primary" onClick={() => void requestProfile(payload)}>
+                  Reintentar
+                </Button>
+              </Card>
+            ) : null}
+
+            {profileStatus === "ready" && profile ? (
+              <section className={styles.profile} aria-label="Perfil de la hoja activa">
+                {profile.columns.length === 0 ? (
+                  <Text className={styles.note}>La hoja no tiene columnas que perfilar.</Text>
+                ) : null}
+                {profile.columns.map((column, columnIndex) => (
+                  <Card key={columnIndex} className={styles.columnCard}>
+                    <div className={styles.columnHeading}>
+                      <Text weight="semibold">
+                        {column.name === "" ? "Sin encabezado" : column.name}
+                      </Text>
+                      <Badge appearance="tint" color={COLUMN_TYPE_COLORS[column.type]}>
+                        {COLUMN_TYPE_LABELS[column.type]}
+                      </Badge>
+                    </div>
+                    <Text className={styles.note}>{column.uniqueCount} valores únicos</Text>
+                    <Text className={styles.note}>Muestra: {formatSample(column)}</Text>
+                    <Text className={styles.note}>{formatStatistics(column)}</Text>
+                  </Card>
+                ))}
+              </section>
+            ) : null}
+
+            {qualityStatus === "requesting" ? <Spinner label="Diagnosticando la calidad" /> : null}
+
+            {qualityStatus === "backend-unreachable" ? (
+              <Card>
+                <Badge appearance="filled" color="danger">
+                  Motor local no disponible
+                </Badge>
+                <Text>
+                  El motor local no responde en {payload.sheetName}. El diagnóstico no está
+                  disponible; la lectura, la tabla y el perfil siguen disponibles.
+                </Text>
+                <Button appearance="primary" onClick={() => void requestQuality(payload)}>
+                  Reintentar
+                </Button>
+              </Card>
+            ) : null}
+
+            {qualityStatus === "ready" && quality ? (
+              <section className={styles.quality} aria-label="Diagnóstico de calidad de la hoja">
+                <div className={styles.qualityHeading}>
+                  <Text weight="semibold">Diagnóstico de calidad</Text>
+                  <Button onClick={() => void readSheet()}>Reanalizar</Button>
+                </div>
+                <div className={styles.qualitySummary}>
+                  {QUALITY_ISSUE_TYPES.map((type) => (
+                    <Badge key={type} appearance="tint" color={QUALITY_ISSUE_COLORS[type]}>
+                      {QUALITY_ISSUE_LABELS[type]}: {quality.summary[type]}
+                    </Badge>
+                  ))}
+                </div>
+                {quality.issues.length === 0 ? (
+                  <Text className={styles.note}>La hoja no tiene incidencias de calidad.</Text>
+                ) : (
+                  <div className={styles.tableWrapper}>
+                    <Table size="extra-small" aria-label="Incidencias de calidad de la hoja">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHeaderCell>Tipo</TableHeaderCell>
+                          <TableHeaderCell>Columna</TableHeaderCell>
+                          <TableHeaderCell>Fila</TableHeaderCell>
+                          <TableHeaderCell>Motivo</TableHeaderCell>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {quality.issues.map((issue, issueIndex) => (
+                          <TableRow key={issueIndex}>
+                            <TableCell>
+                              <Badge appearance="tint" color={QUALITY_ISSUE_COLORS[issue.type]}>
+                                {QUALITY_ISSUE_LABELS[issue.type]}
+                              </Badge>
+                            </TableCell>
+                            <TableCellLayout>{issue.column === "" ? "—" : issue.column}</TableCellLayout>
+                            <TableCellLayout>{issue.row}</TableCellLayout>
+                            <TableCellLayout>{issue.reason}</TableCellLayout>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </section>
+            ) : null}
+
+            {profileStatus === "ready" && profile ? <ChartSection payload={payload} profile={profile} /> : null}
+
+            {isTrimmed ? (
+              <Text className={styles.note}>
+                Mostrando {table.shownRowCount} de {payload.rowCount} filas y{" "}
+                {table.shownColumnCount} de {payload.columnCount} columnas.
+              </Text>
+            ) : null}
+
+            <div className={styles.tableWrapper}>
+              <Table size="extra-small" aria-label="Vista previa de la hoja activa">
+                {headerRow ? (
+                  <TableHeader>
+                    <TableRow>
+                      {headerRow.map((cell, columnIndex) => (
+                        <TableHeaderCell key={columnIndex}>{cell}</TableHeaderCell>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                ) : null}
+                <TableBody>
+                  {bodyRows.map((row, rowIndex) => (
+                    <TableRow key={rowIndex}>
+                      {row.map((cell, columnIndex) => (
+                        <TableCell key={columnIndex}>
+                          <TableCellLayout>{cell}</TableCellLayout>
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
