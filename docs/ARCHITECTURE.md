@@ -19,17 +19,17 @@ Raíz de esta parte: `add-in/`. Intensidad **ligera**: presentación e infraestr
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
 | Presentación | `add-in/src/taskpane/components/**`, `add-in/src/taskpane/taskpane.html`, `add-in/src/commands/**` | Task Pane, Fluent UI, Recharts (cuando existan). Cinco apartados del panel. Confirmación de encabezados. Gráficos recomendados en el diagnóstico y a petición del usuario. Chat: solo la interfaz de pregunta y respuesta; el texto lo produce la aplicación. No Office.js ni `fetch` al backend aquí. |
-| Aplicación | `add-in/src/services/**` | Variante ligera: orquesta «leer hoja» (`findActiveSheet.ts`); servicios de lectura `sheetReadError.ts`, `detectHeader.ts`, `findSheetTable.ts`. Fusionada con dominio. |
+| Aplicación | `add-in/src/services/**` | Variante ligera: orquesta «leer hoja» (`findActiveSheet.ts`) y «perfilar hoja» (`profileSheet.ts`); errores tipados `sheetReadError.ts` y `profileRequestError.ts`; reglas de lectura `detectHeader.ts`, `findSheetTable.ts`. Fusionada con dominio. |
 | Dominio | `add-in/src/services/**` | Sin capa de dominio propia. El add-in no calcula calidad, periodos ni anomalías. |
-| Infraestructura | `add-in/src/excel/**` | Adaptador Office.js (`Excel.run`, `usedRange`). Cliente HTTP del backend (aún no existe). No en `App.tsx`. |
-| Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`). Sin negocio. |
+| Infraestructura | `add-in/src/excel/**` | Adaptador Office.js (`Excel.run`, `usedRange`). Cliente HTTP del backend (`httpProfileSheet.ts`, `POST https://localhost:8000/profile`). No en `App.tsx`. |
+| Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`) y del perfil (`sheetProfile.ts`). Sin negocio. |
 | Platform | `add-in/manifest.xml`, `add-in/webpack.config.js`, `add-in/babel.config.json` | Manifiesto XML, webpack, certificado HTTPS de desarrollo. |
 | Raíz de composición | `add-in/src/taskpane/index.tsx` | `Office.onReady` y montaje de React. |
 | Pruebas | `add-in/src/**/*.test.ts` | Vitest en entorno `node` desde la fase 2 para la lógica; los tests de UI se amplían en la fase de cierre. |
 
 ## Mapa de capas — backend
 
-Raíz de esta parte: `backend/` (aún no creado; las rutas valen desde la fase 3). Intensidad **completa**.
+Raíz de esta parte: `backend/`, ya creado en la fase 3 con las capas de la tabla. Intensidad **completa**. `backend/src/platform/**` queda vacío a propósito: no hay ajustes de proceso.
 
 | Rol | Ruta o glob | Notas |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ Intenciones de producto (referencia; los nombres exactos salen en cada issue): p
 ## Errores de dominio
 
 - Cómo se entregan (excepciones o valores de error): excepciones en Python (mecanismo natural del lenguaje). El add-in no calcula negocio; su adaptador de lectura lanza `SheetReadError` con los códigos `empty-sheet` (hoja vacía) e `invalid-range` (rango ilegible), y el panel los presenta.
-- Dónde vive el catálogo: el catálogo de esta sección es el del backend, `backend/src/domain/errors`, que aún no existe; el add-in solo tiene el error tipado de lectura en `add-in/src/services/sheetReadError.ts`.
+- Dónde vive el catálogo: el catálogo de esta sección es el del backend, `backend/src/domain/errors`, que aún no existe; el add-in tiene los errores tipados de lectura y de perfilado en `add-in/src/services/`: `SheetReadError` y `ProfileRequestError` (`kind: "backend-unreachable"`).
 - `kind` además de VALIDATION, NOT_FOUND y CONFLICT: hoja vacía y rango ilegible como VALIDATION o NOT_FOUND; no se añaden kinds extra hasta que una issue lo fije.
 - Qué se hace fuera del dominio (protocolo, logs, trazabilidad): HTTP y cuerpo JSON de error solo en `backend/src/presentation/**`. Los logs no llevan secretos ni el contenido completo de la hoja. La causa se conserva al traducir (R-ERR-03). El cliente no recibe trazas internas (R-ERR-12).
 
@@ -98,11 +98,11 @@ Una sola forma en todos los módulos (R-ERR-05).
 
 ### backend
 
-- Herramienta: import-linter, contratos sobre `backend/src/**`.
-- Comando: `cd backend && lint-imports` (cuando exista `backend/` y `.importlinter`).
-- Instalación: `pip install import-linter` en el entorno del backend.
+- Herramienta: import-linter, contratos sobre `backend/src/**` definidos en `backend/.importlinter`.
+- Comando: `cd backend && lint-imports`.
+- Instalación: ya incluida en `backend/requirements.txt`.
 
-La CI de fronteras entra en la fase de cierre (DP-10). Hasta entonces el comando es la referencia; si no se puede ejecutar porque falta la parte, se informa como fronteras no comprobadas.
+El comando se ejecuta en verde desde la fase 3; la CI de fronteras entra en la fase de cierre (DP-10).
 
 ## Excepciones y decisiones
 
@@ -117,3 +117,4 @@ La CI de fronteras entra en la fase de cierre (DP-10). Hasta entonces el comando
 | 2026-12-10 | — | Gráficos con Recharts en el Task Pane. | La propuesta cita Plotly y Recharts; FASES.md fija Recharts. |
 | 2026-12-10 | — | Gráficos recomendados en el diagnóstico y a petición del usuario. | La constitución pide ambos; Recharts los cubre sin capa nueva. |
 | 2026-12-10 | — | El chat no crea módulo ni carpeta: interfaz en presentación, caso de uso en aplicación, mismo adaptador Ollama en infraestructura. | La constitución lo incluye como parte del alcance y no cambia las capas. |
+| 2026-12-11 | R-EST-06 | `backend/` ya existe con sus capas; sus fronteras se verifican con `lint-imports` en verde. | La CI de fronteras sigue pendiente para la fase de cierre (DP-10). |
