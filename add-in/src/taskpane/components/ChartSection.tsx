@@ -106,7 +106,7 @@ function renderBarChart(data: Extract<ChartData, { type: "bar" | "histogram" }>)
           minTickGap={16}
           label={{ value: data.xLabel, position: "insideBottom", offset: -12 }}
         />
-        <YAxis />
+        <YAxis label={{ value: data.yLabel, position: "insideLeft", offset: -8 }} />
         <Tooltip />
         <Legend />
         <Bar dataKey="value" name={data.seriesName} fill={SERIES_COLOR} />
@@ -125,7 +125,7 @@ function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.Reac
           minTickGap={24}
           label={{ value: data.xLabel, position: "insideBottom", offset: -12 }}
         />
-        <YAxis />
+        <YAxis label={{ value: data.yLabel, position: "insideLeft", offset: -8 }} />
         <Tooltip />
         <Legend />
         <Line
@@ -205,8 +205,8 @@ const ChartSection: React.FC<ChartSectionProps> = (props: ChartSectionProps) => 
     recommendation.recommended;
 
   const data = React.useMemo(
-    () => (plan === null ? null : generateChartData(payload, plan)),
-    [payload, plan]
+    () => (plan === null ? null : generateChartData(payload, plan, profile)),
+    [payload, plan, profile]
   );
   const notice = data === null || isEmpty(data) ? null : trimmingNotice(data);
 

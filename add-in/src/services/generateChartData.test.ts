@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SheetCellValue, SheetPayload } from "../shared/sheetPayload";
+import type { SheetProfile } from "../shared/sheetProfile";
 import type { ChartData, HistogramChartData } from "./generateChartData";
 import {
   BAR_MAX_CATEGORIES,
@@ -378,5 +379,100 @@ describe("generateChartData", () => {
       total: 0,
       points: [],
     });
+  });
+
+  it("usa el texto formateado del eje X cuando la celda es un serial de Excel", () => {
+    const payload = {
+      ...makePayload([
+        ["fecha", "unidades"],
+        [46025, 3],
+        [46032, 10],
+      ]),
+      text: [
+        ["fecha", "unidades"],
+        ["03/01/2026", "3"],
+        ["10/01/2026", "10"],
+      ],
+    };
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 });
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.points).toEqual([
+        { x: "03/01/2026", y: 3 },
+        { x: "10/01/2026", y: 10 },
+      ]);
+    }
+  });
+
+  it("acepta booleanos como categorías y los dibuja", () => {
+    const payload = {
+      ...makePayload([
+        ["flag", "valor"],
+        [true, 1],
+        [false, 2],
+        [true, 3],
+      ]),
+      text: [
+        ["flag", "valor"],
+        ["VERDADERO", "1"],
+        ["FALSO", "2"],
+        ["VERDADERO", "3"],
+      ],
+    };
+
+    const bar = generateChartData(payload, { type: "bar", categoryColumn: 0, measureColumn: 1 });
+    expect(bar.type).toBe("bar");
+    if (bar.type === "bar") {
+      expect(bar.points).toEqual([
+        { category: "VERDADERO", value: 4 },
+        { category: "FALSO", value: 2 },
+      ]);
+    }
+
+    const pie = generateChartData(payload, { type: "pie", categoryColumn: 0 });
+    expect(pie.type).toBe("pie");
+    if (pie.type === "pie") {
+      expect(pie.slices).toEqual([
+        { category: "VERDADERO", count: 2 },
+        { category: "FALSO", count: 1 },
+      ]);
+    }
+  });
+
+  it("usa los nombres del perfil cuando se pasan", () => {
+    const payload = makePayload([
+      ["fecha", "unidades"],
+      ["2026-01-03", 3],
+      ["2026-01-10", 10],
+    ]);
+    const profile: SheetProfile = {
+      sheetName: "Ventas",
+      address: "'Ventas'!A1",
+      columns: [
+        {
+          name: "Fecha real",
+          type: "temporal",
+          uniqueCount: 2,
+          uniqueSample: ["2026-01-03", "2026-01-10"],
+          statistics: { minDate: "2026-01-03", maxDate: "2026-01-10" },
+        },
+        {
+          name: "Unidades reales",
+          type: "numeric",
+          uniqueCount: 2,
+          uniqueSample: [3, 10],
+          statistics: { mean: 6.5, median: 6.5, min: 3, max: 10, std: null },
+        },
+      ],
+    };
+
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 }, profile);
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.xLabel).toBe("Fecha real");
+      expect(data.yLabel).toBe("Unidades reales");
+    }
   });
 });

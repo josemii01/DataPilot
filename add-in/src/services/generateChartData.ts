@@ -1,4 +1,5 @@
 import type { SheetCellValue, SheetPayload } from "../shared/sheetPayload";
+import type { SheetProfile } from "../shared/sheetProfile";
 import type { ChartPlan } from "./recommendCharts";
 
 export const LINE_MAX_POINTS = 200;
@@ -74,7 +75,11 @@ export type ScatterChartData = ChartSeries & {
 export type ChartData =
   BarChartData | LineChartData | PieChartData | HistogramChartData | ScatterChartData;
 
-function headerName(payload: SheetPayload, column: number): string {
+function headerName(payload: SheetPayload, column: number, profile?: SheetProfile): string {
+  const profileName = profile?.columns[column]?.name;
+  if (typeof profileName === "string" && profileName.trim() !== "") {
+    return profileName.trim();
+  }
   const cell = payload.values[0]?.[column];
   const name = typeof cell === "string" ? cell.trim() : "";
   return name === "" ? `Columna ${column + 1}` : name;
@@ -92,7 +97,18 @@ function textCell(value: SheetCellValue | undefined): string | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return String(value);
   }
+  if (typeof value === "boolean") {
+    return value ? "TRUE" : "FALSE";
+  }
   return null;
+}
+
+function displayText(payload: SheetPayload, row: number, column: number): string | null {
+  const text = payload.text[row]?.[column];
+  if (typeof text === "string" && text.trim() !== "") {
+    return text.trim();
+  }
+  return textCell(payload.values[row]?.[column]);
 }
 
 function dataRows(payload: SheetPayload): number {
@@ -101,6 +117,7 @@ function dataRows(payload: SheetPayload): number {
 
 function buildBarData(
   payload: SheetPayload,
+  profile: SheetProfile | undefined,
   categoryColumn: number,
   measureColumn: number
 ): BarChartData {
@@ -109,7 +126,7 @@ function buildBarData(
 
   for (let row = 1; row <= dataRows(payload); row += 1) {
     const values = payload.values[row];
-    const category = textCell(values?.[categoryColumn]);
+    const category = displayText(payload, row, categoryColumn);
     const measure = numericCell(values?.[measureColumn]);
     if (category === null || measure === null) {
       continue;
@@ -133,21 +150,26 @@ function buildBarData(
 
   return {
     type: "bar",
-    xLabel: headerName(payload, categoryColumn),
-    yLabel: headerName(payload, measureColumn),
-    seriesName: headerName(payload, measureColumn),
+    xLabel: headerName(payload, categoryColumn, profile),
+    yLabel: headerName(payload, measureColumn, profile),
+    seriesName: headerName(payload, measureColumn, profile),
     shown: points.length,
     total: ordered.length,
     points,
   };
 }
 
-function buildLineData(payload: SheetPayload, xColumn: number, yColumn: number): LineChartData {
+function buildLineData(
+  payload: SheetPayload,
+  profile: SheetProfile | undefined,
+  xColumn: number,
+  yColumn: number
+): LineChartData {
   const points: LinePoint[] = [];
 
   for (let row = 1; row <= dataRows(payload); row += 1) {
     const values = payload.values[row];
-    const x = textCell(values?.[xColumn]);
+    const x = displayText(payload, row, xColumn);
     const y = numericCell(values?.[yColumn]);
     if (x === null || y === null) {
       continue;
@@ -159,9 +181,9 @@ function buildLineData(payload: SheetPayload, xColumn: number, yColumn: number):
 
   return {
     type: "line",
-    xLabel: headerName(payload, xColumn),
-    yLabel: headerName(payload, yColumn),
-    seriesName: headerName(payload, yColumn),
+    xLabel: headerName(payload, xColumn, profile),
+    yLabel: headerName(payload, yColumn, profile),
+    seriesName: headerName(payload, yColumn, profile),
     shown: shown.length,
     total: points.length,
     points: shown,
@@ -173,7 +195,7 @@ function buildPieData(payload: SheetPayload, categoryColumn: number): PieChartDa
   const order: string[] = [];
 
   for (let row = 1; row <= dataRows(payload); row += 1) {
-    const category = textCell(payload.values[row]?.[categoryColumn]);
+    const category = displayText(payload, row, categoryColumn);
     if (category === null) {
       continue;
     }
@@ -197,7 +219,11 @@ function buildPieData(payload: SheetPayload, categoryColumn: number): PieChartDa
   };
 }
 
-function buildHistogramData(payload: SheetPayload, valueColumn: number): HistogramChartData {
+function buildHistogramData(
+  payload: SheetPayload,
+  profile: SheetProfile | undefined,
+  valueColumn: number
+): HistogramChartData {
   const values: number[] = [];
 
   for (let row = 1; row <= dataRows(payload); row += 1) {
@@ -243,7 +269,7 @@ function buildHistogramData(payload: SheetPayload, valueColumn: number): Histogr
 
   return {
     type: "histogram",
-    xLabel: headerName(payload, valueColumn),
+    xLabel: headerName(payload, valueColumn, profile),
     yLabel: "Frecuencia",
     seriesName: "Frecuencia",
     shown: intervals.length,
@@ -254,6 +280,7 @@ function buildHistogramData(payload: SheetPayload, valueColumn: number): Histogr
 
 function buildScatterData(
   payload: SheetPayload,
+  profile: SheetProfile | undefined,
   xColumn: number,
   yColumn: number
 ): ScatterChartData {
@@ -273,27 +300,31 @@ function buildScatterData(
 
   return {
     type: "scatter",
-    xLabel: headerName(payload, xColumn),
-    yLabel: headerName(payload, yColumn),
-    seriesName: headerName(payload, yColumn),
+    xLabel: headerName(payload, xColumn, profile),
+    yLabel: headerName(payload, yColumn, profile),
+    seriesName: headerName(payload, yColumn, profile),
     shown: shown.length,
     total: points.length,
     points: shown,
   };
 }
 
-export function generateChartData(payload: SheetPayload, plan: ChartPlan): ChartData {
+export function generateChartData(
+  payload: SheetPayload,
+  plan: ChartPlan,
+  profile?: SheetProfile
+): ChartData {
   if (plan.type === "bar") {
-    return buildBarData(payload, plan.categoryColumn, plan.measureColumn);
+    return buildBarData(payload, profile, plan.categoryColumn, plan.measureColumn);
   }
   if (plan.type === "line") {
-    return buildLineData(payload, plan.xColumn, plan.yColumn);
+    return buildLineData(payload, profile, plan.xColumn, plan.yColumn);
   }
   if (plan.type === "pie") {
     return buildPieData(payload, plan.categoryColumn);
   }
   if (plan.type === "histogram") {
-    return buildHistogramData(payload, plan.valueColumn);
+    return buildHistogramData(payload, profile, plan.valueColumn);
   }
-  return buildScatterData(payload, plan.xColumn, plan.yColumn);
+  return buildScatterData(payload, profile, plan.xColumn, plan.yColumn);
 }
