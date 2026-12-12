@@ -30,6 +30,9 @@ import type { ProfileSheet } from "../../services/profileSheet";
 import { SheetReadError } from "../../services/sheetReadError";
 import PeriodsSection from "./PeriodsSection";
 import type { PeriodsStatus } from "./PeriodsSection";
+import AnomaliesSection from "./AnomaliesSection";
+import type { AnomaliesStatus } from "./AnomaliesSection";
+import type { SheetAnomalies } from "../../shared/sheetAnomalies";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
 
 interface AppProps {
@@ -37,6 +40,7 @@ interface AppProps {
   loadSheet: () => Promise<SheetPayload>;
   profileSheet: ProfileSheet;
   diagnoseQuality: DiagnoseQuality;
+  detectAnomalies: (payload: SheetPayload) => Promise<SheetAnomalies>;
   comparePeriods: (
     payload: SheetPayload,
     options: ComparePeriodsOptions
@@ -175,7 +179,8 @@ const COLUMN_TYPE_COLORS: Record<ColumnType, "brand" | "important" | "informativ
 
 const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
-  const { title, loadSheet, profileSheet, diagnoseQuality, comparePeriods } = props;
+  const { title, loadSheet, profileSheet, diagnoseQuality, detectAnomalies, comparePeriods } =
+    props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
     "reading"
   );
@@ -185,6 +190,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [profileStatus, setProfileStatus] = React.useState<ProfileStatus>("idle");
   const [quality, setQuality] = React.useState<SheetQuality | null>(null);
   const [qualityStatus, setQualityStatus] = React.useState<QualityStatus>("idle");
+  const [anomalies, setAnomalies] = React.useState<SheetAnomalies | null>(null);
+  const [anomaliesStatus, setAnomaliesStatus] = React.useState<AnomaliesStatus>("idle");
   const [periods, setPeriods] = React.useState<SheetPeriodComparison | null>(null);
   const [periodsStatus, setPeriodsStatus] = React.useState<PeriodsStatus>("idle");
   const [periodsOptions, setPeriodsOptions] = React.useState<ComparePeriodsOptions | null>(null);
@@ -215,6 +222,20 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       }
     },
     [diagnoseQuality]
+  );
+
+  const requestAnomalies = React.useCallback(
+    async (nextPayload: SheetPayload) => {
+      setAnomaliesStatus("requesting");
+      setAnomalies(null);
+      try {
+        setAnomalies(await detectAnomalies(nextPayload));
+        setAnomaliesStatus("ready");
+      } catch {
+        setAnomaliesStatus("backend-unreachable");
+      }
+    },
+    [detectAnomalies]
   );
 
   const requestPeriods = React.useCallback(
@@ -257,6 +278,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     setProfileStatus("idle");
     setQuality(null);
     setQualityStatus("idle");
+    setAnomalies(null);
+    setAnomaliesStatus("idle");
     setPeriods(null);
     setPeriodsStatus("idle");
     setPeriodsOptions(null);
@@ -266,10 +289,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       setStatus("read");
       void requestProfile(nextPayload);
       void requestQuality(nextPayload);
+      void requestAnomalies(nextPayload);
     } catch (error) {
       setStatus(error instanceof SheetReadError ? error.kind : "invalid-range");
     }
-  }, [loadSheet, requestProfile, requestQuality]);
+  }, [loadSheet, requestAnomalies, requestProfile, requestQuality]);
 
   React.useEffect(() => {
     void readSheet();
@@ -428,7 +452,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                                 {QUALITY_ISSUE_LABELS[issue.type]}
                               </Badge>
                             </TableCell>
-                            <TableCellLayout>{issue.column === "" ? "—" : issue.column}</TableCellLayout>
+                            <TableCellLayout>
+                              {issue.column === "" ? "—" : issue.column}
+                            </TableCellLayout>
                             <TableCellLayout>{issue.row}</TableCellLayout>
                             <TableCellLayout>{issue.reason}</TableCellLayout>
                           </TableRow>
@@ -440,6 +466,13 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </section>
             ) : null}
 
+            <AnomaliesSection
+              payload={payload}
+              anomalies={anomalies}
+              status={anomaliesStatus}
+              onRetry={() => void requestAnomalies(payload)}
+            />
+
             {payload ? (
               <PeriodsSection
                 payload={payload}
@@ -450,7 +483,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               />
             ) : null}
 
-            {profileStatus === "ready" && profile ? <ChartSection payload={payload} profile={profile} /> : null}
+            {profileStatus === "ready" && profile ? (
+              <ChartSection payload={payload} profile={profile} />
+            ) : null}
 
             {isTrimmed ? (
               <Text className={styles.note}>

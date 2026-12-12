@@ -22,12 +22,15 @@ from src.application.compare_periods import (
     SheetPeriodComparison,
     compare_periods,
 )
+from src.application.detect_anomalies import SheetAnomalies, detect_anomalies
 from src.application.diagnose_quality import SheetQuality, diagnose_quality
 from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
+from src.domain.anomaly_rules import AnomalyThresholds
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
 from src.infrastructure.pandas_date_text import PandasDateText
+from src.presentation.anomalies_router import create_anomalies_router
 from src.presentation.periods_router import create_periods_router
 from src.presentation.profile_router import create_profile_router
 from src.presentation.quality_router import create_quality_router
@@ -53,6 +56,11 @@ def create_app() -> FastAPI:
     ) -> SheetPeriodComparison:
         return compare_periods(payload, granularity, intervals, date_text)
 
+    def detect(
+        payload: SheetPayload, thresholds: AnomalyThresholds
+    ) -> SheetAnomalies:
+        return detect_anomalies(payload, thresholds, date_text)
+
     app = FastAPI(title="DataPilot")
     app.add_middleware(
         CORSMiddleware,
@@ -63,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(create_profile_router(profile))
     app.include_router(create_quality_router(quality))
     app.include_router(create_periods_router(compare))
+    app.include_router(create_anomalies_router(detect))
     return app
 
 

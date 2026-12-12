@@ -51,7 +51,7 @@ Camino crítico: **Fase 1 → 2 → 3** (HTTPS, certificado y CORS se resuelven 
 - La 8 solo cuando hay resultados reales que explicar.
 - La 9 se alimenta de fixtures desde la fase 4.
 
-Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerpo en español. Una issue por fase o por identificador DP, según convenga el lote.
+Al implementar, abrir la tarea con `/delivery-workflow`: título en inglés, cuerpo en español. Una tarea por fase o por lote de fases, según convenga.
 
 ---
 
@@ -59,7 +59,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-01 |
 | Entregable | Add-in abierto en Excel de escritorio Windows |
 
 - Scaffold Office Add-in (manifiesto XML tradicional), React, TypeScript, Fluent UI.
@@ -72,7 +71,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-02, DP-03 |
 | Entregable | Lectura automática de la hoja activa, sin backend |
 
 - Office.js: nombre de hoja, `usedRange`, `values`, `text`, `formulas`, dirección, `rowCount`, `columnCount`.
@@ -85,7 +83,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-04 |
 | Entregable | Perfil del dataset (columnas, tipos, únicos, estadísticas) |
 
 - FastAPI + Pydantic + CORS hacia el add-in.
@@ -98,7 +95,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-05 |
 | Entregable | Diagnóstico de incidencias por columna y fila |
 
 - Nulos, duplicados, errores de Excel (`#N/A`, `#VALUE!`, `#DIV/0!` y equivalentes), tipos incorrectos, inconsistencias categóricas (p. ej. «Ciudad Real» / «CIUDAD REAL» / «C. Real»).
@@ -110,7 +106,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-06 |
 | Entregable | Gráficos interactivos en el panel |
 
 - Recomendar y generar barras, líneas, circular, histograma y dispersión.
@@ -122,7 +117,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-07 |
 | Entregable | Variaciones entre periodos |
 
 - Detectar columna temporal.
@@ -135,7 +129,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-08 |
 | Entregable | Anomalías potenciales con método y columna |
 
 - IQR, Z-Score / Modified Z-Score, medias móviles.
@@ -147,7 +140,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-09 |
 | Entregable | Informe en lenguaje natural con evidencias y chat sobre el resumen calculado |
 
 - LangGraph + Ollama (Qwen 4B o 9B según hardware).
@@ -163,7 +155,6 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 | | |
 |---|---|
-| Issue | DP-10 |
 | Entregable | Proyecto demostrable: tests, fixtures, README, demo |
 
 - Pytest del motor de análisis y Vitest de la interfaz.
@@ -173,19 +164,18 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 **Criterio de hecho:** un tercero puede seguir el README, abrir el complemento, analizar la hoja de demo y ver perfil, calidad, gráficos, periodos o anomalías según los datos, e insights con evidencias.
 
-## Mapeo issues ↔ fases
+## Fases y funcionalidad
 
-| Issue | Funcionalidad | Fase |
-|---|---|---|
-| DP-01 | Inicializar el proyecto Office Add-in | 1 |
-| DP-02 | Conectar Excel con la interfaz | 2 |
-| DP-03 | Implementar el lector de hojas | 2 |
-| DP-04 | Crear el backend de análisis | 3 |
-| DP-05 | Implementar el detector de calidad | 4 |
-| DP-06 | Crear el generador de gráficos | 5 |
-| DP-07 | Implementar la comparación temporal | 6 |
-| DP-08 | Incorporar detección de anomalías | 7 |
-| DP-09 | Integrar Ollama, LangGraph y el chat sobre el resumen | 8 |
-| DP-10 | Evaluación, pruebas y entrega | 9 |
+| Fase | Funcionalidad |
+|---|---|
+| 1 | Inicializar el proyecto Office Add-in |
+| 2 | Conectar Excel con la interfaz; implementar el lector de hojas |
+| 3 | Crear el backend de análisis |
+| 4 | Implementar el detector de calidad |
+| 5 | Crear el generador de gráficos |
+| 6 | Implementar la comparación temporal |
+| 7 | Incorporar detección de anomalías |
+| 8 | Integrar Ollama, LangGraph y el chat sobre el resumen |
+| 9 | Evaluación, pruebas y entrega |
 
-Este fichero es la fuente para abrir con `/delivery-workflow` las issues de esta tabla cuando se pida.
+Este fichero es la fuente para abrir con `/delivery-workflow` la fase que se pida como tarea nueva.

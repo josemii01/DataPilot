@@ -2,14 +2,14 @@
 
 Complemento de Microsoft Excel (Task Pane) que analiza la hoja activa con cálculo estadístico en Python y explicaciones de un LLM local (Ollama). El usuario no sale de Excel, no exporta archivos y no escribe código.
 
-Fases del MVP, criterios de hecho y mapeo de issues: [docs/FASES.md](docs/FASES.md).
+Fases del MVP, criterios de hecho y funcionalidad de cada una: [docs/FASES.md](docs/FASES.md).
 
 Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Estado
 
-- **Add-in (fases 2 a 6):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); compara periodos: el más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con su tabla de periodos, valores, filas y variaciones; una hoja sin columna temporal válida no muestra comparaciones; con el perfil listo, añade la sección de gráficos: recomienda un tipo según las columnas y permite elegir entre líneas, barras, circular, histograma y dispersión, dibujados en el panel sin peticiones nuevas al backend; con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
-- **Backend (fases 3, 4 y 6):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; y `POST https://localhost:8000/periods` con la comparación de periodos: la del más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con los periodos, valores, filas y variaciones de cada comparación; ver [docs/FASES.md](docs/FASES.md).
+- **Add-in (fases 2 a 7):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); detecta anomalías potenciales: el motor calcula los atípicos y el panel pinta la tabla de hallazgos con el método y la columna visibles, junto a fila, valor, desviación y motivo, y un mensaje cuando no hay ninguno; compara periodos: el más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con su tabla de periodos, valores, filas y variaciones; una hoja sin columna temporal válida no muestra comparaciones; con el perfil listo, añade la sección de gráficos: recomienda un tipo según las columnas y permite elegir entre líneas, barras, circular, histograma y dispersión, dibujados en el panel sin peticiones nuevas al backend; con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
+- **Backend (fases 3, 4, 6 y 7):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; `POST https://localhost:8000/periods` con la comparación de periodos: la del más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con los periodos, valores, filas y variaciones de cada comparación; y `POST https://localhost:8000/anomalies` con la detección de anomalías potenciales: cada hallazgo lleva columna, fila, valor, método del catálogo (IQR, Z-Score, Modified Z-Score y media móvil), desviación y motivo; ver [docs/FASES.md](docs/FASES.md).
 
 ## Entorno local
 
@@ -58,7 +58,7 @@ El host y el puerto se pasan a uvicorn con `--host` y `--port`: las variables `D
 $env:DATAPILOT_CORS_ORIGINS = "https://localhost:3000,https://localhost:3001"
 ```
 
-El panel llama a `https://localhost:8000/profile`, `https://localhost:8000/quality` y `https://localhost:8000/periods`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
+El panel llama a `https://localhost:8000/profile`, `https://localhost:8000/quality`, `https://localhost:8000/periods` y `https://localhost:8000/anomalies`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
 
 ## Delivery workflow (APM)
 
