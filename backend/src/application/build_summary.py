@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Callable, Sequence
 
-from src.application.compare_periods import PeriodComparison, SheetPeriodComparison
+from src.application.compare_periods import SheetPeriodComparison
 from src.application.detect_anomalies import SheetAnomalies
 from src.application.diagnose_quality import SheetQuality
 from src.application.profile_sheet import ColumnProfile, SheetProfile
@@ -34,13 +34,22 @@ ANOMALY_METHOD_LABELS = {
 }
 
 COMPARISON_LABELS = {
-    "latest": "último periodo",
-    "intervals": "intervalos elegidos",
-}
-
-COMPARISON_SIDE_LABELS = {
-    "current": "actual",
-    "previous": "anterior",
+    "latest": {
+        "current-value": "del último periodo",
+        "previous-value": "del periodo anterior",
+        "current-rows": "del último periodo",
+        "previous-rows": "del periodo anterior",
+        "absolute-change": "del último periodo",
+        "percentage-change": "del último periodo",
+    },
+    "intervals": {
+        "current-value": "del intervalo actual",
+        "previous-value": "del intervalo anterior",
+        "current-rows": "del intervalo actual",
+        "previous-rows": "del intervalo anterior",
+        "absolute-change": "entre los intervalos elegidos",
+        "percentage-change": "entre los intervalos elegidos",
+    },
 }
 
 NO_COLUMN_NAME = "sin encabezado"
@@ -65,7 +74,7 @@ def build_summary(
     )
     evidence.extend(_profile_evidence(profile.columns))
     evidence.extend(_quality_evidence(quality))
-    evidence.extend(_periods_evidence(comparison.comparisons))
+    evidence.extend(_periods_evidence(comparison))
     evidence.extend(_anomalies_evidence(anomalies))
     return InsightSummary(
         sheet_name=profile.sheet_name,
@@ -141,42 +150,46 @@ def _quality_evidence(quality: SheetQuality) -> list[Evidence]:
     ]
 
 
-def _periods_evidence(comparisons: Sequence[PeriodComparison]) -> list[Evidence]:
+def _periods_evidence(comparison: SheetPeriodComparison) -> list[Evidence]:
     evidence: list[Evidence] = []
-    for comparison in comparisons:
-        prefix = f"periods.{comparison.kind}"
-        comparison_name = COMPARISON_LABELS.get(comparison.kind, comparison.kind)
+    measure = comparison.measure_column or ""
+    measure_text = f" de {measure}" if measure else ""
+    for item in comparison.comparisons:
+        prefix = f"periods.{item.kind}"
+        labels = COMPARISON_LABELS.get(item.kind, {})
         for side in ("current", "previous"):
-            value = getattr(comparison, side)
-            side_label = COMPARISON_SIDE_LABELS[side]
+            value = getattr(item, side)
             evidence.append(
                 _number(
                     f"{prefix}.{side}-value",
                     "periods",
-                    f"Valor {side_label} del {comparison_name} {value.period}",
+                    f"Suma{measure_text} {labels.get(f'{side}-value', '')} {value.period}",
                     value.value,
+                    motor_label=value.period,
                 )
             )
             evidence.append(
                 _number(
                     f"{prefix}.{side}-rows",
                     "periods",
-                    f"Filas {side_label} del {comparison_name} {value.period}",
+                    f"Filas {labels.get(f'{side}-rows', '')} {value.period}",
                     float(value.rows),
+                    motor_label=value.period,
                 )
             )
         for suffix, field, label in (
             ("absolute-change", "absolute_change", "Variación absoluta"),
             ("percentage-change", "percentage_change", "Variación porcentual"),
         ):
-            value = getattr(comparison, field)
+            value = getattr(item, field)
             if value is not None:
                 evidence.append(
                     _number(
                         f"{prefix}.{suffix}",
                         "periods",
-                        f"{label} del {comparison_name}",
+                        f"{label} {labels.get(suffix, '')}",
                         value,
+                        motor_label=f"{item.current.period} y {item.previous.period}",
                     )
                 )
     return evidence
@@ -204,11 +217,18 @@ def _anomalies_evidence(anomalies: SheetAnomalies) -> list[Evidence]:
     return evidence
 
 
-def _number(evidence_id: str, source: str, label: str, value: float | None) -> Evidence:
+def _number(
+    evidence_id: str,
+    source: str,
+    label: str,
+    value: float | None,
+    motor_label: str | None = None,
+) -> Evidence:
     return Evidence(
         id=evidence_id,
         source=source,
         label=label,
         value=value,
         number=value,
+        motor_label=motor_label,
     )

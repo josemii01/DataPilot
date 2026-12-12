@@ -86,6 +86,34 @@ def test_a_question_gets_one_deterministic_figure(
 def test_a_question_that_names_no_evidence_gets_none(sales_summary: InsightSummary) -> None:
     assert figure_for_question(sales_summary, "¿Cuál es el máximo?") is None
     assert figure_for_question(sales_summary, "¿Cuál es la media?") is None
+    assert figure_for_question(sales_summary, "¿Cuál es la facturación?") is None
+
+
+def test_the_totals_are_separate_for_the_latest_period_and_the_intervals() -> None:
+    latest = Evidence(
+        "periods.latest.current-value",
+        "periods",
+        "Suma de unidades del último periodo 2026-03",
+        9.0,
+        9.0,
+        motor_label="2026-03",
+    )
+    intervals = Evidence(
+        "periods.intervals.current-value",
+        "periods",
+        "Suma de unidades del intervalo actual 2026-01-01..2026-03-31",
+        32.0,
+        32.0,
+        motor_label="2026-01-01..2026-03-31",
+    )
+    summary = InsightSummary("Ventas", "A1:B2", (latest, intervals))
+
+    assert figure_for_question(summary, "¿Cuál es el total?").id == (
+        "periods.latest.current-value"
+    )
+    assert figure_for_question(summary, "¿Cuál es el total del intervalo actual?").id == (
+        "periods.intervals.current-value"
+    )
 
 
 def test_a_period_question_gets_the_period_rows_and_not_the_sheet_rows(
@@ -126,6 +154,51 @@ def test_a_spanish_number_is_read_as_one_figure() -> None:
     assert figure_in_text("La cifra es 1.234,56 euros.", figure)
     assert figures_match_evidence("La cifra es 1.234,56 euros.", ("a",), summary)
     assert not figures_match_evidence("La cifra es 5.000,00 euros.", ("a",), summary)
+
+
+def test_a_textual_date_can_back_the_text() -> None:
+    figure = Evidence("a", "profile", "Fecha máxima de fecha", "2026-03-27")
+
+    assert figure_in_text("La fecha máxima de la hoja es 2026-03-27.", figure)
+    assert figure_in_text("La fecha máxima es 27/03/2026.", figure)
+    assert not figure_in_text("La fecha máxima es 2027-03-27.", figure)
+
+
+def test_a_header_number_is_not_a_permitted_figure() -> None:
+    from tests.conftest import make_summary
+
+    summary = make_summary(
+        {
+            "sheetName": "Hoja",
+            "address": "A1:B3",
+            "values": [["Total 999999", "unidades"], ["Teclado", 3], ["Ratón", 10]],
+            "formulas": [["", ""], ["", ""], ["", ""]],
+            "text": [["Total 999999", "unidades"], ["Teclado", "3"], ["Ratón", "10"]],
+            "rowCount": 3,
+            "columnCount": 2,
+        }
+    )
+
+    assert not figures_match_evidence(
+        "El total es 999999.", ("profile.column-0.unique-count",), summary
+    )
+    assert not no_invented_figures("El total es 999999.", summary)
+
+
+def test_the_motor_period_can_be_mentioned() -> None:
+    figure = Evidence(
+        "a",
+        "periods",
+        "Variación porcentual del último periodo",
+        50.0,
+        50.0,
+        motor_label="2026-03 y 2026-02",
+    )
+    summary = InsightSummary("Ventas", "A1:B2", (figure,))
+
+    assert figures_match_evidence(
+        "La variación porcentual del último periodo 2026-03 es 50.", ("a",), summary
+    )
 
 
 def test_a_question_without_a_figure_gets_none(sales_summary: InsightSummary) -> None:

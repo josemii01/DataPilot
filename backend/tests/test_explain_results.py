@@ -15,6 +15,7 @@ from src.domain.insight_summary import (
     SOURCE_SUMMARY,
     InsightSummary,
     evidence_text,
+    find_evidence,
 )
 from tests.conftest import RecordingExplain
 
@@ -66,7 +67,7 @@ def test_an_unknown_evidence_id_falls_back_to_calculated_data(
     report = explain_results(sales_summary, RecordingExplain(explanation))
 
     assert report.source == SOURCE_SUMMARY
-    assert len(report.insights) == len(sales_summary.evidence)
+    assert len(report.insights) == 8
 
 
 @pytest.mark.parametrize(
@@ -91,7 +92,27 @@ def test_an_invalid_conclusion_falls_back_to_calculated_data(
     report = explain_results(sales_summary, RecordingExplain(explanation))
 
     assert report.source == SOURCE_SUMMARY
-    assert len(report.insights) == len(sales_summary.evidence)
+    assert len(report.insights) == 8
+
+
+def test_a_valid_conclusion_survives_an_invalid_one(sales_summary: InsightSummary) -> None:
+    explanation = Explanation(
+        insights=(
+            ProposedInsight(
+                text="Hay 0 celdas vacías.",
+                evidence_ids=("quality.empty-cell",),
+            ),
+            ProposedInsight(
+                text="La caída deriva de la campaña.",
+                evidence_ids=("quality.empty-cell",),
+            ),
+        )
+    )
+
+    report = explain_results(sales_summary, RecordingExplain(explanation))
+
+    assert report.source == SOURCE_MODEL
+    assert [insight.text for insight in report.insights] == ["Hay 0 celdas vacías."]
 
 
 def test_without_a_model_the_report_is_built_from_the_summary(
@@ -102,10 +123,11 @@ def test_without_a_model_the_report_is_built_from_the_summary(
     )
 
     assert report.source == SOURCE_SUMMARY
+    assert len(report.insights) == 8
     assert report.insights[0].text == "Filas de la hoja: 7."
-    for insight, evidence in zip(report.insights, sales_summary.evidence):
+    for insight in report.insights:
+        evidence = find_evidence(sales_summary, insight.evidence_ids[0])
         assert insight.text == f"{evidence.label}: {evidence_text(evidence)}."
-        assert insight.evidence_ids == (evidence.id,)
 
 
 def test_two_runs_without_a_model_produce_the_same_report(

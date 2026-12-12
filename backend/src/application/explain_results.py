@@ -18,6 +18,7 @@ from src.domain.explanation import (
     ProposedInsight,
 )
 from src.domain.insight_summary import (
+    EVIDENCE_SOURCES,
     SOURCE_MODEL,
     SOURCE_SUMMARY,
     Evidence,
@@ -61,7 +62,8 @@ def explain_results(summary: InsightSummary, explain: Explain) -> InsightsReport
         return _from_summary(summary)
 
     proposed = explanation.insights
-    if not proposed or not all(_is_valid(item, summary) for item in proposed):
+    valid = tuple(item for item in proposed if _is_valid(item, summary))
+    if not valid:
         return _from_summary(summary)
 
     return InsightsReport(
@@ -69,7 +71,7 @@ def explain_results(summary: InsightSummary, explain: Explain) -> InsightsReport
         address=summary.address,
         insights=tuple(
             Insight(text=item.text.strip(), evidence_ids=item.evidence_ids)
-            for item in proposed
+            for item in valid
         ),
         evidence=summary.evidence,
         source=SOURCE_MODEL,
@@ -87,8 +89,17 @@ def _is_valid(item: ProposedInsight, summary: InsightSummary) -> bool:
     return figures_match_evidence(item.text, item.evidence_ids, summary)
 
 
+# Subconjunto representativo del respaldo: las dos primeras evidencias de cada
+# origen. El volcado completo no es un informe: son tarjetas mecánicas.
+_HEADLINES_PER_SOURCE = 2
+
+
 def _from_summary(summary: InsightSummary) -> InsightsReport:
-    """Informe determinista: una frase por evidencia, sin redacción del modelo."""
+    """Informe determinista: una frase por evidencia destacada del resumen."""
+    headlines: list[Evidence] = []
+    for source in EVIDENCE_SOURCES:
+        from_source = [evidence for evidence in summary.evidence if evidence.source == source]
+        headlines.extend(from_source[:_HEADLINES_PER_SOURCE])
     return InsightsReport(
         sheet_name=summary.sheet_name,
         address=summary.address,
@@ -97,7 +108,7 @@ def _from_summary(summary: InsightSummary) -> InsightsReport:
                 text=f"{evidence.label}: {evidence_text(evidence)}.",
                 evidence_ids=(evidence.id,),
             )
-            for evidence in summary.evidence
+            for evidence in headlines
         ),
         evidence=summary.evidence,
         source=SOURCE_SUMMARY,

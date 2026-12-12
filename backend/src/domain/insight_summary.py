@@ -50,6 +50,10 @@ class Evidence:
     label: str
     value: float | str | None
     number: float | None = None
+    # Parte de la etiqueta que genera el motor (un periodo, un rango de fechas)
+    # y cuyas cifras sí puede mencionar el modelo. El resto de la etiqueta
+    # puede traer texto de la hoja: sus números no se admiten como cifra.
+    motor_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -91,11 +95,20 @@ def find_evidence(summary: InsightSummary, evidence_id: str) -> Evidence | None:
     return evidence_index(summary).get(evidence_id)
 
 
+def _permitted_numbers(evidence: Evidence) -> set[float]:
+    """Cifras que el modelo puede mencionar por esta evidencia.
+
+    El valor calculado y la parte de etiqueta que generó el motor; nunca los
+    números que la etiqueta pueda arrastrar del texto de la hoja.
+    """
+    return _numbers_in(f"{evidence.motor_label or ''} {evidence_text(evidence)}")
+
+
 def no_invented_figures(text: str, summary: InsightSummary) -> bool:
     """El texto no contiene ninguna cifra ausente del resumen calculado."""
     allowed: set[float] = set()
     for evidence in summary.evidence:
-        allowed.update(_numbers_in(f"{evidence.label} {evidence_text(evidence)}"))
+        allowed.update(_permitted_numbers(evidence))
     for token in _number_tokens(text):
         figure = _as_number(token)
         if figure is None or not any(math.isclose(figure, known) for known in allowed):
@@ -108,9 +121,9 @@ def figures_match_evidence(
 ) -> bool:
     """Toda cifra del texto sale del valor de las evidencias citadas.
 
-    Se admiten también las cifras de la etiqueta de esas evidencias, porque un
+    Se admite también la parte de etiqueta que generó el motor, porque un
     periodo puede mencionarse en prosa. Nunca se acepta una cifra que solo
-    aparece en otra evidencia del resumen.
+    aparece en el texto de la hoja o en otra evidencia del resumen.
     """
     index = evidence_index(summary)
     allowed: set[float] = set()
@@ -118,7 +131,7 @@ def figures_match_evidence(
         evidence = index.get(evidence_id)
         if evidence is None:
             return False
-        allowed.update(_numbers_in(f"{evidence.label} {evidence_text(evidence)}"))
+        allowed.update(_permitted_numbers(evidence))
     for token in _number_tokens(text):
         figure = _as_number(token)
         if figure is None or not any(math.isclose(figure, known) for known in allowed):
@@ -140,9 +153,9 @@ def _mentions_period(normalized: str) -> bool:
     return any(_mentions(normalized, keyword) for keyword in ("periodo*", "intervalo*"))
 
 
-def _skips_period(normalized: str) -> bool:
-    """La pregunta no habla de un periodo concreto de la hoja."""
-    return not _mentions_period(normalized)
+def _skips_intervals(normalized: str) -> bool:
+    """La pregunta no habla de los intervalos elegidos."""
+    return not _mentions(normalized, "intervalo*")
 
 
 # Un keyword con `*` admite sufijos («duplicad*» cubre «duplicadas»); sin él,
@@ -179,10 +192,16 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         None,
     ),
     (("filas*",), lambda item: item.id.endswith("-rows"), _mentions_period),
-    (("filas*",), lambda item: item.id == "profile.row-count", _skips_period),
+    (("filas*",), lambda item: item.id == "profile.row-count", _skips_intervals),
     (
-        ("total", "suma", "facturacion"),
-        lambda item: item.id.endswith(".current-value"),
+        ("total", "suma"),
+        lambda item: item.id == "periods.latest.current-value",
+        _skips_intervals,
+    ),
+    (
+        ("intervalo*", "total", "suma"),
+        lambda item: item.id.startswith("periods.intervals.")
+        and item.id.endswith("-value"),
         None,
     ),
 )
@@ -307,8 +326,19 @@ def _as_number(token: str) -> float | None:
 
 
 def figure_in_text(text: str, figure: Evidence) -> bool:
-    """La cifra de una evidencia aparece en el texto tal como la calculó Python."""
+    """La cifra o el valor de una evidencia aparece en el texto tal como la calculó Python.
+
+    Para las evidencias sin número (las fechas) se acepta el valor textual en
+    ISO y también su forma día/mes/año, que es la que ve quien usa la hoja.
+    """
     shown = evidence_text(figure)
+    normalized = normalize_text(text)
+    if figure.number is None:
+        if shown and normalize_text(shown) in normalized:
+            return True
+        if _day_month_year(shown) and normalize_text(_day_month_year(shown)) in normalized:
+            return True
+        return False
     figure_number = figure.number
     for token in _number_tokens(text):
         number = _as_number(token)
@@ -317,3 +347,12 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
         if token == shown:
             return True
     return False
+
+
+def _day_month_year(value: str) -> str | None:
+    """Fecha en forma dd/mm/yyyy si el valor es una fecha ISO."""
+    parts = value.split("-")
+    if len(parts) != 3 or not all(part.isdigit() for part in parts):
+        return None
+    year, month, day = parts
+    return f"{day}/{month}/{year}"
