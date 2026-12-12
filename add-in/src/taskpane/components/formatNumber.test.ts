@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatNumber } from "./AnomaliesSection";
+import { formatNumber } from "./formatNumber";
 
 describe("formatNumber", () => {
   it("pinta un entero sin decimales", () => {
@@ -31,5 +31,12 @@ describe("formatNumber", () => {
 
     expect(text).toBe("1000000000000000000000");
     expect(text).not.toMatch(/e/i);
+  });
+
+  it("pinta una cifra enorme con parte decimal y signo sin notación científica", () => {
+    // A partir de 1e21 todo double es entero, así que el formato entero manda.
+    expect(formatNumber(1.2345e21)).toBe("1234500000000000000000");
+    expect(formatNumber(-2.5e21)).toBe("-2500000000000000000000");
+    expect(formatNumber(-1e21)).toBe("-1000000000000000000000");
   });
 });

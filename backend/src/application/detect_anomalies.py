@@ -197,7 +197,7 @@ def _column_anomalies(
             f"El valor {_number_text(value)} se aleja "
             f"{_number_text(abs(finding.deviation))} de la media "
             f"{_number_text(column_mean)}, {_number_text(deviations)} desviaciones "
-            f"típicas, más del umbral de "
+            f"típicas poblacionales, más del umbral de "
             f"{_number_text(thresholds.z_score_threshold)}."
         )
         located.append(
@@ -251,7 +251,7 @@ def _column_anomalies(
                 f"{_number_text(reference)} de la ventana de {window} valores, "
                 f"más del umbral de "
                 f"{_number_text(thresholds.moving_average_threshold)} "
-                f"desviaciones típicas."
+                f"desviaciones típicas poblacionales."
             )
         located.append(
             _located_anomaly(

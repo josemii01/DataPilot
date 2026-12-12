@@ -321,7 +321,7 @@ def test_the_z_score_reason_gives_the_real_number_of_deviations() -> None:
     anomaly = finding_of(result, "z-score")
 
     assert (
-        "El valor 500 se aleja 449.17 de la media 50.83, 3.32 desviaciones típicas"
+        "El valor 500 se aleja 449.17 de la media 50.83, 3.32 desviaciones típicas poblacionales"
         in anomaly.reason
     )
     assert "más del umbral de 3." in anomaly.reason
@@ -355,7 +355,7 @@ def test_the_moving_average_reason_gives_the_threshold_in_deviations(
         "El valor 9 se aleja 5.67 de la media móvil 3.33 de la ventana de 3 valores"
         in anomaly.reason
     )
-    assert "más del umbral de 3 desviaciones típicas." in anomaly.reason
+    assert "más del umbral de 3 desviaciones típicas poblacionales." in anomaly.reason
 
 
 def test_the_moving_average_reason_says_the_window_has_no_dispersion() -> None:
