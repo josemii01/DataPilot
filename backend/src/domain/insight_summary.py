@@ -33,7 +33,12 @@ _NUMBER_PATTERN = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
 _SPANISH_NUMBER_PATTERN = re.compile(r"[+-]?\d{1,3}(?:\.\d{3})+,\d+")
 # Fechas y periodos en ISO o dd/mm/aaaa: no son cifras, así que se apartan del
 # texto antes de tokenizar y nunca entran en las cifras permitidas.
-_DATE_LIKE_PATTERN = re.compile(r"\d{4}-\d{1,2}(?:-\d{1,2})?|\d{1,2}/\d{1,2}/\d{4}")
+_DATE_LIKE_PATTERN = re.compile(
+    r"\d{4}-\d{1,2}(?:-\d{1,2})?|\d{1,2}/\d{1,2}/\d{4}|\d{4}-Q[1-4]"
+)
+# Etiqueta de periodo del motor con granularidad trimestre o año: «2026-Q1» y
+# el año suelto tampoco son cifras, aunque no sean fechas.
+_MOTOR_PERIOD_PATTERN = re.compile(r"\d{4}-Q[1-4]|\b\d{4}\b")
 _CAUSAL_PATTERN = re.compile(
     r"(?<![a-z0-9])(?:porque|debido a|por culpa de|causa\b|causado|causada|causas\b|"
     r"provoc\w*|genera\b|generan\b|generado|generada|generados|generadas|"
@@ -101,10 +106,17 @@ def find_evidence(summary: InsightSummary, evidence_id: str) -> Evidence | None:
 def _permitted_numbers(evidence: Evidence) -> set[float]:
     """Cifras que el modelo puede mencionar por esta evidencia.
 
-    El valor calculado y la parte de etiqueta que generó el motor; nunca los
-    números que la etiqueta pueda arrastrar del texto de la hoja.
+    El valor calculado y la parte de etiqueta que generó el motor, una vez
+    apartadas las fechas y los identificadores de periodo (mes, trimestre,
+    año, intervalo); nunca los números que la etiqueta pueda arrastrar del
+    texto de la hoja.
     """
-    return _numbers_in(f"{evidence.motor_label or ''} {evidence_text(evidence)}")
+    motor = _DATE_LIKE_PATTERN.sub(" ", evidence.motor_label or "")
+    motor = _MOTOR_PERIOD_PATTERN.sub(" ", motor)
+    numbers = _numbers_in(motor)
+    if evidence.number is not None:
+        numbers.update(_numbers_in(evidence_text(evidence)))
+    return numbers
 
 
 def no_invented_figures(text: str, summary: InsightSummary) -> bool:
@@ -171,6 +183,22 @@ def _names_previous(normalized: str, summary: InsightSummary) -> bool:
     )
 
 
+def _names_total_column(normalized: str, summary: InsightSummary) -> bool:
+    """La pregunta pide la suma de una columna que el resumen tiene totalizada.
+
+    «¿Cuál es el total de unidades?» nombra una columna con suma calculada en
+    toda la hoja; un «total» sin más no nombra ninguna y se responde con los
+    periodos.
+    """
+    words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
+    return any(
+        word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+        for evidence in summary.evidence
+        if evidence.id.endswith(".total")
+        for word in words
+    )
+
+
 def _prefers_intervals(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta prefiere los intervalos que ya están en el resumen.
 
@@ -233,6 +261,11 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     ),
     (("filas*",), lambda item: item.id.endswith("-rows"), _mentions_period),
     (("filas*",), lambda item: item.id == "profile.row-count", _skips_intervals),
+    (
+        ("total", "suma"),
+        lambda item: item.id.endswith(".total"),
+        _names_total_column,
+    ),
     (
         ("total", "suma"),
         lambda item: item.id == "periods.intervals.previous-value",
@@ -422,9 +455,22 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
             return True
         return False
     figure_number = figure.number
+    shown_number = _as_number(shown)
     for token in _number_tokens(text):
         number = _as_number(token)
-        if figure_number is not None and number is not None and math.isclose(number, figure_number):
+        if number is None:
+            continue
+        # El texto que ve el panel y el modelo lleva el valor redondeado; se
+        # compara con él y con el bruto, con la misma tolerancia que el resto
+        # de reglas, para aceptar «5,33», «3.5» o «5.3300» sin aceptar otra
+        # cifra.
+        if shown_number is not None and math.isclose(
+            number, shown_number, rel_tol=1e-06, abs_tol=1e-06
+        ):
+            return True
+        if figure_number is not None and math.isclose(
+            number, figure_number, rel_tol=1e-06, abs_tol=1e-06
+        ):
             return True
         if token == shown:
             return True

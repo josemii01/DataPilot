@@ -32,6 +32,7 @@ class NumericStatistics:
     minimum: float
     maximum: float
     std: float | None
+    total: float
 
 
 @dataclass(frozen=True)

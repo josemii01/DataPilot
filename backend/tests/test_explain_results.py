@@ -124,7 +124,7 @@ def test_without_a_model_the_report_is_built_from_the_summary(
 
     assert report.source == SOURCE_SUMMARY
     assert len(report.insights) == 8
-    assert report.insights[0].text == "Filas de la hoja: 7."
+    assert report.insights[0].text == "Media de unidades: 5.33."
     for insight in report.insights:
         evidence = find_evidence(sales_summary, insight.evidence_ids[0])
         assert insight.text == f"{evidence.label}: {evidence_text(evidence)}."

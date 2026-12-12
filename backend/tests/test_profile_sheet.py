@@ -28,7 +28,9 @@ class RecordingStatistics:
 
     def numeric_statistics(self, values: tuple[float, ...]) -> NumericStatistics:
         self.numeric_calls.append(tuple(values))
-        return NumericStatistics(mean=1.0, median=1.0, minimum=1.0, maximum=1.0, std=None)
+        return NumericStatistics(
+            mean=1.0, median=1.0, minimum=1.0, maximum=1.0, std=None, total=1.0
+        )
 
     def categorical_counts(self, labels: tuple[str, ...], limit: int) -> tuple[CategoricalCount, ...]:
         self.categorical_calls.append(tuple(labels))

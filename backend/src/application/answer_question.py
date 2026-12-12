@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from src.application.headline_evidence import headlines
 from src.domain.explanation import ExplanationRequest, ExplanationUnavailable, Explain
 from src.domain.insight_summary import (
-    EVIDENCE_SOURCES,
     SOURCE_MODEL,
     SOURCE_SUMMARY,
     Evidence,
@@ -97,7 +97,7 @@ def _from_summary(
     else:
         listing = "; ".join(
             f"{evidence.label} ({evidence_text(evidence)})"
-            for evidence in _headlines(summary)
+            for evidence in headlines(summary)
         )
         answer = (
             f"El resumen calculado de {summary.sheet_name} ({summary.address}) "
@@ -110,16 +110,3 @@ def _from_summary(
         figures=figures,
         source=SOURCE_SUMMARY,
     )
-
-
-# Subconjunto representativo: las dos primeras evidencias de cada origen.
-_HEADLINES_PER_SOURCE = 2
-
-
-def _headlines(summary: InsightSummary) -> list[Evidence]:
-    """Dos primeras evidencias de cada origen, como muestra de lo disponible."""
-    headlines: list[Evidence] = []
-    for source in EVIDENCE_SOURCES:
-        from_source = [evidence for evidence in summary.evidence if evidence.source == source]
-        headlines.extend(from_source[:_HEADLINES_PER_SOURCE])
-    return headlines

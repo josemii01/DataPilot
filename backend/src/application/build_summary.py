@@ -121,6 +121,14 @@ def _profile_evidence(columns: Sequence[ColumnProfile]) -> list[Evidence]:
                         float(column.numeric.std),
                     )
                 )
+            evidence.append(
+                _number(
+                    f"{prefix}.total",
+                    "profile",
+                    f"Suma de {name}",
+                    float(column.numeric.total),
+                )
+            )
         if column.temporal is not None:
             for suffix, label, value in (
                 ("min-date", "Fecha mínima de", column.temporal.min_date),

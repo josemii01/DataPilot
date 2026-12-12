@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from src.application.headline_evidence import headlines
 from src.domain.explanation import (
     ExplanationRequest,
     ExplanationUnavailable,
@@ -18,7 +19,6 @@ from src.domain.explanation import (
     ProposedInsight,
 )
 from src.domain.insight_summary import (
-    EVIDENCE_SOURCES,
     SOURCE_MODEL,
     SOURCE_SUMMARY,
     Evidence,
@@ -89,17 +89,8 @@ def _is_valid(item: ProposedInsight, summary: InsightSummary) -> bool:
     return figures_match_evidence(item.text, item.evidence_ids, summary)
 
 
-# Subconjunto representativo del respaldo: las dos primeras evidencias de cada
-# origen. El volcado completo no es un informe: son tarjetas mecánicas.
-_HEADLINES_PER_SOURCE = 2
-
-
 def _from_summary(summary: InsightSummary) -> InsightsReport:
     """Informe determinista: una frase por evidencia destacada del resumen."""
-    headlines: list[Evidence] = []
-    for source in EVIDENCE_SOURCES:
-        from_source = [evidence for evidence in summary.evidence if evidence.source == source]
-        headlines.extend(from_source[:_HEADLINES_PER_SOURCE])
     return InsightsReport(
         sheet_name=summary.sheet_name,
         address=summary.address,
@@ -108,7 +99,7 @@ def _from_summary(summary: InsightSummary) -> InsightsReport:
                 text=f"{evidence.label}: {evidence_text(evidence)}.",
                 evidence_ids=(evidence.id,),
             )
-            for evidence in headlines
+            for evidence in headlines(summary)
         ),
         evidence=summary.evidence,
         source=SOURCE_SUMMARY,

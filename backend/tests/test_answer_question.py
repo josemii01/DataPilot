@@ -34,6 +34,20 @@ def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary)
     assert request.figure == find_evidence(sales_summary, "quality.empty-cell")
 
 
+def test_the_chat_accepts_the_model_figure_with_comma_decimal(
+    sales_summary: InsightSummary,
+) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿Cuál es la media de unidades?",
+        RecordingExplain(Explanation(text="La media de unidades es 5,33.")),
+    )
+
+    assert answer.source == SOURCE_MODEL
+    assert answer.answer == "La media de unidades es 5,33."
+    assert [figure.id for figure in answer.figures] == ["profile.column-3.mean"]
+
+
 @pytest.mark.parametrize(
     "text",
     [

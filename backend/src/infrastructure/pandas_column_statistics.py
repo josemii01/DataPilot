@@ -30,6 +30,7 @@ class PandasColumnStatistics:
             minimum=float(np.min(numbers)),
             maximum=float(np.max(numbers)),
             std=float(np.std(numbers, ddof=1)) if numbers.size > 1 else None,
+            total=float(numbers.sum()),
         )
 
     def categorical_counts(self, labels: Sequence[str], limit: int) -> tuple[CategoricalCount, ...]:

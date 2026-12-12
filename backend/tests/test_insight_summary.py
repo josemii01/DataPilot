@@ -247,11 +247,56 @@ def test_dates_are_not_permitted_figures() -> None:
     assert not no_invented_figures("La fecha máxima es 2026.", summary)
 
 
-def test_a_total_of_a_column_without_figures_is_not_answered_with_another(
+def test_a_quarter_or_year_label_is_not_a_permitted_figure() -> None:
+    quarter = Evidence(
+        "a",
+        "periods",
+        "Suma de unidades del último trimestre 2026-Q1",
+        32.0,
+        32.0,
+        motor_label="2026-Q1",
+    )
+    year = Evidence(
+        "b",
+        "periods",
+        "Suma de unidades del año 2026",
+        21.0,
+        21.0,
+        motor_label="2026",
+    )
+    summary = InsightSummary("Ventas", "A1:B2", (quarter, year))
+
+    assert figures_match_evidence("El total del trimestre es 32.", ("a",), summary)
+    assert not figures_match_evidence(
+        "La subida es 1 y el total del trimestre es 32.", ("a",), summary
+    )
+    assert not figures_match_evidence("En 2026 la suma fue 21.", ("b",), summary)
+
+
+def test_the_chat_figure_accepts_comma_and_trimmed_forms() -> None:
+    mean = Evidence(
+        "a", "profile", "Media de unidades", 5.333333333333333, 5.333333333333333
+    )
+    deviation = Evidence("b", "profile", "Desviación de unidades", 3.5, 3.5)
+
+    assert figure_in_text("La media de unidades es 5,33.", mean)
+    assert figure_in_text("La media de unidades es 5.3300.", mean)
+    assert figure_in_text("La desviación es 3.5.", deviation)
+    assert not figure_in_text("La media de unidades es 5.3.", mean)
+    assert not figure_in_text("La media de unidades es 105.13.", mean)
+
+
+def test_a_total_of_a_named_column_answers_the_whole_sheet_sum(
     sales_summary: InsightSummary,
 ) -> None:
-    assert figure_for_question(sales_summary, "¿Cuál es el total de facturación?") is None
-    assert figure_for_question(sales_summary, "¿Cuál es el total?") is not None
+    figure = figure_for_question(sales_summary, "¿Cuál es el total de facturación?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-4.total"
+    assert figure.number == 651.25
+    assert figure_for_question(sales_summary, "¿Cuál es el total?").id == (
+        "periods.latest.current-value"
+    )
 
 
 def test_the_previous_period_total_answers_a_previous_question(
