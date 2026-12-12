@@ -18,11 +18,17 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.application.compare_periods import (
+    SheetPeriodComparison,
+    compare_periods,
+)
 from src.application.diagnose_quality import SheetQuality, diagnose_quality
 from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
+from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
 from src.infrastructure.pandas_date_text import PandasDateText
+from src.presentation.periods_router import create_periods_router
 from src.presentation.profile_router import create_profile_router
 from src.presentation.quality_router import create_quality_router
 from src.shared.config import load_settings
@@ -40,6 +46,13 @@ def create_app() -> FastAPI:
     def quality(payload: SheetPayload) -> SheetQuality:
         return diagnose_quality(payload, date_text)
 
+    def compare(
+        payload: SheetPayload,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+    ) -> SheetPeriodComparison:
+        return compare_periods(payload, granularity, intervals, date_text)
+
     app = FastAPI(title="DataPilot")
     app.add_middleware(
         CORSMiddleware,
@@ -49,6 +62,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(create_profile_router(profile))
     app.include_router(create_quality_router(quality))
+    app.include_router(create_periods_router(compare))
     return app
 
 

@@ -5,9 +5,12 @@ import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { officeJsFindActiveSheet } from "../excel/officeJsFindActiveSheet";
 import { httpProfileSheet } from "../excel/httpProfileSheet";
 import { httpDiagnoseQuality } from "../excel/httpDiagnoseQuality";
+import { httpComparePeriods } from "../excel/httpComparePeriods";
 import { findActiveSheet } from "../services/findActiveSheet";
 import { profileSheet } from "../services/profileSheet";
 import { diagnoseQuality } from "../services/diagnoseQuality";
+import { comparePeriods } from "../services/comparePeriods";
+import type { ComparePeriodsOptions } from "../services/comparePeriods";
 import type { SheetPayload } from "../shared/sheetPayload";
 
 /* global document, Office, module, require, HTMLElement */
@@ -20,6 +23,9 @@ const requestProfile = (payload: SheetPayload) => profileSheet(httpProfileSheet,
 
 const requestQuality = (payload: SheetPayload) => diagnoseQuality(httpDiagnoseQuality, payload);
 
+const requestPeriods = (payload: SheetPayload, options: ComparePeriodsOptions) =>
+  comparePeriods(httpComparePeriods, payload, options);
+
 const rootElement: HTMLElement | null = document.getElementById("container");
 const root = rootElement ? createRoot(rootElement) : undefined;
 
@@ -29,6 +35,7 @@ const render = (
     loadSheet: typeof loadSheet;
     profileSheet: typeof requestProfile;
     diagnoseQuality: typeof requestQuality;
+    comparePeriods: typeof requestPeriods;
   }>
 ) => {
   root?.render(
@@ -38,6 +45,7 @@ const render = (
         loadSheet={loadSheet}
         profileSheet={requestProfile}
         diagnoseQuality={requestQuality}
+        comparePeriods={requestPeriods}
       />
     </FluentProvider>
   );
