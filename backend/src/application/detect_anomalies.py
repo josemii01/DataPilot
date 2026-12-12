@@ -38,6 +38,8 @@ from src.domain.sheet_profile import cell_at, column_names
 HEADER_ROW = 0
 FIRST_DATA_ROW = 1
 
+_MAX_DECIMALS = 15
+
 _METHOD_ORDER = {
     method: order for order, method in enumerate(ANOMALY_METHODS)
 }
@@ -300,10 +302,18 @@ def _located_anomaly(
 
 
 def _number_text(value: float) -> str:
-    """Número en prosa: entero sin decimales, el resto con dos, sin notación científica."""
+    """Número en prosa: entero sin decimales y el resto con los que lo distinguen.
+
+    Sin notación científica: si dos decimales dejan la cifra en cero, se suben
+    hasta que se distinga, con el tope de ``_MAX_DECIMALS``.
+    """
     if float(value).is_integer():
         return f"{value:.0f}"
-    return f"{value:.2f}"
+    for decimals in range(2, _MAX_DECIMALS + 1):
+        text = f"{value:.{decimals}f}"
+        if float(text) != 0.0:
+            return text
+    return f"{value:.{_MAX_DECIMALS}f}"
 
 
 def _grid_row(grid: Sequence[Sequence[object]], index: int) -> Sequence[object] | None:

@@ -1,4 +1,5 @@
 const PLAIN_NUMBER_LIMIT = 1e21;
+const MAX_FRACTION_DIGITS = 15;
 
 const plainIntegerFormat = new Intl.NumberFormat("en-US", {
   useGrouping: false,
@@ -19,5 +20,17 @@ export function formatNumber(value: number): string {
     return (isInteger ? plainIntegerFormat : plainDecimalFormat).format(value);
   }
 
-  return isInteger ? value.toFixed(0) : value.toFixed(2);
+  if (isInteger) {
+    return value.toFixed(0);
+  }
+
+  // Dos decimales dejan la cifra en cero: se suben hasta que se distinga.
+  for (let digits = 2; digits <= MAX_FRACTION_DIGITS; digits += 1) {
+    const text = value.toFixed(digits);
+    if (Number(text) !== 0) {
+      return text;
+    }
+  }
+
+  return value.toFixed(MAX_FRACTION_DIGITS);
 }

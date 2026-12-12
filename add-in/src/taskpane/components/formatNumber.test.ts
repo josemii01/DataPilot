@@ -21,9 +21,15 @@ describe("formatNumber", () => {
   it("pinta las cifras pequeñas sin notación científica", () => {
     const tiny = formatNumber(0.00001);
 
-    expect(tiny).toBe("0.00");
+    expect(tiny).toBe("0.00001");
     expect(tiny).not.toMatch(/e/i);
     expect(formatNumber(0.01)).toBe("0.01");
+  });
+
+  it("sube los decimales hasta el tope para una cifra despreciable", () => {
+    expect(formatNumber(1e-17)).toBe("0.000000000000000");
+    expect(formatNumber(-1e-17)).toBe("-0.000000000000000");
+    expect(formatNumber(1e-17)).not.toMatch(/e/i);
   });
 
   it("pinta un entero enorme sin notación científica, como el backend", () => {

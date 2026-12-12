@@ -397,5 +397,55 @@ def test_the_reason_paints_small_figures_without_scientific_notation() -> None:
     anomaly = finding_of(result, "iqr")
 
     assert anomaly.value == pytest.approx(0.00001)
-    assert "El valor 0.00 se aleja 0.01 de la mediana 0.01" in anomaly.reason
+    assert "El valor 0.00001 se aleja 0.01 de la mediana 0.01" in anomaly.reason
     assert all("e-" not in other.reason and "e+" not in other.reason for other in result.anomalies)
+
+
+def test_the_reason_caps_the_decimals_of_a_negligible_figure() -> None:
+    # CB-05: la cifra no llega ni al tope de decimales; se pinta el tope, plano.
+    payload = make_payload([["unidades"]] + [[0.01]] * 11 + [[1e-17]])
+
+    result = detect(payload)
+    anomaly = finding_of(result, "iqr")
+
+    assert "El valor 0.000000000000000 se aleja" in anomaly.reason
+    assert all("e-" not in other.reason and "e+" not in other.reason for other in result.anomalies)
+
+
+def test_the_degenerate_iqr_widens_the_bounds_with_the_reserve() -> None:
+    # CB-01: once 10, un 10.05 y un 10.35; con IQR cero la reserva (≈0.0521,
+    # pintada con los dos decimales que ya la distinguen) deja los límites en
+    # ≈9.92 y 10.08: el 10.05 dentro y el 10.35 señalado.
+    payload = make_payload([["unidades"]] + [[10]] * 11 + [[10.05], [10.35]])
+
+    result = detect(payload)
+    iqr = [anomaly for anomaly in result.anomalies if anomaly.method == "iqr"]
+
+    assert len(iqr) == 1
+    assert iqr[0].row == 14
+    assert iqr[0].value == pytest.approx(10.35)
+    assert "El valor 10.35 se aleja 0.35 de la mediana 10" in iqr[0].reason
+    assert (
+        "el rango intercuartílico es cero, así que los límites se ensanchan con "
+        "la desviación absoluta media de reserva de 0.05: los límites son 9.92 y 10.08."
+    ) in iqr[0].reason
+
+
+def test_a_greater_factor_retires_the_degenerate_iqr_finding() -> None:
+    # CB-01: el factor mínimo que retira al 10.35 es 0.35 / 0.0521 ≈ 6.722; con
+    # 6.72 el límite queda en 10.34992 y el 10.35 sigue señalado, así que el
+    # factor mayor que lo retira es 6.73.
+    payload = make_payload([["unidades"]] + [[10]] * 11 + [[10.05], [10.35]])
+
+    result = detect(payload, AnomalyThresholds(iqr_factor=6.73))
+    iqr = [anomaly for anomaly in result.anomalies if anomaly.method == "iqr"]
+
+    assert iqr == []
+
+
+def test_a_column_of_equal_values_gives_no_findings() -> None:
+    # CB-02: con IQR y reserva ambos cero (todos iguales), la regla no señala
+    # nada, y tampoco las demás: sin escala o sin diferencia no hay hallazgo.
+    payload = make_payload([["unidades"]] + [[10]] * 12)
+
+    assert detect(payload).anomalies == ()
