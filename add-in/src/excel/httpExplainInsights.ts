@@ -6,6 +6,11 @@ import type { ExplainInsightsRequest, InsightsReport } from "../shared/sheetInsi
 
 export const INSIGHTS_ENDPOINT = "https://localhost:8000/insights";
 
+function _kindFor(status: number): "backend-unreachable" | "invalid-request" {
+  // Un 4xx es una petición que el motor rechaza, no un motor caído.
+  return status >= 400 && status < 500 ? "invalid-request" : "backend-unreachable";
+}
+
 export const httpExplainInsights: ExplainInsights = async (
   payload: ExplainInsightsRequest
 ): Promise<InsightsReport> => {
@@ -21,7 +26,7 @@ export const httpExplainInsights: ExplainInsights = async (
   }
 
   if (!response.ok) {
-    throw new InsightsRequestError("backend-unreachable");
+    throw new InsightsRequestError(_kindFor(response.status));
   }
 
   try {

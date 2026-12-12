@@ -92,6 +92,19 @@ describe("httpExplainInsights", () => {
     expect(body.json).not.toHaveBeenCalled();
   });
 
+  it("lanza invalid-request cuando la respuesta es 4xx", async () => {
+    const response = { ok: false, status: 422, json: vi.fn() } as unknown as Response;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response)
+    );
+
+    const error = await captureError(httpExplainInsights(makePayload()));
+
+    expect(error.kind).toBe("invalid-request");
+    expect(error.name).toBe("InsightsRequestError");
+  });
+
   it("traduce el fallo de red conservando la causa", async () => {
     const cause = new Error("fetch failed: connect ECONNREFUSED");
     const fetchMock = vi.fn(async () => {

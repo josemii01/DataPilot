@@ -11,7 +11,12 @@ import {
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { InsightsReport } from "../../shared/sheetInsights";
 
-export type InsightsStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+export type InsightsStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
 
 interface InsightsSectionProps {
   payload: SheetPayload;
@@ -84,6 +89,15 @@ const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionP
           <Button appearance="primary" onClick={onRetry}>
             Reintentar
           </Button>
+        </Card>
+      ) : null}
+
+      {status === "invalid-request" ? (
+        <Card>
+          <Badge appearance="filled" color="warning">
+            Petición no válida
+          </Badge>
+          <Text>El motor ha rechazado la petición; vuelve a intentarlo tras revisar la hoja.</Text>
         </Card>
       ) : null}
 

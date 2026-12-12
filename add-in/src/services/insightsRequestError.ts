@@ -1,4 +1,4 @@
-export type InsightsRequestErrorKind = "backend-unreachable";
+export type InsightsRequestErrorKind = "backend-unreachable" | "invalid-request";
 
 export class InsightsRequestError extends Error {
   readonly kind: InsightsRequestErrorKind;

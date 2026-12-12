@@ -6,6 +6,11 @@ import type { ChatAnswer, ChatRequest } from "../shared/chat";
 
 export const CHAT_ENDPOINT = "https://localhost:8000/chat";
 
+function _kindFor(status: number): "backend-unreachable" | "invalid-request" {
+  // Un 4xx es una petición que el motor rechaza, no un motor caído.
+  return status >= 400 && status < 500 ? "invalid-request" : "backend-unreachable";
+}
+
 export const httpAskQuestion: AskQuestion = async (request: ChatRequest): Promise<ChatAnswer> => {
   let response: Response;
   try {
@@ -19,7 +24,7 @@ export const httpAskQuestion: AskQuestion = async (request: ChatRequest): Promis
   }
 
   if (!response.ok) {
-    throw new ChatRequestError("backend-unreachable");
+    throw new ChatRequestError(_kindFor(response.status));
   }
 
   try {

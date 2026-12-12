@@ -37,6 +37,8 @@ import type { SheetAnomalies } from "../../shared/sheetAnomalies";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
 import type { InsightsReport } from "../../shared/sheetInsights";
 import type { ChatAnswer } from "../../shared/chat";
+import { ChatRequestError } from "../../services/chatRequestError";
+import { InsightsRequestError } from "../../services/insightsRequestError";
 import InsightsSection from "./InsightsSection";
 import type { InsightsStatus } from "./InsightsSection";
 import ChatSection from "./ChatSection";
@@ -286,8 +288,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       try {
         setInsights(await explainInsights(nextPayload, options));
         setInsightsStatus("ready");
-      } catch {
-        setInsightsStatus("backend-unreachable");
+      } catch (error) {
+        setInsightsStatus(
+          error instanceof InsightsRequestError && error.kind === "invalid-request"
+            ? "invalid-request"
+            : "backend-unreachable"
+        );
       }
     },
     [explainInsights]
@@ -301,8 +307,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       try {
         setChatAnswer(await askQuestion(nextPayload, question, options));
         setChatStatus("ready");
-      } catch {
-        setChatStatus("backend-unreachable");
+      } catch (error) {
+        setChatStatus(
+          error instanceof ChatRequestError && error.kind === "invalid-request"
+            ? "invalid-request"
+            : "backend-unreachable"
+        );
       }
     },
     [askQuestion]

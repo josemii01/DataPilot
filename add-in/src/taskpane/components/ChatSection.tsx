@@ -9,9 +9,10 @@ import {
   Text,
   tokens,
 } from "@fluentui/react-components";
+import { MAX_QUESTION_LENGTH } from "../../shared/chat";
 import type { ChatAnswer } from "../../shared/chat";
 
-export type ChatStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+export type ChatStatus = "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
 
 interface ChatSectionProps {
   answer: ChatAnswer | null;
@@ -72,6 +73,7 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
       <form className={styles.question} onSubmit={submit}>
         <Input
           value={question}
+          maxLength={MAX_QUESTION_LENGTH}
           onChange={(_event, data) => onQuestionChange(data.value)}
           placeholder="¿Cuántas celdas vacías hay?"
           aria-label="Pregunta sobre la hoja"
@@ -92,6 +94,18 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
           <Button appearance="primary" onClick={onRetry}>
             Reintentar
           </Button>
+        </Card>
+      ) : null}
+
+      {status === "invalid-request" ? (
+        <Card>
+          <Badge appearance="filled" color="warning">
+            Pregunta no válida
+          </Badge>
+          <Text>
+            El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
+            arrancado.
+          </Text>
         </Card>
       ) : null}
 

@@ -2,6 +2,9 @@ import type { SheetPayload } from "./sheetPayload";
 import type { PeriodGranularity, PeriodIntervals } from "./sheetPeriods";
 import type { Evidence, InsightSource } from "./sheetInsights";
 
+// Mismo tope que MAX_QUESTION_LENGTH en backend/src/presentation/chat_router.py.
+export const MAX_QUESTION_LENGTH = 500;
+
 export type ChatRequest = SheetPayload & {
   question: string;
   granularity?: PeriodGranularity;

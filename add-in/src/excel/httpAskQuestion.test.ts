@@ -78,9 +78,22 @@ describe("httpAskQuestion", () => {
     expect(result).toBe(answer);
   });
 
-  it("lanza backend-unreachable cuando la respuesta no es 2xx", async () => {
+  it("lanza invalid-request cuando la respuesta es 4xx", async () => {
+    const response = { ok: false, status: 422, json: vi.fn() } as unknown as Response;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response)
+    );
+
+    const error = await captureError(httpAskQuestion(makeRequest()));
+
+    expect(error.kind).toBe("invalid-request");
+    expect(error.name).toBe("ChatRequestError");
+  });
+
+  it("lanza backend-unreachable cuando la respuesta es 5xx", async () => {
     const body = { json: vi.fn() };
-    const response = { ok: false, status: 422, json: body.json } as unknown as Response;
+    const response = { ok: false, status: 500, json: body.json } as unknown as Response;
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => response)
@@ -89,8 +102,6 @@ describe("httpAskQuestion", () => {
     const error = await captureError(httpAskQuestion(makeRequest()));
 
     expect(error.kind).toBe("backend-unreachable");
-    expect(error.name).toBe("ChatRequestError");
-    expect(error.cause).toBeUndefined();
     expect(body.json).not.toHaveBeenCalled();
   });
 

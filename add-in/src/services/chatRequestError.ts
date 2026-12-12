@@ -1,4 +1,4 @@
-export type ChatRequestErrorKind = "backend-unreachable";
+export type ChatRequestErrorKind = "backend-unreachable" | "invalid-request";
 
 export class ChatRequestError extends Error {
   readonly kind: ChatRequestErrorKind;
