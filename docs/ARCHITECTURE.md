@@ -102,7 +102,7 @@ Una sola forma en todos los módulos (R-ERR-05).
 - Comando: `cd backend && lint-imports`.
 - Instalación: ya incluida en `backend/requirements.txt`.
 
-El comando se ejecuta en verde desde la fase 3; la CI de fronteras entra en la fase de cierre del MVP.
+El comando se ejecuta en verde desde la fase 3; la CI de fronteras entra en la fase de cierre (DP-10).
 
 ## Excepciones y decisiones
 
@@ -112,9 +112,9 @@ El comando se ejecuta en verde desde la fase 3; la CI de fronteras entra en la f
 | 2026-12-10 | R-EST-08 | `index.tsx` es raíz de composición y punto de arranque Office/React. | Lo impone el template de Office Add-in; el fichero se mantiene delgado. |
 | 2026-12-10 | R-PRE-04 | El cliente HTTP del backend vive en infraestructura (`add-in/src/excel` o equivalente), no en componentes. | Evitar que la presentación importe transporte. |
 | 2026-12-10 | R-DOM-01 | Pandas, SciPy, LangGraph y Ollama no se importan desde dominio ni presentación. | Cálculo e I/O en infraestructura; el LLM no es dominio. |
-| 2026-12-10 | R-EST-06 | Fronteras documentadas; CI más adelante. | El backend aún no existe; la fase de cierre del MVP cierra pruebas y verificación. |
+| 2026-12-10 | R-EST-06 | Fronteras documentadas; CI más adelante. | El backend aún no existe; DP-10 cierra pruebas y verificación. |
 | 2026-12-10 | — | SQLite y Docker fuera de este mapa. | Opcionales en la propuesta; no son capas del MVP. |
 | 2026-12-10 | — | Gráficos con Recharts en el Task Pane. | La propuesta cita Plotly y Recharts; FASES.md fija Recharts. |
 | 2026-12-10 | — | Gráficos recomendados en el diagnóstico y a petición del usuario. | La constitución pide ambos; Recharts los cubre sin capa nueva. |
 | 2026-12-10 | — | El chat no crea módulo ni carpeta: interfaz en presentación, caso de uso en aplicación, mismo adaptador Ollama en infraestructura. | La constitución lo incluye como parte del alcance y no cambia las capas. |
-| 2026-12-11 | R-EST-06 | `backend/` ya existe con sus capas; sus fronteras se verifican con `lint-imports` en verde. | La CI de fronteras sigue pendiente para la fase de cierre del MVP. |
+| 2026-12-11 | R-EST-06 | `backend/` ya existe con sus capas; sus fronteras se verifican con `lint-imports` en verde. | La CI de fronteras sigue pendiente para la fase de cierre (DP-10). |

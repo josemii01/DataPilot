@@ -2,7 +2,7 @@
 
 Complemento de Microsoft Excel (Task Pane) que analiza la hoja activa con cálculo estadístico en Python y explicaciones de un LLM local (Ollama). El usuario no sale de Excel, no exporta archivos y no escribe código.
 
-Fases del MVP, criterios de hecho y funcionalidad de cada una: [docs/FASES.md](docs/FASES.md).
+Fases del MVP, criterios de hecho y mapeo de issues: [docs/FASES.md](docs/FASES.md).
 
 Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

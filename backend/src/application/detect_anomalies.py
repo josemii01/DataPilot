@@ -17,6 +17,7 @@ from src.application.sheet_payload import SheetPayload
 from src.domain.anomaly_rules import (
     ANOMALY_METHODS,
     AnomalyThresholds,
+    ScaleOrigin,
     iqr_deviations,
     mean,
     median,
@@ -38,6 +39,11 @@ FIRST_DATA_ROW = 1
 
 _METHOD_ORDER = {
     method: order for order, method in enumerate(ANOMALY_METHODS)
+}
+
+_SCALE_ORIGIN_TEXT: dict[ScaleOrigin, str] = {
+    "median-absolute-deviation": "desviación absoluta mediana",
+    "mean-absolute-deviation": "desviación absoluta media de reserva",
 }
 
 _ClassifiedRow = tuple[ClassifiedCell | None, ...]
@@ -163,66 +169,98 @@ def _column_anomalies(
     column_mean = mean(numbers)
     column_median = median(numbers)
     window = thresholds.moving_average_window
-    for position, deviation in iqr_deviations(numbers, thresholds):
-        value = numbers[position]
+    for finding in iqr_deviations(numbers, thresholds):
+        value = numbers[finding.position]
         reason = (
             f"El valor {_number_text(value)} se aleja "
-            f"{_number_text(abs(deviation))} de la mediana "
+            f"{_number_text(abs(finding.deviation))} de la mediana "
             f"{_number_text(column_median)} y queda fuera del rango "
-            f"intercuartílico con factor {_number_text(thresholds.iqr_factor)}."
-        )
-        located.append(
-            _located_anomaly(name, column_index, rows[position], value, "iqr", deviation, reason)
-        )
-    for position, deviation in z_score_deviations(numbers, thresholds):
-        value = numbers[position]
-        reason = (
-            f"El valor {_number_text(value)} se aleja "
-            f"{_number_text(abs(deviation))} de la media "
-            f"{_number_text(column_mean)} más de "
-            f"{_number_text(thresholds.z_score_threshold)} desviaciones típicas."
-        )
-        located.append(
-            _located_anomaly(
-                name, column_index, rows[position], value, "z-score", deviation, reason
-            )
-        )
-    for position, deviation in modified_z_score_deviations(numbers, thresholds):
-        value = numbers[position]
-        reason = (
-            f"El valor {_number_text(value)} se aleja "
-            f"{_number_text(abs(deviation))} de la mediana "
-            f"{_number_text(column_median)} más de "
-            f"{_number_text(thresholds.modified_z_score_threshold)} veces la "
-            f"escala del score modificado."
+            f"intercuartílico con factor {_number_text(thresholds.iqr_factor)}; "
+            f"los límites son {_number_text(finding.lower_bound)} y "
+            f"{_number_text(finding.upper_bound)}."
         )
         located.append(
             _located_anomaly(
                 name,
                 column_index,
-                rows[position],
+                rows[finding.position],
                 value,
-                "modified-z-score",
-                deviation,
+                "iqr",
+                finding.deviation,
                 reason,
             )
         )
-    for position, deviation in moving_average_deviations(numbers, thresholds):
-        value = numbers[position]
-        reference = mean(numbers[position - window : position])
+    for finding in z_score_deviations(numbers, thresholds):
+        value = numbers[finding.position]
+        deviations = abs(finding.deviation) / finding.scale
         reason = (
             f"El valor {_number_text(value)} se aleja "
-            f"{_number_text(abs(deviation))} de la media móvil "
-            f"{_number_text(reference)} de la ventana de {window} valores."
+            f"{_number_text(abs(finding.deviation))} de la media "
+            f"{_number_text(column_mean)}, {_number_text(deviations)} desviaciones "
+            f"típicas, más del umbral de "
+            f"{_number_text(thresholds.z_score_threshold)}."
         )
         located.append(
             _located_anomaly(
                 name,
                 column_index,
-                rows[position],
+                rows[finding.position],
+                value,
+                "z-score",
+                finding.deviation,
+                reason,
+            )
+        )
+    for finding in modified_z_score_deviations(numbers, thresholds):
+        value = numbers[finding.position]
+        origin = _SCALE_ORIGIN_TEXT[finding.scale_origin]
+        reason = (
+            f"El valor {_number_text(value)} se aleja "
+            f"{_number_text(abs(finding.deviation))} de la mediana "
+            f"{_number_text(column_median)} más de "
+            f"{_number_text(thresholds.modified_z_score_threshold)} veces la "
+            f"escala del score modificado, la {origin} de "
+            f"{_number_text(finding.scale)}."
+        )
+        located.append(
+            _located_anomaly(
+                name,
+                column_index,
+                rows[finding.position],
+                value,
+                "modified-z-score",
+                finding.deviation,
+                reason,
+            )
+        )
+    for finding in moving_average_deviations(numbers, thresholds):
+        value = numbers[finding.position]
+        reference = mean(numbers[finding.position - window : finding.position])
+        if finding.scale == 0:
+            reason = (
+                f"El valor {_number_text(value)} se aleja "
+                f"{_number_text(abs(finding.deviation))} de la media móvil "
+                f"{_number_text(reference)} de la ventana de {window} valores: "
+                f"la ventana no tiene dispersión, así que cualquier diferencia "
+                f"se señala."
+            )
+        else:
+            reason = (
+                f"El valor {_number_text(value)} se aleja "
+                f"{_number_text(abs(finding.deviation))} de la media móvil "
+                f"{_number_text(reference)} de la ventana de {window} valores, "
+                f"más del umbral de "
+                f"{_number_text(thresholds.moving_average_threshold)} "
+                f"desviaciones típicas."
+            )
+        located.append(
+            _located_anomaly(
+                name,
+                column_index,
+                rows[finding.position],
                 value,
                 "moving-average",
-                deviation,
+                finding.deviation,
                 reason,
             )
         )
@@ -250,8 +288,10 @@ def _located_anomaly(
 
 
 def _number_text(value: float) -> str:
-    """Número en prosa, sin ceros decimales sobrantes."""
-    return f"{value:g}"
+    """Número en prosa: entero sin decimales, el resto con dos, sin notación científica."""
+    if float(value).is_integer():
+        return f"{value:.0f}"
+    return f"{value:.2f}"
 
 
 def _grid_row(grid: Sequence[Sequence[object]], index: int) -> Sequence[object] | None:

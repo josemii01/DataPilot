@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Literal, Sequence
 
 # Catálogo compartido: el router HTTP deriva su Literal de esta tupla y el
 # add-in mantiene el mismo orden e ids en src/shared/sheetAnomalies.ts.
@@ -18,7 +18,7 @@ ANOMALY_METHODS = ("iqr", "z-score", "modified-z-score", "moving-average")
 
 MODIFIED_Z_SCORE_FACTOR = 0.6745
 
-MethodDeviation = tuple[int, float]
+ScaleOrigin = Literal["median-absolute-deviation", "mean-absolute-deviation"]
 
 
 @dataclass(frozen=True)
@@ -33,6 +33,35 @@ class AnomalyThresholds:
 
 
 DEFAULT_ANOMALY_THRESHOLDS = AnomalyThresholds()
+
+
+@dataclass(frozen=True)
+class IqrFinding:
+    """Hallazgo del rango intercuartílico con los límites que lo delimitan."""
+
+    position: int
+    deviation: float
+    lower_bound: float
+    upper_bound: float
+
+
+@dataclass(frozen=True)
+class ScaledFinding:
+    """Hallazgo con la escala con la que se midió su desviación."""
+
+    position: int
+    deviation: float
+    scale: float
+
+
+@dataclass(frozen=True)
+class ModifiedZScoreFinding:
+    """Hallazgo del score modificado con su escala y el origen de esa escala."""
+
+    position: int
+    deviation: float
+    scale: float
+    scale_origin: ScaleOrigin
 
 
 def mean(numbers: Sequence[float]) -> float:
@@ -82,8 +111,8 @@ def mean_absolute_deviation(numbers: Sequence[float]) -> float:
 
 def iqr_deviations(
     numbers: Sequence[float], thresholds: AnomalyThresholds
-) -> tuple[MethodDeviation, ...]:
-    """Valores fuera del rango intercuartílico, con su desviación a la mediana."""
+) -> tuple[IqrFinding, ...]:
+    """Valores fuera del rango intercuartílico, con su desviación y sus límites."""
     first_quartile = quartile(numbers, 0.25)
     third_quartile = quartile(numbers, 0.75)
     interquartile_range = third_quartile - first_quartile
@@ -91,7 +120,7 @@ def iqr_deviations(
     upper_bound = third_quartile + thresholds.iqr_factor * interquartile_range
     center = median(numbers)
     return tuple(
-        (position, value - center)
+        IqrFinding(position, value - center, lower_bound, upper_bound)
         for position, value in enumerate(numbers)
         if value < lower_bound or value > upper_bound
     )
@@ -99,15 +128,18 @@ def iqr_deviations(
 
 def z_score_deviations(
     numbers: Sequence[float], thresholds: AnomalyThresholds
-) -> tuple[MethodDeviation, ...]:
-    """Valores a más de las desviaciones típicas pedidas de la media."""
+) -> tuple[ScaledFinding, ...]:
+    """Valores a más de las desviaciones típicas pedidas de la media.
+
+    Cada hallazgo lleva la desviación típica poblacional usada como escala.
+    """
     average = mean(numbers)
     scale = population_stddev(numbers)
     if scale == 0:
         return ()
     limit = thresholds.z_score_threshold * scale
     return tuple(
-        (position, value - average)
+        ScaledFinding(position, value - average, scale)
         for position, value in enumerate(numbers)
         if abs(value - average) > limit
     )
@@ -115,21 +147,24 @@ def z_score_deviations(
 
 def modified_z_score_deviations(
     numbers: Sequence[float], thresholds: AnomalyThresholds
-) -> tuple[MethodDeviation, ...]:
+) -> tuple[ModifiedZScoreFinding, ...]:
     """Valores a más de las escalas pedidas según el score modificado.
 
     La escala es el MAD y, cuando es cero, la desviación absoluta media. Sin
-    ninguna escala la regla no señala nada.
+    ninguna escala la regla no señala nada. Cada hallazgo lleva la escala usada
+    y su origen.
     """
     center = median(numbers)
     scale = median_absolute_deviation(numbers)
+    scale_origin: ScaleOrigin = "median-absolute-deviation"
     if scale == 0:
         scale = mean_absolute_deviation(numbers)
+        scale_origin = "mean-absolute-deviation"
     if scale == 0:
         return ()
     limit = thresholds.modified_z_score_threshold * scale
     return tuple(
-        (position, value - center)
+        ModifiedZScoreFinding(position, value - center, scale, scale_origin)
         for position, value in enumerate(numbers)
         if MODIFIED_Z_SCORE_FACTOR * abs(value - center) > limit
     )
@@ -137,15 +172,16 @@ def modified_z_score_deviations(
 
 def moving_average_deviations(
     numbers: Sequence[float], thresholds: AnomalyThresholds
-) -> tuple[MethodDeviation, ...]:
+) -> tuple[ScaledFinding, ...]:
     """Valores que se separan de la media de sus valores previos.
 
     La referencia y la escala salen de la ventana anterior completa; los
     primeros valores de la columna, sin ventana, no se señalan. Con escala cero
-    cualquier desviación distinta de cero es anomalía potencial.
+    cualquier desviación distinta de cero es anomalía potencial. Cada hallazgo
+    lleva la escala de su ventana.
     """
     window = thresholds.moving_average_window
-    found: list[MethodDeviation] = []
+    found: list[ScaledFinding] = []
     for position in range(window, len(numbers)):
         previous = numbers[position - window : position]
         reference = mean(previous)
@@ -153,8 +189,8 @@ def moving_average_deviations(
         deviation = numbers[position] - reference
         if scale == 0:
             if deviation != 0:
-                found.append((position, deviation))
+                found.append(ScaledFinding(position, deviation, scale))
             continue
         if abs(deviation) > thresholds.moving_average_threshold * scale:
-            found.append((position, deviation))
+            found.append(ScaledFinding(position, deviation, scale))
     return tuple(found)

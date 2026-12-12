@@ -8,7 +8,11 @@ from typing import Any
 
 import pytest
 
-from src.application.detect_anomalies import SheetAnomalies, detect_anomalies
+from src.application.detect_anomalies import (
+    PotentialAnomaly,
+    SheetAnomalies,
+    detect_anomalies,
+)
 from src.application.diagnose_quality import diagnose_quality
 from src.application.sheet_payload import SheetPayload
 from src.domain.anomaly_rules import (
@@ -64,6 +68,13 @@ def detect(
 def anomalies_payload() -> dict[str, Any]:
     fixture = FIXTURES_PATH / "sales_anomalies.json"
     return json.loads(fixture.read_text(encoding="utf-8"))
+
+
+def finding_of(result: SheetAnomalies, method: str) -> PotentialAnomaly:
+    """El hallazgo único de un método en el resultado."""
+    matches = [anomaly for anomaly in result.anomalies if anomaly.method == method]
+    assert len(matches) == 1
+    return matches[0]
 
 
 def test_the_known_outlier_is_flagged_by_the_four_methods() -> None:
@@ -284,3 +295,103 @@ def test_the_same_payload_produces_the_same_findings() -> None:
     payload = payload_of(anomalies_payload())
 
     assert detect(payload) == detect(payload)
+
+
+def test_the_iqr_reason_names_the_two_bounds_of_the_known_outlier() -> None:
+    result = detect(payload_of(anomalies_payload()))
+    anomaly = finding_of(result, "iqr")
+
+    assert anomaly.row == 13
+    assert "El valor 500 se aleja 490 de la mediana 10" in anomaly.reason
+    assert "con factor 1.50; los límites son 10 y 10." in anomaly.reason
+
+
+def test_the_iqr_reason_names_two_different_concrete_bounds() -> None:
+    payload = make_payload([["unidades"]] + [[value] for value in range(1, 11)] + [[100]])
+
+    result = detect(payload)
+    anomaly = finding_of(result, "iqr")
+
+    assert anomaly.row == 12
+    assert "los límites son -4 y 16." in anomaly.reason
+
+
+def test_the_z_score_reason_gives_the_real_number_of_deviations() -> None:
+    result = detect(payload_of(anomalies_payload()))
+    anomaly = finding_of(result, "z-score")
+
+    assert (
+        "El valor 500 se aleja 449.17 de la media 50.83, 3.32 desviaciones típicas"
+        in anomaly.reason
+    )
+    assert "más del umbral de 3." in anomaly.reason
+
+
+def test_the_modified_z_score_reason_names_the_scale_and_its_origin() -> None:
+    # CB-05: el MAD de la columna es cero y el motivo nombra la reserva.
+    result = detect(payload_of(anomalies_payload()))
+    anomaly = finding_of(result, "modified-z-score")
+
+    assert "la desviación absoluta media de reserva de 74.86" in anomaly.reason
+    assert "El valor 500 se aleja 490 de la mediana 10 más de 3 veces" in anomaly.reason
+
+
+def test_the_modified_z_score_reason_names_the_median_absolute_deviation() -> None:
+    payload = make_payload([["unidades"]] + [[value] for value in range(1, 11)] + [[100]])
+
+    result = detect(payload)
+    anomaly = finding_of(result, "modified-z-score")
+
+    assert "la desviación absoluta mediana de 3" in anomaly.reason
+
+
+def test_the_moving_average_reason_gives_the_threshold_in_deviations(
+    sales_sheet_payload: dict[str, Any],
+) -> None:
+    result = detect(payload_of(sales_sheet_payload))
+    anomaly = finding_of(result, "moving-average")
+
+    assert (
+        "El valor 9 se aleja 5.67 de la media móvil 3.33 de la ventana de 3 valores"
+        in anomaly.reason
+    )
+    assert "más del umbral de 3 desviaciones típicas." in anomaly.reason
+
+
+def test_the_moving_average_reason_says_the_window_has_no_dispersion() -> None:
+    # CB-04: ventana constante; la redacción de esta rama la fija la spec.
+    payload = make_payload([["unidades"], [5], [5], [5], [7]])
+
+    result = detect(payload)
+    anomaly = finding_of(result, "moving-average")
+
+    assert anomaly.reason == (
+        "El valor 7 se aleja 2 de la media móvil 5 de la ventana de 3 valores: "
+        "la ventana no tiene dispersión, así que cualquier diferencia se señala."
+    )
+
+
+def test_the_reason_paints_a_millions_figure_without_scientific_notation() -> None:
+    payload = make_payload([["unidades"]] + [[10]] * 11 + [[1234567]])
+
+    result = detect(payload)
+    anomaly = finding_of(result, "iqr")
+
+    assert anomaly.value == 1234567
+    assert anomaly.deviation == pytest.approx(1234557)
+    assert "El valor 1234567 se aleja 1234557 de la mediana 10" in anomaly.reason
+    assert all("e+" not in other.reason and "e-" not in other.reason for other in result.anomalies)
+
+
+def test_the_reason_paints_small_figures_without_scientific_notation() -> None:
+    payload = make_payload(
+        [["unidades"]] + [[0.01]] * 11 + [[0.00001]],
+        [["unidades"]] + [["0.01"]] * 11 + [["0.00001"]],
+    )
+
+    result = detect(payload)
+    anomaly = finding_of(result, "iqr")
+
+    assert anomaly.value == pytest.approx(0.00001)
+    assert "El valor 0.00 se aleja 0.01 de la mediana 0.01" in anomaly.reason
+    assert all("e-" not in other.reason and "e+" not in other.reason for other in result.anomalies)
