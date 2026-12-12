@@ -334,6 +334,41 @@ def test_a_total_of_a_named_column_answers_the_whole_sheet_sum(
     )
 
 
+def test_a_period_total_naming_another_column_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(
+        sales_summary, "¿Cuál es el total de facturación del último periodo?"
+    ) is None
+    assert figure_for_question(
+        sales_summary, "¿Cuál es el total de unidades del último periodo?"
+    ).id == "periods.latest.current-value"
+
+
+def test_a_total_naming_panel_granularity_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    for question in (
+        "¿Cuál es la suma de facturación del último mes?",
+        "¿Cuál es la suma de facturación en el último trimestre?",
+    ):
+        assert figure_for_question(sales_summary, question) is None
+
+
+def test_absolute_variation_and_remaining_quality_types_are_reachable(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(sales_summary, "¿Cuál es la variación absoluta?").id == (
+        "periods.latest.absolute-change"
+    )
+    assert figure_for_question(
+        sales_summary, "¿Cuántas celdas tienen tipos incorrectos?"
+    ).id == "quality.wrong-type"
+    assert figure_for_question(
+        sales_summary, "¿Cuántas categorías inconsistentes hay?"
+    ).id == "quality.inconsistent-category"
+
+
 def test_a_column_total_naming_a_period_answers_the_period_figure(
     sales_summary: InsightSummary,
 ) -> None:

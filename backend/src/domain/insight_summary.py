@@ -248,9 +248,13 @@ def _names_total_column(normalized: str, summary: InsightSummary) -> bool:
 
     «¿Cuál es el total de unidades del último periodo?» nombra la columna,
     pero pide la cifra del periodo: esta regla no debe adelantarse a las de
-    periodos.
+    periodos. El vocabulario del panel (mes, trimestre, año) cuenta también
+    como periodo.
     """
-    if _mentions(normalized, "periodo*") or _mentions(normalized, "intervalo*"):
+    if any(
+        _mentions(normalized, keyword)
+        for keyword in ("periodo*", "intervalo*", "mes", "trimestre*", "anio")
+    ):
         return False
     words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
     return any(
@@ -281,6 +285,47 @@ def _prefers_latest(normalized: str, summary: InsightSummary) -> bool:
     if _names_previous(normalized, summary):
         return False
     return not _prefers_intervals(normalized, summary)
+
+
+_TOTAL_LABEL_STOP_WORDS = frozenset({"suma", "de", "en", "toda", "la", "el", "los", "las"})
+
+
+def _named_column(normalized: str, summary: InsightSummary) -> set[str]:
+    """Nombres de columna citados en la pregunta, según las sumas del resumen."""
+    columns: set[str] = set()
+    for evidence in summary.evidence:
+        if not evidence.id.endswith(".total"):
+            continue
+        columns.update(
+            word
+            for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+            if word not in _TOTAL_LABEL_STOP_WORDS and len(word) >= 3
+        )
+    words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
+    return words & columns
+
+
+def _guard_period_column(evidence_id: str) -> _QuestionGuard:
+    """Una suma por periodo no responde a una columna distinta de la medida."""
+
+    def guard(normalized: str, summary: InsightSummary) -> bool:
+        named = _named_column(normalized, summary)
+        if not named:
+            return True
+        figure = find_evidence(summary, evidence_id)
+        if figure is None:
+            return True
+        label_words = set(_WORD_PATTERN.findall(normalize_text(figure.label)))
+        return all(word in label_words for word in named)
+
+    return guard
+
+
+def _both(first: _QuestionGuard, second: _QuestionGuard) -> _QuestionGuard:
+    """Dos guardias se cumplen a la vez."""
+    return lambda normalized, summary: first(normalized, summary) and second(
+        normalized, summary
+    )
 
 
 def _skips_intervals(normalized: str, summary: InsightSummary) -> bool:
@@ -329,6 +374,17 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     (("vacio*", "vacia*", "nulo*"), lambda item: item.id == "quality.empty-cell", None),
     (("duplicad*",), lambda item: item.id == "quality.duplicate-row", None),
     (("error*",), lambda item: item.id == "quality.excel-error", None),
+    (("tipo*", "incorrect*"), lambda item: item.id == "quality.wrong-type", None),
+    (
+        ("categoria*", "inconsistent*"),
+        lambda item: item.id == "quality.inconsistent-category",
+        None,
+    ),
+    (
+        ("variacion absoluta", "absoluta", "cambio absoluto"),
+        lambda item: item.id.endswith(".absolute-change"),
+        None,
+    ),
     (
         ("variacion*", "cambio*", "porcentaje"),
         lambda item: item.id.endswith(".percentage-change"),
@@ -349,26 +405,29 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     (
         ("total", "suma"),
         lambda item: item.id == "periods.intervals.previous-value",
-        lambda normalized, summary: (
-            _names_previous(normalized, summary)
-            and _mentions(normalized, "intervalo*")
-            and _has_intervals(summary)
+        _both(
+            lambda normalized, summary: (
+                _names_previous(normalized, summary)
+                and _mentions(normalized, "intervalo*")
+                and _has_intervals(summary)
+            ),
+            _guard_period_column("periods.intervals.previous-value"),
         ),
     ),
     (
         ("total", "suma"),
         lambda item: item.id == "periods.intervals.current-value",
-        _prefers_intervals,
+        _both(_prefers_intervals, _guard_period_column("periods.intervals.current-value")),
     ),
     (
         ("total", "suma"),
         lambda item: item.id == "periods.latest.previous-value",
-        _names_previous,
+        _both(_names_previous, _guard_period_column("periods.latest.previous-value")),
     ),
     (
         ("total", "suma"),
         lambda item: item.id == "periods.latest.current-value",
-        _prefers_latest,
+        _both(_prefers_latest, _guard_period_column("periods.latest.current-value")),
     ),
 )
 

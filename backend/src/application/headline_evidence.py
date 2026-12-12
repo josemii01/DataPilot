@@ -14,7 +14,7 @@ _HEADLINES_PER_SOURCE = 2
 
 # Sufijos que aportan una cifra representativa del origen; el resto se cubre
 # con las primeras evidencias por posición.
-_PREFERRED_SUFFIXES = (".mean", ".percentage-change", ".count")
+_PREFERRED_SUFFIXES = (".absolute-change", ".mean", ".percentage-change", ".count")
 
 
 def headlines(summary: InsightSummary) -> tuple[Evidence, ...]:

@@ -134,3 +134,13 @@ def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
     assert "Puedes preguntar por:" in answer.answer
     assert "Filas de la hoja (7)" in answer.answer
     assert "Celdas vacías (0)" in answer.answer
+
+
+def test_the_fallback_lists_the_absolute_variation(sales_summary: InsightSummary) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿De qué color es la hoja?",
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+
+    assert "Variación absoluta del último periodo (3)" in answer.answer
