@@ -4,7 +4,7 @@ import type { SheetPayload } from "../shared/sheetPayload";
 import { ChatRequestError } from "../services/chatRequestError";
 import { CHAT_ENDPOINT, httpAskQuestion } from "./httpAskQuestion";
 
-/* global Response */
+/* global Response, AbortSignal, DOMException */
 
 function makeRequest(): ChatRequest {
   const payload: SheetPayload = {
@@ -70,11 +70,14 @@ describe("httpAskQuestion", () => {
 
     expect(CHAT_ENDPOINT).toBe("https://localhost:8000/chat");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(CHAT_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      CHAT_ENDPOINT,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      })
+    );
     expect(result).toBe(answer);
   });
 
@@ -103,6 +106,29 @@ describe("httpAskQuestion", () => {
 
     expect(error.kind).toBe("backend-unreachable");
     expect(body.json).not.toHaveBeenCalled();
+  });
+
+  it("corta la espera y lanza backend-unreachable cuando el motor no responde", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: unknown, init?: { signal?: AbortSignal }) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("The operation was aborted.", "AbortError"))
+            );
+          })
+      )
+    );
+
+    const captured = captureError(httpAskQuestion(makeRequest()));
+    await vi.advanceTimersByTimeAsync(90_000);
+    const error = await captured;
+
+    expect(error.kind).toBe("backend-unreachable");
+    expect(error.name).toBe("ChatRequestError");
+    vi.useRealTimers();
   });
 
   it("traduce el fallo de red conservando la causa", async () => {

@@ -119,6 +119,56 @@ def test_the_totals_are_separate_for_the_latest_period_and_the_intervals() -> No
     )
 
 
+def test_the_totals_cover_the_previous_period_and_the_previous_interval() -> None:
+    latest_current = Evidence(
+        "periods.latest.current-value",
+        "periods",
+        "Suma de unidades del último periodo 2026-03",
+        9.0,
+        9.0,
+        motor_label="2026-03",
+    )
+    latest_previous = Evidence(
+        "periods.latest.previous-value",
+        "periods",
+        "Suma de unidades del periodo anterior 2026-02",
+        6.0,
+        6.0,
+        motor_label="2026-02",
+    )
+    intervals_current = Evidence(
+        "periods.intervals.current-value",
+        "periods",
+        "Suma de unidades del intervalo actual 2026-01-01..2026-03-31",
+        32.0,
+        32.0,
+        motor_label="2026-01-01..2026-03-31",
+    )
+    intervals_previous = Evidence(
+        "periods.intervals.previous-value",
+        "periods",
+        "Suma de unidades del intervalo anterior 2025-10-01..2025-12-31",
+        21.0,
+        21.0,
+        motor_label="2025-10-01..2025-12-31",
+    )
+    summary = InsightSummary(
+        "Ventas",
+        "A1:B2",
+        (latest_current, latest_previous, intervals_current, intervals_previous),
+    )
+
+    assert figure_for_question(
+        summary, "¿Cuál es el total del intervalo anterior?"
+    ).id == "periods.intervals.previous-value"
+    assert figure_for_question(
+        summary, "¿Cuál es el total del periodo anterior?"
+    ).id == "periods.latest.previous-value"
+    assert figure_for_question(summary, "¿Cuál es el total?").id == (
+        "periods.intervals.current-value"
+    )
+
+
 def test_a_period_question_gets_the_period_rows_and_not_the_sheet_rows(
     sales_summary: InsightSummary,
 ) -> None:
@@ -202,6 +252,17 @@ def test_a_total_of_a_column_without_figures_is_not_answered_with_another(
 ) -> None:
     assert figure_for_question(sales_summary, "¿Cuál es el total de facturación?") is None
     assert figure_for_question(sales_summary, "¿Cuál es el total?") is not None
+
+
+def test_the_previous_period_total_answers_a_previous_question(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(
+        sales_summary, "¿Cuál es el total del periodo anterior?"
+    ).id == "periods.latest.previous-value"
+    assert figure_for_question(sales_summary, "¿Cuál es el total?").id == (
+        "periods.latest.current-value"
+    )
 
 
 def test_the_motor_period_can_be_mentioned() -> None:

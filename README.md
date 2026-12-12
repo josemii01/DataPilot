@@ -61,6 +61,7 @@ $env:DATAPILOT_OLLAMA_BASE_URL = "http://localhost:11434"  # otro servidor Ollam
 $env:DATAPILOT_OLLAMA_NUM_PREDICT = "1024"          # tope de tokens de la respuesta; 0 sin tope
 $env:DATAPILOT_OLLAMA_JSON_FORMAT = "0"             # solo si el modelo rinde peor con salida JSON forzada
 $env:DATAPILOT_OLLAMA_THINK = "1"                   # activa el razonamiento de los modelos que piensan
+$env:DATAPILOT_OLLAMA_TIMEOUT = "60"                # plazo en segundos que el motor espera al modelo; 0 sin plazo
 ```
 
 Los modelos que razonan (p. ej. Qwen 3.5) llegan con el razonamiento apagado: con él activado gastan el tope de tokens pensando y la respuesta llega vacía; si lo activas, sube también `DATAPILOT_OLLAMA_NUM_PREDICT`.

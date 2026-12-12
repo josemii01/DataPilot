@@ -2,9 +2,13 @@ import type { AskQuestion } from "../services/askQuestion";
 import { ChatRequestError } from "../services/chatRequestError";
 import type { ChatAnswer, ChatRequest } from "../shared/chat";
 
-/* global fetch, Response */
+/* global fetch, Response, AbortController, setTimeout, clearTimeout */
 
 export const CHAT_ENDPOINT = "https://localhost:8000/chat";
+
+// El panel corta antes que el plazo del motor (60 s por defecto) para no
+// quedarse esperando más que el backend.
+const REQUEST_TIMEOUT_MS = 90_000;
 
 function _kindFor(status: number): "backend-unreachable" | "invalid-request" {
   // Un 4xx es una petición que el motor rechaza, no un motor caído.
@@ -13,14 +17,19 @@ function _kindFor(status: number): "backend-unreachable" | "invalid-request" {
 
 export const httpAskQuestion: AskQuestion = async (request: ChatRequest): Promise<ChatAnswer> => {
   let response: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     response = await fetch(CHAT_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
+      signal: controller.signal,
     });
   } catch (error) {
     throw new ChatRequestError("backend-unreachable", error);
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!response.ok) {

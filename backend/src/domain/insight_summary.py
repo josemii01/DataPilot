@@ -163,21 +163,33 @@ def _has_intervals(summary: InsightSummary) -> bool:
     )
 
 
+def _names_previous(normalized: str, summary: InsightSummary) -> bool:
+    """La pregunta nombra el periodo anterior, no el último."""
+    return any(
+        _mentions(normalized, keyword)
+        for keyword in ("anterior*", "previo*", "precedente*")
+    )
+
+
 def _prefers_intervals(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta prefiere los intervalos que ya están en el resumen.
 
     Con los intervalos a la vista en el panel, un «total» sin más responde con
-    ellos; nombrar el último periodo los deja fuera.
+    ellos; nombrar el último periodo o el anterior los deja fuera.
     """
     if _mentions(normalized, "ultimo periodo"):
         return False
-    if _mentions(normalized, "periodo"):
+    if _mentions(normalized, "periodo*"):
+        return False
+    if _names_previous(normalized, summary):
         return False
     return _has_intervals(summary)
 
 
 def _prefers_latest(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta prefiere el último periodo del calendario."""
+    if _names_previous(normalized, summary):
+        return False
     return not _prefers_intervals(normalized, summary)
 
 
@@ -223,8 +235,22 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     (("filas*",), lambda item: item.id == "profile.row-count", _skips_intervals),
     (
         ("total", "suma"),
+        lambda item: item.id == "periods.intervals.previous-value",
+        lambda normalized, summary: (
+            _names_previous(normalized, summary)
+            and _mentions(normalized, "intervalo*")
+            and _has_intervals(summary)
+        ),
+    ),
+    (
+        ("total", "suma"),
         lambda item: item.id == "periods.intervals.current-value",
         _prefers_intervals,
+    ),
+    (
+        ("total", "suma"),
+        lambda item: item.id == "periods.latest.previous-value",
+        _names_previous,
     ),
     (
         ("total", "suma"),

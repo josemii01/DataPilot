@@ -92,6 +92,22 @@ def test_a_question_without_a_figure_does_not_get_one(
     assert answer.source == SOURCE_MODEL
 
 
+def test_a_model_text_with_any_figure_falls_back_without_a_deterministic_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿Cuánto vendimos?",
+        RecordingExplain(
+            Explanation(text="La suma de unidades del último periodo 2026-03 es 9.")
+        ),
+    )
+
+    assert answer.source == SOURCE_SUMMARY
+    assert answer.figures == ()
+    assert "Puedes preguntar por:" in answer.answer
+
+
 def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
     sales_summary: InsightSummary,
 ) -> None:

@@ -4,7 +4,7 @@ import type { InsightsReport } from "../shared/sheetInsights";
 import { InsightsRequestError } from "../services/insightsRequestError";
 import { INSIGHTS_ENDPOINT, httpExplainInsights } from "./httpExplainInsights";
 
-/* global Response */
+/* global Response, AbortSignal, DOMException */
 
 function makePayload(): SheetPayload {
   return {
@@ -70,11 +70,14 @@ describe("httpExplainInsights", () => {
 
     expect(INSIGHTS_ENDPOINT).toBe("https://localhost:8000/insights");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(INSIGHTS_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      INSIGHTS_ENDPOINT,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+    );
     expect(result).toBe(report);
   });
 
@@ -103,6 +106,29 @@ describe("httpExplainInsights", () => {
 
     expect(error.kind).toBe("invalid-request");
     expect(error.name).toBe("InsightsRequestError");
+  });
+
+  it("corta la espera y lanza backend-unreachable cuando el motor no responde", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: unknown, init?: { signal?: AbortSignal }) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("The operation was aborted.", "AbortError"))
+            );
+          })
+      )
+    );
+
+    const captured = captureError(httpExplainInsights(makePayload()));
+    await vi.advanceTimersByTimeAsync(90_000);
+    const error = await captured;
+
+    expect(error.kind).toBe("backend-unreachable");
+    expect(error.name).toBe("InsightsRequestError");
+    vi.useRealTimers();
   });
 
   it("traduce el fallo de red conservando la causa", async () => {

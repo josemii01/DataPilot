@@ -21,7 +21,6 @@ from src.domain.insight_summary import (
     figure_in_text,
     figures_match_evidence,
     has_causal_language,
-    no_invented_figures,
 )
 
 SOURCE_LABELS = {
@@ -60,10 +59,13 @@ def answer_question(
         return _from_summary(summary, question, figure)
 
     text = explanation.text.strip()
+    # Sin cifra determinista elegida, el texto del modelo no puede traer
+    # ninguna cifra: responder con una del resumen sería responder otra cosa
+    # a una pregunta que el motor no sabe a cuál se refiere.
     figures_ok = (
         figures_match_evidence(text, (figure.id,), summary)
         if figure is not None
-        else no_invented_figures(text, summary)
+        else figures_match_evidence(text, (), summary)
     )
     if (
         text == ""
