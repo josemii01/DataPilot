@@ -8,8 +8,8 @@ Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](
 
 ## Estado
 
-- **Add-in (fases 2 a 7):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); detecta anomalías potenciales: el motor calcula los atípicos y el panel pinta la tabla de hallazgos con el método y la columna visibles, junto a fila, valor, desviación y motivo, y un mensaje cuando no hay ninguno; compara periodos: el más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con su tabla de periodos, valores, filas y variaciones; una hoja sin columna temporal válida no muestra comparaciones; con el perfil listo, añade la sección de gráficos: recomienda un tipo según las columnas y permite elegir entre líneas, barras, circular, histograma y dispersión, dibujados en el panel sin peticiones nuevas al backend; con el motor caído, muestra «Motor local no disponible» con «Reintentar»; ver [add-in/README.md](add-in/README.md).
-- **Backend (fases 3, 4, 6 y 7):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; `POST https://localhost:8000/periods` con la comparación de periodos: la del más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con los periodos, valores, filas y variaciones de cada comparación; y `POST https://localhost:8000/anomalies` con la detección de anomalías potenciales: cada hallazgo lleva columna, fila, valor, método del catálogo (IQR, Z-Score, Modified Z-Score y media móvil), desviación y motivo; ver [docs/FASES.md](docs/FASES.md).
+- **Add-in (fases 2 a 7):** lee la hoja activa y la muestra en el panel; con el backend arrancado, pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); detecta anomalías potenciales: el motor calcula los atípicos y el panel pinta la tabla de hallazgos con el método y la columna visibles, junto a fila, valor, desviación y motivo, y un mensaje cuando no hay ninguno; compara periodos: el más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con su tabla de periodos, valores, filas y variaciones; una hoja sin columna temporal válida no muestra comparaciones; con el perfil listo, añade la sección de gráficos: recomienda un tipo según las columnas y permite elegir entre líneas, barras, circular, histograma y dispersión, dibujados en el panel sin peticiones nuevas al backend; con el motor caído, muestra «Motor local no disponible» con «Reintentar»; en la fase 8 añade el informe de insights: «Explicar resultados» pide al motor conclusiones con evidencias, cada frase lleva sus datos calculados y se indica si la redacción vino del modelo local o del resumen; el chat pregunta por una cifra y muestra la respuesta con la cifra calculada y su fuente; ver [add-in/README.md](add-in/README.md).
+- **Backend (fases 3, 4, 6 y 7):** sirve `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; `POST https://localhost:8000/periods` con la comparación de periodos: la del más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con los periodos, valores, filas y variaciones de cada comparación; y `POST https://localhost:8000/anomalies` con la detección de anomalías potenciales: cada hallazgo lleva columna, fila, valor, método del catálogo (IQR, Z-Score, Modified Z-Score y media móvil), desviación y motivo; `POST https://localhost:8000/insights` devuelve el informe en lenguaje natural con cada conclusión ligada a evidencias del resumen, y `POST https://localhost:8000/chat` responde con la cifra determinista calculada sobre ese resumen y su fuente; ambas aceptan `granularity` (`month` por defecto, también `quarter` y `year`) e `intervals` opcionales para que sus cifras de periodos coincidan con lo elegido en el panel; ver [docs/FASES.md](docs/FASES.md).
 
 ## Entorno local
 
@@ -37,6 +37,20 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
 
+El informe y el chat funcionan sin modelo: en ese caso se redactan solo con el resumen calculado. Para que los explique el LLM local, instala [Ollama](https://ollama.com/), arranca `ollama serve` y registra un Qwen 3.5 9B desde su GGUF:
+
+```powershell
+"FROM <ruta al Qwen3.5-9B-Q4_K_M.gguf>" | Set-Content Modelfile
+ollama create qwen3.5-9b -f Modelfile
+```
+
+El motor busca el modelo `qwen3.5-9b` en `http://localhost:11434`. Si usas otro modelo o puerto, ajusta las variables antes de arrancar uvicorn:
+
+```powershell
+$env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"
+$env:DATAPILOT_OLLAMA_BASE_URL = "http://localhost:11434"
+```
+
 Pruebas y verificación de fronteras:
 
 ```powershell
@@ -58,7 +72,7 @@ El host y el puerto se pasan a uvicorn con `--host` y `--port`: las variables `D
 $env:DATAPILOT_CORS_ORIGINS = "https://localhost:3000,https://localhost:3001"
 ```
 
-El panel llama a `https://localhost:8000/profile`, `https://localhost:8000/quality`, `https://localhost:8000/periods` y `https://localhost:8000/anomalies`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
+El panel llama a `https://localhost:8000/profile`, `https://localhost:8000/quality`, `https://localhost:8000/periods`, `https://localhost:8000/anomalies`, `https://localhost:8000/insights` y `https://localhost:8000/chat`; con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
 
 ## Delivery workflow (APM)
 

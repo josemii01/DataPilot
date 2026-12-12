@@ -18,19 +18,26 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.application.answer_question import ChatAnswer, answer_question
 from src.application.compare_periods import (
     SheetPeriodComparison,
     compare_periods,
 )
 from src.application.detect_anomalies import SheetAnomalies, detect_anomalies
 from src.application.diagnose_quality import SheetQuality, diagnose_quality
+from src.application.explain_results import InsightsReport, explain_results
 from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
+from src.application.summarize_sheet import summarize_sheet
 from src.domain.anomaly_rules import AnomalyThresholds
+from src.domain.insight_summary import InsightSummary
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
+from src.infrastructure.ollama_explainer import OllamaExplainer
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
 from src.infrastructure.pandas_date_text import PandasDateText
 from src.presentation.anomalies_router import create_anomalies_router
+from src.presentation.chat_router import create_chat_router
+from src.presentation.insights_router import create_insights_router
 from src.presentation.periods_router import create_periods_router
 from src.presentation.profile_router import create_profile_router
 from src.presentation.quality_router import create_quality_router
@@ -61,6 +68,34 @@ def create_app() -> FastAPI:
     ) -> SheetAnomalies:
         return detect_anomalies(payload, thresholds, date_text)
 
+    explainer = OllamaExplainer(settings.ollama_model, settings.ollama_base_url)
+
+    def summarize(
+        payload: SheetPayload,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+    ) -> InsightSummary:
+        return summarize_sheet(
+            payload, granularity, intervals, profile, quality, compare, detect
+        )
+
+    def explain(
+        payload: SheetPayload,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+    ) -> InsightsReport:
+        return explain_results(summarize(payload, granularity, intervals), explainer)
+
+    def chat(
+        payload: SheetPayload,
+        question: str,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+    ) -> ChatAnswer:
+        return answer_question(
+            summarize(payload, granularity, intervals), question, explainer
+        )
+
     app = FastAPI(title="DataPilot")
     app.add_middleware(
         CORSMiddleware,
@@ -72,6 +107,8 @@ def create_app() -> FastAPI:
     app.include_router(create_quality_router(quality))
     app.include_router(create_periods_router(compare))
     app.include_router(create_anomalies_router(detect))
+    app.include_router(create_insights_router(explain))
+    app.include_router(create_chat_router(chat))
     return app
 
 

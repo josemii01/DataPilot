@@ -35,6 +35,12 @@ import AnomaliesSection from "./AnomaliesSection";
 import type { AnomaliesStatus } from "./AnomaliesSection";
 import type { SheetAnomalies } from "../../shared/sheetAnomalies";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
+import type { InsightsReport } from "../../shared/sheetInsights";
+import type { ChatAnswer } from "../../shared/chat";
+import InsightsSection from "./InsightsSection";
+import type { InsightsStatus } from "./InsightsSection";
+import ChatSection from "./ChatSection";
+import type { ChatStatus } from "./ChatSection";
 
 interface AppProps {
   title: string;
@@ -46,6 +52,15 @@ interface AppProps {
     payload: SheetPayload,
     options: ComparePeriodsOptions
   ) => Promise<SheetPeriodComparison>;
+  explainInsights: (
+    payload: SheetPayload,
+    options?: ComparePeriodsOptions
+  ) => Promise<InsightsReport>;
+  askQuestion: (
+    payload: SheetPayload,
+    question: string,
+    options?: ComparePeriodsOptions
+  ) => Promise<ChatAnswer>;
 }
 
 type HeaderAnswer = "header" | "data" | null;
@@ -176,8 +191,16 @@ const COLUMN_TYPE_COLORS: Record<ColumnType, "brand" | "important" | "informativ
 
 const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
-  const { title, loadSheet, profileSheet, diagnoseQuality, detectAnomalies, comparePeriods } =
-    props;
+  const {
+    title,
+    loadSheet,
+    profileSheet,
+    diagnoseQuality,
+    detectAnomalies,
+    comparePeriods,
+    explainInsights,
+    askQuestion,
+  } = props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
     "reading"
   );
@@ -192,6 +215,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [periods, setPeriods] = React.useState<SheetPeriodComparison | null>(null);
   const [periodsStatus, setPeriodsStatus] = React.useState<PeriodsStatus>("idle");
   const [periodsOptions, setPeriodsOptions] = React.useState<ComparePeriodsOptions | null>(null);
+  const [insights, setInsights] = React.useState<InsightsReport | null>(null);
+  const [insightsStatus, setInsightsStatus] = React.useState<InsightsStatus>("idle");
+  const [chatAnswer, setChatAnswer] = React.useState<ChatAnswer | null>(null);
+  const [chatStatus, setChatStatus] = React.useState<ChatStatus>("idle");
+  const [chatQuestion, setChatQuestion] = React.useState("");
+  const [lastQuestion, setLastQuestion] = React.useState("");
 
   const requestProfile = React.useCallback(
     async (nextPayload: SheetPayload) => {
@@ -250,6 +279,52 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     [comparePeriods]
   );
 
+  const requestInsights = React.useCallback(
+    async (nextPayload: SheetPayload, options?: ComparePeriodsOptions) => {
+      setInsightsStatus("requesting");
+      setInsights(null);
+      try {
+        setInsights(await explainInsights(nextPayload, options));
+        setInsightsStatus("ready");
+      } catch {
+        setInsightsStatus("backend-unreachable");
+      }
+    },
+    [explainInsights]
+  );
+
+  const requestChat = React.useCallback(
+    async (nextPayload: SheetPayload, question: string, options?: ComparePeriodsOptions) => {
+      setLastQuestion(question);
+      setChatStatus("requesting");
+      setChatAnswer(null);
+      try {
+        setChatAnswer(await askQuestion(nextPayload, question, options));
+        setChatStatus("ready");
+      } catch {
+        setChatStatus("backend-unreachable");
+      }
+    },
+    [askQuestion]
+  );
+
+  const askChatSection = React.useCallback(
+    (question: string) => {
+      if (payload === null) {
+        return;
+      }
+      void requestChat(payload, question, periodsOptions ?? undefined);
+    },
+    [payload, periodsOptions, requestChat]
+  );
+
+  const retryChat = React.useCallback(() => {
+    if (payload === null || lastQuestion === "") {
+      return;
+    }
+    void requestChat(payload, lastQuestion, periodsOptions ?? undefined);
+  }, [payload, lastQuestion, periodsOptions, requestChat]);
+
   const comparePeriodsSection = React.useCallback(
     (options: ComparePeriodsOptions) => {
       if (payload === null) {
@@ -280,6 +355,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     setPeriods(null);
     setPeriodsStatus("idle");
     setPeriodsOptions(null);
+    setInsights(null);
+    setInsightsStatus("idle");
+    setChatAnswer(null);
+    setChatStatus("idle");
+    setChatQuestion("");
+    setLastQuestion("");
     try {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
@@ -483,6 +564,28 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             {profileStatus === "ready" && profile ? (
               <ChartSection payload={payload} profile={profile} />
             ) : null}
+
+            <InsightsSection
+              payload={payload}
+              report={insights}
+              status={insightsStatus}
+              onExplain={() => void requestInsights(payload, periodsOptions ?? undefined)}
+              onRetry={() => void requestInsights(payload, periodsOptions ?? undefined)}
+            />
+
+            <ChatSection
+              answer={chatAnswer}
+              status={chatStatus}
+              question={chatQuestion}
+              onQuestionChange={setChatQuestion}
+              onAsk={() => {
+                const question = chatQuestion.trim();
+                if (question !== "") {
+                  askChatSection(question);
+                }
+              }}
+              onRetry={retryChat}
+            />
 
             {isTrimmed ? (
               <Text className={styles.note}>

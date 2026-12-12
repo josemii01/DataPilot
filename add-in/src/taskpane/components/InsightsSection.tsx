@@ -1,0 +1,120 @@
+import * as React from "react";
+import {
+  Badge,
+  Button,
+  Card,
+  makeStyles,
+  Spinner,
+  Text,
+  tokens,
+} from "@fluentui/react-components";
+import type { SheetPayload } from "../../shared/sheetPayload";
+import type { InsightsReport } from "../../shared/sheetInsights";
+
+export type InsightsStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+
+interface InsightsSectionProps {
+  payload: SheetPayload;
+  report: InsightsReport | null;
+  status: InsightsStatus;
+  onExplain: () => void;
+  onRetry: () => void;
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  "modelo-local": "Explicado por el modelo local",
+  "resumen-calculado": "Redactado desde el resumen calculado",
+};
+
+const useStyles = makeStyles({
+  root: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+  heading: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+  },
+  insight: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+  },
+  evidence: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "4px",
+  },
+  note: {
+    color: tokens.colorNeutralForeground3,
+  },
+});
+
+const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionProps) => {
+  const styles = useStyles();
+  const { payload, report, status, onExplain, onRetry } = props;
+  const evidenceById = React.useMemo(
+    () => new Map((report?.evidence ?? []).map((item) => [item.id, item])),
+    [report]
+  );
+
+  return (
+    <section className={styles.root} aria-label="Insights de la hoja activa">
+      <div className={styles.heading}>
+        <Text weight="semibold">Insights con evidencias</Text>
+        <Button onClick={onExplain} disabled={status === "requesting"}>
+          Explicar resultados
+        </Button>
+      </div>
+
+      {status === "requesting" ? <Spinner label="Explicando los resultados" /> : null}
+
+      {status === "backend-unreachable" ? (
+        <Card>
+          <Badge appearance="filled" color="danger">
+            Motor local no disponible
+          </Badge>
+          <Text>
+            El motor local no responde en {payload.sheetName}. La explicación no está disponible;
+            la lectura y los análisis siguen disponibles.
+          </Text>
+          <Button appearance="primary" onClick={onRetry}>
+            Reintentar
+          </Button>
+        </Card>
+      ) : null}
+
+      {status === "ready" && report !== null ? (
+        <>
+          <Badge appearance="tint" color="brand">
+            {SOURCE_LABELS[report.source] ?? report.source}
+          </Badge>
+          {report.insights.length === 0 ? (
+            <Text className={styles.note}>El resumen calculado no tiene conclusiones.</Text>
+          ) : (
+            report.insights.map((insight, index) => (
+              <Card key={index} className={styles.insight}>
+                <Text>{insight.text}</Text>
+                <div className={styles.evidence}>
+                  {insight.evidenceIds.map((id) => {
+                    const evidence = evidenceById.get(id);
+                    return (
+                      <Badge key={id} appearance="tint" color="informative">
+                        {evidence ? `${evidence.label}: ${evidence.value}` : id}
+                      </Badge>
+                    );
+                  })}
+                </div>
+              </Card>
+            ))
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+};
+
+export default InsightsSection;

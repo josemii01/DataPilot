@@ -12,6 +12,8 @@ from dataclasses import dataclass
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 DEFAULT_CORS_ORIGINS = ("https://localhost:3000",)
+DEFAULT_OLLAMA_MODEL = "qwen3.5-9b"
+DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,8 @@ class Settings:
     host: str
     port: int
     cors_origins: tuple[str, ...]
+    ollama_model: str
+    ollama_base_url: str
 
 
 def load_settings() -> Settings:
@@ -31,4 +35,8 @@ def load_settings() -> Settings:
         host=os.environ.get("DATAPILOT_HOST", DEFAULT_HOST),
         port=int(os.environ.get("DATAPILOT_PORT", DEFAULT_PORT)),
         cors_origins=parsed_origins if parsed_origins else DEFAULT_CORS_ORIGINS,
+        ollama_model=os.environ.get("DATAPILOT_OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL),
+        ollama_base_url=os.environ.get(
+            "DATAPILOT_OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL
+        ),
     )
