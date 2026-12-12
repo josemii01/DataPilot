@@ -24,15 +24,23 @@ import type { QualityIssueType, SheetQuality } from "../../shared/sheetQuality";
 import { detectHeader } from "../../services/detectHeader";
 import type { HeaderState } from "../../services/detectHeader";
 import { findSheetTable } from "../../services/findSheetTable";
+import type { ComparePeriodsOptions } from "../../services/comparePeriods";
 import type { DiagnoseQuality } from "../../services/diagnoseQuality";
 import type { ProfileSheet } from "../../services/profileSheet";
 import { SheetReadError } from "../../services/sheetReadError";
+import PeriodsSection from "./PeriodsSection";
+import type { PeriodsStatus } from "./PeriodsSection";
+import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
 
 interface AppProps {
   title: string;
   loadSheet: () => Promise<SheetPayload>;
   profileSheet: ProfileSheet;
   diagnoseQuality: DiagnoseQuality;
+  comparePeriods: (
+    payload: SheetPayload,
+    options: ComparePeriodsOptions
+  ) => Promise<SheetPeriodComparison>;
 }
 
 type HeaderAnswer = "header" | "data" | null;
@@ -167,7 +175,7 @@ const COLUMN_TYPE_COLORS: Record<ColumnType, "brand" | "important" | "informativ
 
 const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
-  const { title, loadSheet, profileSheet, diagnoseQuality } = props;
+  const { title, loadSheet, profileSheet, diagnoseQuality, comparePeriods } = props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
     "reading"
   );
@@ -177,6 +185,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [profileStatus, setProfileStatus] = React.useState<ProfileStatus>("idle");
   const [quality, setQuality] = React.useState<SheetQuality | null>(null);
   const [qualityStatus, setQualityStatus] = React.useState<QualityStatus>("idle");
+  const [periods, setPeriods] = React.useState<SheetPeriodComparison | null>(null);
+  const [periodsStatus, setPeriodsStatus] = React.useState<PeriodsStatus>("idle");
+  const [periodsOptions, setPeriodsOptions] = React.useState<ComparePeriodsOptions | null>(null);
 
   const requestProfile = React.useCallback(
     async (nextPayload: SheetPayload) => {
@@ -206,6 +217,38 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     [diagnoseQuality]
   );
 
+  const requestPeriods = React.useCallback(
+    async (nextPayload: SheetPayload, options: ComparePeriodsOptions) => {
+      setPeriodsOptions(options);
+      setPeriodsStatus("requesting");
+      setPeriods(null);
+      try {
+        setPeriods(await comparePeriods(nextPayload, options));
+        setPeriodsStatus("ready");
+      } catch {
+        setPeriodsStatus("backend-unreachable");
+      }
+    },
+    [comparePeriods]
+  );
+
+  const comparePeriodsSection = React.useCallback(
+    (options: ComparePeriodsOptions) => {
+      if (payload === null) {
+        return;
+      }
+      void requestPeriods(payload, options);
+    },
+    [payload, requestPeriods]
+  );
+
+  const retryPeriods = React.useCallback(() => {
+    if (payload === null || periodsOptions === null) {
+      return;
+    }
+    void requestPeriods(payload, periodsOptions);
+  }, [payload, periodsOptions, requestPeriods]);
+
   const readSheet = React.useCallback(async () => {
     setStatus("reading");
     setPayload(null);
@@ -214,6 +257,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     setProfileStatus("idle");
     setQuality(null);
     setQualityStatus("idle");
+    setPeriods(null);
+    setPeriodsStatus("idle");
+    setPeriodsOptions(null);
     try {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
@@ -392,6 +438,16 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   </div>
                 )}
               </section>
+            ) : null}
+
+            {payload ? (
+              <PeriodsSection
+                payload={payload}
+                comparison={periods}
+                status={periodsStatus}
+                onCompare={comparePeriodsSection}
+                onRetry={retryPeriods}
+              />
             ) : null}
 
             {profileStatus === "ready" && profile ? <ChartSection payload={payload} profile={profile} /> : null}
