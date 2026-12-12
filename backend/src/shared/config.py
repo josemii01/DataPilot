@@ -25,6 +25,14 @@ class Settings:
     cors_origins: tuple[str, ...]
     ollama_model: str
     ollama_base_url: str
+    ollama_json_format: bool
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    value = os.environ.get(name, "").strip().lower()
+    if value == "":
+        return default
+    return value not in ("0", "false", "no")
 
 
 def load_settings() -> Settings:
@@ -39,4 +47,5 @@ def load_settings() -> Settings:
         ollama_base_url=os.environ.get(
             "DATAPILOT_OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL
         ),
+        ollama_json_format=_env_flag("DATAPILOT_OLLAMA_JSON_FORMAT", True),
     )

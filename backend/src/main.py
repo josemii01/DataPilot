@@ -30,6 +30,7 @@ from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
 from src.application.summarize_sheet import summarize_sheet
 from src.domain.anomaly_rules import AnomalyThresholds
+from src.domain.explanation import Explain
 from src.domain.insight_summary import InsightSummary
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 from src.infrastructure.ollama_explainer import OllamaExplainer
@@ -44,8 +45,12 @@ from src.presentation.quality_router import create_quality_router
 from src.shared.config import load_settings
 
 
-def create_app() -> FastAPI:
-    """Crea la aplicación y conecta configuración, adaptadores y rutas."""
+def create_app(explainer: Explain | None = None) -> FastAPI:
+    """Crea la aplicación y conecta configuración, adaptadores y rutas.
+
+    Sin explicador propio se monta el adaptador del modelo local con la
+    configuración; las pruebas pasan el suyo para no depender de Ollama.
+    """
     settings = load_settings()
     date_text = PandasDateText()
     column_statistics = PandasColumnStatistics()
@@ -68,7 +73,15 @@ def create_app() -> FastAPI:
     ) -> SheetAnomalies:
         return detect_anomalies(payload, thresholds, date_text)
 
-    explainer = OllamaExplainer(settings.ollama_model, settings.ollama_base_url)
+    local_explainer = (
+        explainer
+        if explainer is not None
+        else OllamaExplainer(
+            settings.ollama_model,
+            settings.ollama_base_url,
+            json_format=settings.ollama_json_format,
+        )
+    )
 
     def summarize(
         payload: SheetPayload,
@@ -84,7 +97,9 @@ def create_app() -> FastAPI:
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
     ) -> InsightsReport:
-        return explain_results(summarize(payload, granularity, intervals), explainer)
+        return explain_results(
+            summarize(payload, granularity, intervals), local_explainer
+        )
 
     def chat(
         payload: SheetPayload,
@@ -93,7 +108,7 @@ def create_app() -> FastAPI:
         intervals: PeriodIntervals | None,
     ) -> ChatAnswer:
         return answer_question(
-            summarize(payload, granularity, intervals), question, explainer
+            summarize(payload, granularity, intervals), question, local_explainer
         )
 
     app = FastAPI(title="DataPilot")

@@ -70,10 +70,14 @@ class OllamaExplainer:
         self,
         model: str,
         base_url: str,
+        json_format: bool = True,
         generate: GenerateText | None = None,
     ) -> None:
         self.model = model
         self.base_url = base_url
+        # Con format json, Ollama fuerza salida JSON con cualquier modelo
+        # local; se puede desactivar para modelos que la soporten peor.
+        self.json_format = json_format
         self._generate = generate if generate is not None else self._generate_with_langgraph
 
     def explain(self, request: ExplanationRequest) -> Explanation:
@@ -129,7 +133,12 @@ class OllamaExplainer:
         except ImportError as error:
             raise ExplanationUnavailable(error) from error
 
-        chat_model = ChatOllama(model=self.model, base_url=self.base_url, temperature=0)
+        chat_model = ChatOllama(
+            model=self.model,
+            base_url=self.base_url,
+            temperature=0,
+            format="json" if self.json_format else None,
+        )
 
         def call_model(state: ExplanationState) -> dict[str, str]:
             return {"text": _content_text(chat_model.invoke(state["prompt"]))}

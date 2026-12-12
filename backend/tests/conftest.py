@@ -87,9 +87,18 @@ def periods_client() -> TestClient:
     return TestClient(create_app())
 
 
+class UnavailableExplain:
+    """Puerto de explicación de pruebas: siempre sin modelo."""
+
+    def explain(self, request: ExplanationRequest) -> Explanation:
+        raise ExplanationUnavailable("stub de pruebas: sin modelo")
+
+
 @pytest.fixture
 def insights_client() -> TestClient:
-    return TestClient(create_app())
+    # El modelo local no participa en las pruebas HTTP: el respaldo del
+    # resumen es determinista y no depende de que Ollama esté arrancado.
+    return TestClient(create_app(UnavailableExplain()))
 
 
 def make_summary(

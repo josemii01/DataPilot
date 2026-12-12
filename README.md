@@ -37,19 +37,31 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```
 
-El informe y el chat funcionan sin modelo: en ese caso se redactan solo con el resumen calculado. Para que los explique el LLM local, instala [Ollama](https://ollama.com/), arranca `ollama serve` y registra un Qwen 3.5 9B desde su GGUF:
+El informe y el chat funcionan sin modelo: en ese caso se redactan solo con el resumen calculado. Para que los explique el LLM local:
+
+1. Instala [Ollama](https://ollama.com/) y arranca `ollama serve`.
+2. Registra el modelo desde su GGUF (sirve cualquier modelo de Ollama o GGUF local; el nombre es el que uses en `ollama create`):
 
 ```powershell
 "FROM <ruta al Qwen3.5-9B-Q4_K_M.gguf>" | Set-Content Modelfile
 ollama create qwen3.5-9b -f Modelfile
 ```
 
-El motor busca el modelo `qwen3.5-9b` en `http://localhost:11434`. Si usas otro modelo o puerto, ajusta las variables antes de arrancar uvicorn:
+3. Comprueba que está cargado con `ollama list`.
+
+Por defecto el motor busca el modelo `qwen3.5-9b` en `http://localhost:11434`.
+
+### Cambiar de modelo local
+
+Las variables de entorno fijan el modelo sin tocar código; cámbialas antes de arrancar uvicorn y reinicia el servicio:
 
 ```powershell
-$env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"
-$env:DATAPILOT_OLLAMA_BASE_URL = "http://localhost:11434"
+$env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"          # el nombre de `ollama create` o `ollama pull`
+$env:DATAPILOT_OLLAMA_BASE_URL = "http://localhost:11434"  # otro servidor Ollama, si lo hay
+$env:DATAPILOT_OLLAMA_JSON_FORMAT = "0"             # solo si el modelo rinde peor con salida JSON forzada
 ```
+
+El adaptador pide siempre JSON y lo valida; si un modelo no responde o su salida no cuadra, el informe y el chat vuelven a redactarse solo con el resumen calculado, sin cambiar nada más.
 
 Pruebas y verificación de fronteras:
 
