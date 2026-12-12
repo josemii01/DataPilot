@@ -59,10 +59,10 @@ def test_the_summary_has_the_row_count_and_spanish_period_labels(
     assert find_evidence(sales_summary, "profile.row-count").number == 7
     labels = {evidence.id: evidence.label for evidence in sales_summary.evidence}
     assert labels["periods.latest.current-value"] == (
-        "Valor actual del último periodo 2026-03"
+        "Suma de unidades del último periodo 2026-03"
     )
     assert labels["periods.latest.previous-rows"] == (
-        "Filas anterior del último periodo 2026-02"
+        "Filas del periodo anterior 2026-02"
     )
 
 
