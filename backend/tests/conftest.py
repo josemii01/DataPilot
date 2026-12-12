@@ -70,3 +70,8 @@ def sales_quality_payload() -> dict[str, Any]:
 def quality_client() -> TestClient:
     return TestClient(create_app())
 
+
+@pytest.fixture
+def periods_client() -> TestClient:
+    return TestClient(create_app())
+
