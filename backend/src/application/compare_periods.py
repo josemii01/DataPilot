@@ -15,11 +15,11 @@ from typing import Callable, Sequence
 
 from src.application.sheet_payload import SheetPayload
 from src.domain.column_type import (
+    ClassifiedCell,
     ColumnType,
     DateTextParser,
     classify_cell,
     column_type_of,
-    is_numeric_cell,
 )
 from src.domain.period_comparison import (
     PERIOD_COMPARISON_KINDS,
@@ -79,6 +79,7 @@ ComparePeriods = Callable[
 ]
 
 _DatedMeasure = tuple[date, float | None]
+_ClassifiedRow = tuple[ClassifiedCell | None, ...]
 
 
 def compare_periods(
@@ -89,7 +90,8 @@ def compare_periods(
 ) -> SheetPeriodComparison:
     """Compara los periodos de la hoja con las reglas de dominio."""
     names = _column_names(payload)
-    column_types = _column_types(payload, date_text)
+    classified_rows = _classified_rows(payload, date_text)
+    column_types = _column_types(classified_rows, payload.column_count)
     date_index = _first_column_index(column_types, ColumnType.TEMPORAL)
     measure_index = _first_column_index(column_types, ColumnType.NUMERIC)
     date_column = names[date_index] if date_index is not None else None
@@ -102,7 +104,7 @@ def compare_periods(
             measure_column=measure_column,
             comparisons=(),
         )
-    dated_measures = _dated_measures(payload, date_index, measure_index, date_text)
+    dated_measures = _dated_measures(classified_rows, date_index, measure_index)
     return SheetPeriodComparison(
         sheet_name=payload.sheet_name,
         address=payload.address,
@@ -112,29 +114,46 @@ def compare_periods(
     )
 
 
-def _dated_measures(
+def _classified_rows(
     payload: SheetPayload,
+    date_text: DateTextParser,
+) -> tuple[_ClassifiedRow, ...]:
+    """Clasifica una sola vez las filas de datos de la hoja."""
+    return tuple(
+        tuple(
+            classify_cell(
+                cell_at(_grid_row(payload.values, row_index), index),
+                _text_cell(payload, row_index, index),
+                date_text,
+            )
+            for index in range(payload.column_count)
+        )
+        for row_index in range(FIRST_DATA_ROW, payload.row_count)
+    )
+
+
+def _dated_measures(
+    classified_rows: Sequence[_ClassifiedRow],
     date_index: int,
     measure_index: int,
-    date_text: DateTextParser,
 ) -> list[_DatedMeasure]:
-    """Fechas válidas con su medida numérica o nula, en una sola pasada."""
+    """Fechas válidas con su medida numérica o nula, sin repetir la clasificación."""
     dated: list[_DatedMeasure] = []
-    for row_index in range(FIRST_DATA_ROW, payload.row_count):
-        classified = classify_cell(
-            cell_at(_grid_row(payload.values, row_index), date_index),
-            _text_cell(payload, row_index, date_index),
-            date_text,
-        )
+    for row in classified_rows:
+        date_cell = row[date_index]
         if (
-            classified is None
-            or classified.column_type is not ColumnType.TEMPORAL
-            or classified.moment is None
+            date_cell is None
+            or date_cell.column_type is not ColumnType.TEMPORAL
+            or date_cell.moment is None
         ):
             continue
-        measure = cell_at(_grid_row(payload.values, row_index), measure_index)
-        number = float(measure) if is_numeric_cell(measure) else None
-        dated.append((classified.moment, number))
+        measure_cell = row[measure_index]
+        number = (
+            measure_cell.number
+            if measure_cell is not None and measure_cell.column_type is ColumnType.NUMERIC
+            else None
+        )
+        dated.append((date_cell.moment, number))
     return dated
 
 
@@ -226,20 +245,13 @@ def _column_names(payload: SheetPayload) -> tuple[str, ...]:
     )
 
 
-def _column_types(payload: SheetPayload, date_text: DateTextParser) -> tuple[ColumnType, ...]:
-    """Tipo mayoritario de cada columna, con la regla del perfilado de la fase 3."""
+def _column_types(
+    classified_rows: Sequence[_ClassifiedRow], column_count: int
+) -> tuple[ColumnType, ...]:
+    """Tipo mayoritario de cada columna, ya clasificada en la pasada única."""
     return tuple(
-        column_type_of(
-            [
-                classify_cell(
-                    cell_at(_grid_row(payload.values, row_index), index),
-                    _text_cell(payload, row_index, index),
-                    date_text,
-                )
-                for row_index in range(FIRST_DATA_ROW, payload.row_count)
-            ]
-        )
-        for index in range(payload.column_count)
+        column_type_of([row[index] for row in classified_rows])
+        for index in range(column_count)
     )
 
 

@@ -100,10 +100,7 @@ function emptyReason(comparison: SheetPeriodComparison): string {
   if (comparison.dateColumn === null) {
     return "La hoja no tiene una columna temporal válida: no hay periodos que comparar.";
   }
-  if (comparison.measureColumn === null) {
-    return "La hoja no tiene una columna numérica para la medida: no hay periodos que comparar.";
-  }
-  return "Ninguna fila tiene fecha y medida a la vez: no hay periodos que comparar.";
+  return "La hoja no tiene una columna numérica para la medida: no hay periodos que comparar.";
 }
 
 const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProps) => {
@@ -114,9 +111,18 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   const [currentEnd, setCurrentEnd] = React.useState("");
   const [previousStart, setPreviousStart] = React.useState("");
   const [previousEnd, setPreviousEnd] = React.useState("");
+  const requestedIntervalsRef = React.useRef<PeriodIntervals | null>(null);
 
   React.useEffect(() => {
-    onCompare({ granularity });
+    requestedIntervalsRef.current = null;
+    setCurrentStart("");
+    setCurrentEnd("");
+    setPreviousStart("");
+    setPreviousEnd("");
+  }, [payload]);
+
+  React.useEffect(() => {
+    onCompare({ granularity, intervals: requestedIntervalsRef.current });
   }, [granularity, onCompare]);
 
   const intervals: PeriodIntervals | null =
@@ -132,6 +138,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
     if (intervals === null || !rangesAreValid) {
       return;
     }
+    requestedIntervalsRef.current = intervals;
     onCompare({ granularity, intervals });
   };
 
