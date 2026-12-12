@@ -99,6 +99,29 @@ def no_invented_figures(text: str, summary: InsightSummary) -> bool:
     return True
 
 
+def figures_match_evidence(
+    text: str, evidence_ids: Sequence[str], summary: InsightSummary
+) -> bool:
+    """Toda cifra del texto sale del valor de las evidencias citadas.
+
+    Se admiten también las cifras de la etiqueta de esas evidencias, porque un
+    periodo puede mencionarse en prosa. Nunca se acepta una cifra que solo
+    aparece en otra evidencia del resumen.
+    """
+    index = evidence_index(summary)
+    allowed: set[float] = set()
+    for evidence_id in evidence_ids:
+        evidence = index.get(evidence_id)
+        if evidence is None:
+            return False
+        allowed.update(_numbers_in(f"{evidence.label} {evidence_text(evidence)}"))
+    for token in _NUMBER_PATTERN.findall(text):
+        figure = _as_number(token)
+        if figure is None or not any(math.isclose(figure, known) for known in allowed):
+            return False
+    return True
+
+
 def has_causal_language(text: str) -> bool:
     """El texto afirma una causa, algo que el resumen calculado no establece."""
     return _CAUSAL_PATTERN.search(text) is not None
@@ -106,17 +129,21 @@ def has_causal_language(text: str) -> bool:
 
 _FigureSelector = Callable[[Evidence], bool]
 
+# Un keyword con `*` admite sufijos («duplicad*» cubre «duplicadas»); sin él,
+# exige palabra completa para que «media» no absorba «mediana».
 _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector], ...] = (
-    (("media", "promedio"), lambda item: item.id.endswith(".mean")),
     (("mediana",), lambda item: item.id.endswith(".median")),
+    (("media", "promedio"), lambda item: item.id.endswith(".mean")),
     (("minimo", "minima"), lambda item: item.id.endswith(".min")),
     (("maximo", "maxima"), lambda item: item.id.endswith(".max")),
-    (("desviacion",), lambda item: item.id.endswith(".std")),
-    (("vacio", "vacia", "nulo", "nulos"), lambda item: item.id == "quality.empty-cell"),
-    (("duplicad",), lambda item: item.id == "quality.duplicate-row"),
-    (("error",), lambda item: item.id == "quality.excel-error"),
-    (("anomal", "atip"), lambda item: item.id == "anomalies.count"),
-    (("variacion", "cambio", "porcentaje"), lambda item: item.id.endswith(".percentage-change")),
+    (("desviacion*",), lambda item: item.id.endswith(".std")),
+    (("vacio*", "vacia*", "nulo*"), lambda item: item.id == "quality.empty-cell"),
+    (("duplicad*",), lambda item: item.id == "quality.duplicate-row"),
+    (("error*",), lambda item: item.id == "quality.excel-error"),
+    (("anomal*", "atip*"), lambda item: item.id == "anomalies.count"),
+    (("variacion*", "cambio*", "porcentaje"), lambda item: item.id.endswith(".percentage-change")),
+    (("unicos*", "unicas*", "distintos*"), lambda item: item.id.endswith(".unique-count")),
+    (("filas*",), lambda item: item.id == "profile.row-count"),
     (("total", "suma", "facturacion"), lambda item: item.id.endswith(".current-value")),
 )
 
@@ -130,7 +157,7 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
     """
     normalized = normalize_text(question)
     for keywords, selector in _FIGURE_RULES:
-        if not any(keyword in normalized for keyword in keywords):
+        if not any(_mentions(normalized, keyword) for keyword in keywords):
             continue
         candidates = [
             (position, evidence)
@@ -177,6 +204,16 @@ def normalize_text(text: str) -> str:
     )
 
 
+def _mentions(normalized: str, keyword: str) -> bool:
+    """La pregunta menciona la palabra clave, suelta o como prefijo."""
+    if keyword.endswith("*"):
+        prefix = keyword[:-1]
+        pattern = rf"(?<![a-z0-9]){re.escape(prefix)}"
+    else:
+        pattern = rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])"
+    return re.search(pattern, normalized) is not None
+
+
 def as_data_text(text: str) -> str:
     """Contenido de una celda convertido en dato inofensivo dentro del bloque."""
     clean = " ".join(str(text).split())
@@ -207,6 +244,6 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
         number = _as_number(token)
         if figure_number is not None and number is not None and math.isclose(number, figure_number):
             return True
-        if shown in token:
+        if token == shown:
             return True
     return False

@@ -70,14 +70,16 @@ def create_app() -> FastAPI:
 
     explainer = OllamaExplainer(settings.ollama_model, settings.ollama_base_url)
 
-    def summarize(payload: SheetPayload) -> InsightSummary:
-        return summarize_sheet(payload, profile, quality, compare, detect)
+    def summarize(payload: SheetPayload, granularity: PeriodGranularity) -> InsightSummary:
+        return summarize_sheet(payload, granularity, profile, quality, compare, detect)
 
-    def explain(payload: SheetPayload) -> InsightsReport:
-        return explain_results(summarize(payload), explainer)
+    def explain(payload: SheetPayload, granularity: PeriodGranularity) -> InsightsReport:
+        return explain_results(summarize(payload, granularity), explainer)
 
-    def chat(payload: SheetPayload, question: str) -> ChatAnswer:
-        return answer_question(summarize(payload), question, explainer)
+    def chat(
+        payload: SheetPayload, question: str, granularity: PeriodGranularity
+    ) -> ChatAnswer:
+        return answer_question(summarize(payload, granularity), question, explainer)
 
     app = FastAPI(title="DataPilot")
     app.add_middleware(

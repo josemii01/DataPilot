@@ -53,6 +53,19 @@ def test_the_evidence_values_are_the_calculated_ones(sales_summary: InsightSumma
     assert variation.number == 50.0
 
 
+def test_the_summary_has_the_row_count_and_spanish_period_labels(
+    sales_summary: InsightSummary,
+) -> None:
+    assert find_evidence(sales_summary, "profile.row-count").number == 7
+    labels = {evidence.id: evidence.label for evidence in sales_summary.evidence}
+    assert labels["periods.latest.current-value"] == (
+        "Valor actual del último periodo 2026-03"
+    )
+    assert labels["periods.latest.previous-rows"] == (
+        "Filas anterior del último periodo 2026-02"
+    )
+
+
 def test_the_summary_does_not_carry_sheet_rows(sales_summary: InsightSummary) -> None:
     serializable = asdict(sales_summary)
 

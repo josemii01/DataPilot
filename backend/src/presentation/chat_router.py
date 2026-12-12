@@ -7,25 +7,32 @@ no se marcha a las filas de la hoja ni el modelo recibe el libro.
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.application.answer_question import ChatAnswer
 from src.application.sheet_payload import SheetPayload
+from src.domain.period_comparison import (
+    PERIOD_GRANULARITIES,
+    PeriodGranularity,
+)
 from src.presentation.insight_evidence_response import EvidenceResponse, evidence_response
 from src.presentation.sheet_payload_request import SheetPayloadRequest
 
 MAX_QUESTION_LENGTH = 500
 
-AnswerChat = Callable[[SheetPayload, str], ChatAnswer]
+PeriodGranularityName = Literal[*PERIOD_GRANULARITIES]
+
+AnswerChat = Callable[[SheetPayload, str, PeriodGranularity], ChatAnswer]
 
 
 class ChatRequest(SheetPayloadRequest):
     """Payload de la hoja más la pregunta del usuario."""
 
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
+    granularity: PeriodGranularityName = PeriodGranularity.MONTH.value
 
     @field_validator("question")
     @classmethod
@@ -36,9 +43,13 @@ class ChatRequest(SheetPayloadRequest):
             raise ValueError("question no puede estar vacía")
         return stripped
 
-    def to_domain(self) -> tuple[SheetPayload, str]:
-        """Convierte la forma HTTP en el payload y la pregunta del caso de uso."""
-        return self.to_sheet_payload(), self.question
+    def to_domain(self) -> tuple[SheetPayload, str, PeriodGranularity]:
+        """Convierte la forma HTTP en payload, pregunta y granularidad."""
+        return (
+            self.to_sheet_payload(),
+            self.question,
+            PeriodGranularity(self.granularity),
+        )
 
 
 class ChatAnswerResponse(BaseModel):
@@ -58,8 +69,8 @@ def create_chat_router(answer: AnswerChat) -> APIRouter:
 
     @router.post("/chat", response_model=ChatAnswerResponse)
     def answer_chat_handler(request: ChatRequest) -> ChatAnswerResponse:
-        payload, question = request.to_domain()
-        return _answer_response(answer(payload, question))
+        payload, question, granularity = request.to_domain()
+        return _answer_response(answer(payload, question, granularity))
 
     return router
 

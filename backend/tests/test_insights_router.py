@@ -101,6 +101,28 @@ def test_a_payload_without_a_field_is_rejected(
     assert "Traceback" not in response.text
 
 
+def test_the_requested_granularity_reaches_the_summary(
+    insights_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    monthly = insights_client.post(INSIGHTS_PATH, json=sales_sheet_payload).json()
+    quarterly = insights_client.post(
+        INSIGHTS_PATH, json=sales_sheet_payload | {"granularity": "quarter"}
+    ).json()
+
+    assert any("2026-03" in item["label"] for item in monthly["evidence"])
+    assert any("2026-Q1" in item["label"] for item in quarterly["evidence"])
+
+
+def test_an_unknown_granularity_is_rejected(
+    insights_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    response = insights_client.post(
+        INSIGHTS_PATH, json=sales_sheet_payload | {"granularity": "week"}
+    )
+
+    assert response.status_code == 422
+
+
 def test_insights_is_post_only(insights_client: TestClient) -> None:
     assert insights_client.get(INSIGHTS_PATH).status_code == 405
 

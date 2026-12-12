@@ -73,6 +73,8 @@ def test_an_unknown_evidence_id_falls_back_to_calculated_data(
     "text",
     [
         "Hay 99 celdas vacías.",
+        "Hay 10 celdas vacías.",
+        "Hay -3 celdas vacías.",
         "Hay 0 celdas vacías porque falló la carga.",
         "",
     ],
@@ -100,7 +102,7 @@ def test_without_a_model_the_report_is_built_from_the_summary(
     )
 
     assert report.source == SOURCE_SUMMARY
-    assert report.insights[0].text == "Valores únicos de fecha: 6."
+    assert report.insights[0].text == "Filas de la hoja: 7."
     for insight, evidence in zip(report.insights, sales_summary.evidence):
         assert insight.text == f"{evidence.label}: {evidence_text(evidence)}."
         assert insight.evidence_ids == (evidence.id,)

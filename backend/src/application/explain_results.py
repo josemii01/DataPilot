@@ -24,8 +24,8 @@ from src.domain.insight_summary import (
     InsightSummary,
     evidence_index,
     evidence_text,
+    figures_match_evidence,
     has_causal_language,
-    no_invented_figures,
 )
 
 
@@ -84,7 +84,7 @@ def _is_valid(item: ProposedInsight, summary: InsightSummary) -> bool:
         return False
     if has_causal_language(item.text):
         return False
-    return no_invented_figures(item.text, summary)
+    return figures_match_evidence(item.text, item.evidence_ids, summary)
 
 
 def _from_summary(summary: InsightSummary) -> InsightsReport:

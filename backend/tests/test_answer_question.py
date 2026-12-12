@@ -38,6 +38,7 @@ def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary)
     "text",
     [
         "Hay 99 celdas vacías.",
+        "Hay 10 celdas vacías.",
         "Hay 0 celdas vacías porque falló la carga.",
         "",
     ],
@@ -66,6 +67,17 @@ def test_without_a_model_the_answer_keeps_the_figure_and_its_source(
     assert answer.answer.startswith("Media de unidades: 5.33.")
     assert "Fuente: perfil del resumen calculado de Ventas." in answer.answer
     assert [figure.id for figure in answer.figures] == ["profile.column-3.mean"]
+
+
+def test_a_median_question_gets_the_median_and_not_the_mean(
+    sales_summary: InsightSummary,
+) -> None:
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(sales_summary, "¿Cuál es la mediana de unidades?", explainer)
+
+    assert "Mediana de unidades: 4.50." in answer.answer
+    assert [figure.id for figure in answer.figures] == ["profile.column-3.median"]
 
 
 def test_a_question_without_a_figure_does_not_get_one(

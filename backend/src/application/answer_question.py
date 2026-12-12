@@ -19,6 +19,7 @@ from src.domain.insight_summary import (
     evidence_text,
     figure_for_question,
     figure_in_text,
+    figures_match_evidence,
     has_causal_language,
     no_invented_figures,
 )
@@ -62,10 +63,15 @@ def answer_question(
         return _from_summary(summary, question, figure)
 
     text = explanation.text.strip()
+    figures_ok = (
+        figures_match_evidence(text, (figure.id,), summary)
+        if figure is not None
+        else no_invented_figures(text, summary)
+    )
     if (
         text == ""
         or has_causal_language(text)
-        or not no_invented_figures(text, summary)
+        or not figures_ok
         or (figure is not None and not figure_in_text(text, figure))
     ):
         return _from_summary(summary, question, figure)

@@ -7,15 +7,31 @@ reglas de dominio.
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.application.explain_results import InsightsReport
 from src.application.sheet_payload import SheetPayload
+from src.domain.period_comparison import (
+    PERIOD_GRANULARITIES,
+    PeriodGranularity,
+)
 from src.presentation.insight_evidence_response import EvidenceResponse, evidence_response
 from src.presentation.sheet_payload_request import SheetPayloadRequest
+
+PeriodGranularityName = Literal[*PERIOD_GRANULARITIES]
+
+
+class InsightsRequest(SheetPayloadRequest):
+    """Payload de la hoja más la granularidad de la comparación de periodos."""
+
+    granularity: PeriodGranularityName = PeriodGranularity.MONTH.value
+
+    def to_domain(self) -> tuple[SheetPayload, PeriodGranularity]:
+        """Convierte la forma HTTP en el payload y la granularidad del dominio."""
+        return self.to_sheet_payload(), PeriodGranularity(self.granularity)
 
 
 class InsightResponse(BaseModel):
@@ -39,7 +55,7 @@ class InsightsReportResponse(BaseModel):
     source: str
 
 
-ExplainResults = Callable[[SheetPayload], InsightsReport]
+ExplainResults = Callable[[SheetPayload, PeriodGranularity], InsightsReport]
 
 
 def create_insights_router(explain: ExplainResults) -> APIRouter:
@@ -47,8 +63,9 @@ def create_insights_router(explain: ExplainResults) -> APIRouter:
     router = APIRouter()
 
     @router.post("/insights", response_model=InsightsReportResponse)
-    def explain_insights_handler(payload: SheetPayloadRequest) -> InsightsReportResponse:
-        return _report_response(explain(payload.to_sheet_payload()))
+    def explain_insights_handler(request: InsightsRequest) -> InsightsReportResponse:
+        payload, granularity = request.to_domain()
+        return _report_response(explain(payload, granularity))
 
     return router
 

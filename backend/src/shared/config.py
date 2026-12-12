@@ -12,7 +12,7 @@ from dataclasses import dataclass
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 DEFAULT_CORS_ORIGINS = ("https://localhost:3000",)
-DEFAULT_OLLAMA_MODEL = "qwen2.5:7b"
+DEFAULT_OLLAMA_MODEL = "qwen3.5-9b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 
 

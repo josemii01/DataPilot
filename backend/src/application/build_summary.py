@@ -38,10 +38,15 @@ COMPARISON_LABELS = {
     "intervals": "intervalos elegidos",
 }
 
+COMPARISON_SIDE_LABELS = {
+    "current": "actual",
+    "previous": "anterior",
+}
+
 NO_COLUMN_NAME = "sin encabezado"
 
 BuildSummary = Callable[
-    [SheetProfile, SheetQuality, SheetPeriodComparison, SheetAnomalies],
+    [SheetProfile, SheetQuality, SheetPeriodComparison, SheetAnomalies, int],
     InsightSummary,
 ]
 
@@ -51,9 +56,13 @@ def build_summary(
     quality: SheetQuality,
     comparison: SheetPeriodComparison,
     anomalies: SheetAnomalies,
+    row_count: int,
 ) -> InsightSummary:
     """Compone las evidencias de los cuatro análisis en orden estable."""
     evidence: list[Evidence] = []
+    evidence.append(
+        _number("profile.row-count", "profile", "Filas de la hoja", float(row_count))
+    )
     evidence.extend(_profile_evidence(profile.columns))
     evidence.extend(_quality_evidence(quality))
     evidence.extend(_periods_evidence(comparison.comparisons))
@@ -139,11 +148,12 @@ def _periods_evidence(comparisons: Sequence[PeriodComparison]) -> list[Evidence]
         comparison_name = COMPARISON_LABELS.get(comparison.kind, comparison.kind)
         for side in ("current", "previous"):
             value = getattr(comparison, side)
+            side_label = COMPARISON_SIDE_LABELS[side]
             evidence.append(
                 _number(
                     f"{prefix}.{side}-value",
                     "periods",
-                    f"Valor {side} del {comparison_name} {value.period}",
+                    f"Valor {side_label} del {comparison_name} {value.period}",
                     value.value,
                 )
             )
@@ -151,7 +161,7 @@ def _periods_evidence(comparisons: Sequence[PeriodComparison]) -> list[Evidence]
                 _number(
                     f"{prefix}.{side}-rows",
                     "periods",
-                    f"Filas {side} del {comparison_name} {value.period}",
+                    f"Filas {side_label} del {comparison_name} {value.period}",
                     float(value.rows),
                 )
             )

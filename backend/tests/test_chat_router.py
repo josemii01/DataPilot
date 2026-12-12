@@ -95,6 +95,30 @@ def test_grids_that_do_not_match_the_counts_are_rejected(
     assert response.status_code == 422
 
 
+def test_the_requested_granularity_reaches_the_chat_summary(
+    insights_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    response = insights_client.post(
+        CHAT_PATH,
+        json=chat_body(sales_sheet_payload, "¿Cuál es el total?")
+        | {"granularity": "quarter"},
+    )
+
+    assert response.status_code == 200
+    assert "2026-Q1" in response.json()["answer"]
+
+
+def test_an_unknown_granularity_is_rejected(
+    insights_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    response = insights_client.post(
+        CHAT_PATH,
+        json=chat_body(sales_sheet_payload) | {"granularity": "week"},
+    )
+
+    assert response.status_code == 422
+
+
 def test_chat_is_post_only(insights_client: TestClient) -> None:
     assert insights_client.get(CHAT_PATH).status_code == 405
 

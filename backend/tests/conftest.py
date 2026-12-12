@@ -92,7 +92,9 @@ def insights_client() -> TestClient:
     return TestClient(create_app())
 
 
-def make_summary(payload: dict[str, Any]) -> InsightSummary:
+def make_summary(
+    payload: dict[str, Any], granularity: PeriodGranularity = PeriodGranularity.MONTH
+) -> InsightSummary:
     """Resumen real de una hoja, calculado con los adaptadores del motor."""
     from src.application.sheet_payload import SheetPayload
 
@@ -109,8 +111,9 @@ def make_summary(payload: dict[str, Any]) -> InsightSummary:
     return build_summary(
         profile_sheet(sheet, date_text, PandasColumnStatistics()),
         diagnose_quality(sheet, date_text),
-        compare_periods(sheet, PeriodGranularity.MONTH, None, date_text),
+        compare_periods(sheet, granularity, None, date_text),
         detect_anomalies(sheet, DEFAULT_ANOMALY_THRESHOLDS, date_text),
+        sheet.row_count,
     )
 
 
