@@ -164,6 +164,61 @@ def has_causal_language(text: str) -> bool:
     return _CAUSAL_PATTERN.search(normalize_text(text)) is not None
 
 
+# Palabras que aparecen en las etiquetas del motor pero no nombran nada que
+# distinga una evidencia: contarlas como marcador elegiría la primera columna
+# por posición. Palabras de pregunta («cuál», «hay»…) tampoco son contenido.
+_GENERIC_LABEL_WORDS = frozenset(
+    {
+        "valores",
+        "valor",
+        "datos",
+        "dato",
+        "hoja",
+        "celdas",
+        "filas",
+        "unicos",
+        "unicas",
+        "distintos",
+        "potenciales",
+        "total",
+        "suma",
+        "sumas",
+        "cual",
+        "cuales",
+        "cuanto",
+        "cuantos",
+        "cuantas",
+        "cuanta",
+        "como",
+        "donde",
+        "cuando",
+        "hay",
+        "tiene",
+        "tienen",
+        "para",
+        "del",
+        "los",
+        "las",
+        "una",
+        "uno",
+        "con",
+        "esta",
+        "este",
+        "que",
+        "por",
+        "solo",
+    }
+)
+
+
+def _names_unbacked_word(words: set[str], summary: InsightSummary) -> bool:
+    """La pregunta nombra algo que no aparece en ninguna etiqueta del resumen."""
+    label_words: set[str] = set()
+    for evidence in summary.evidence:
+        label_words.update(_WORD_PATTERN.findall(normalize_text(evidence.label)))
+    return any(word not in label_words for word in words)
+
+
 _FigureSelector = Callable[[Evidence], bool]
 _QuestionGuard = Callable[[str, InsightSummary], bool]
 
@@ -247,6 +302,25 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         lambda item: item.id.endswith(".min-date"),
         None,
     ),
+    # Los métodos de anomalía van antes de «media»: «por media móvil» no es
+    # una media de columna.
+    (("iqr",), lambda item: item.id == "anomalies.method.iqr", None),
+    (
+        ("z-score", "zscore"),
+        lambda item: item.id == "anomalies.method.z-score",
+        None,
+    ),
+    (
+        ("modified-z-score", "modified"),
+        lambda item: item.id == "anomalies.method.modified-z-score",
+        None,
+    ),
+    (
+        ("media movil", "movil"),
+        lambda item: item.id == "anomalies.method.moving-average",
+        None,
+    ),
+    (("anomal*", "atip*"), lambda item: item.id == "anomalies.count", None),
     (("mediana",), lambda item: item.id.endswith(".median"), None),
     (("media", "promedio"), lambda item: item.id.endswith(".mean"), None),
     (("minimo", "minima"), lambda item: item.id.endswith(".min"), None),
@@ -255,7 +329,6 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     (("vacio*", "vacia*", "nulo*"), lambda item: item.id == "quality.empty-cell", None),
     (("duplicad*",), lambda item: item.id == "quality.duplicate-row", None),
     (("error*",), lambda item: item.id == "quality.excel-error", None),
-    (("anomal*", "atip*"), lambda item: item.id == "anomalies.count", None),
     (
         ("variacion*", "cambio*", "porcentaje"),
         lambda item: item.id.endswith(".percentage-change"),
@@ -328,6 +401,7 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
             for keyword in keywords
             for word in _WORD_PATTERN.findall(keyword[:-1] if keyword.endswith("*") else keyword)
         }
+        excluded.update(_GENERIC_LABEL_WORDS)
         words = {
             word
             for word in _WORD_PATTERN.findall(normalized)
@@ -348,8 +422,10 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
         if score(best)[0] == 0:
             if len(candidates) > 1:
                 return None
-            # Un solo candidato y una pregunta que nombra algo del resumen que
-            # no es ese candidato: responderlo sería responder otra cosa.
+            # Un solo candidato y una pregunta que nombra algo sin respaldo en
+            # el resumen: responder con esa cifra sería responder otra cosa.
+            if words and _names_unbacked_word(words, summary):
+                return None
             if words and _names_other_evidence(words, summary, candidates):
                 return None
         return best[1]

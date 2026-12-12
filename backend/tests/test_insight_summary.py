@@ -169,6 +169,41 @@ def test_the_totals_cover_the_previous_period_and_the_previous_interval() -> Non
     )
 
 
+def test_totals_naming_an_unbacked_thing_get_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    for question in (
+        "¿Cuál es el total de columnas?",
+        "¿Cuál es el total de ventas?",
+        "¿Cuál es el total del libro?",
+    ):
+        assert figure_for_question(sales_summary, question) is None
+    assert figure_for_question(sales_summary, "¿Cuál es el total?") is not None
+
+
+def test_anomaly_method_questions_get_the_method_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(sales_summary, "¿Cuántas anomalías hay por IQR?").id == (
+        "anomalies.method.iqr"
+    )
+    assert figure_for_question(
+        sales_summary, "¿Cuántas anomalías hay por media móvil?"
+    ).id == "anomalies.method.moving-average"
+    assert figure_for_question(sales_summary, "¿Cuántas anomalías potenciales hay?").id == (
+        "anomalies.count"
+    )
+
+
+def test_unique_count_without_a_column_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(sales_summary, "¿Cuántos valores únicos hay?") is None
+    assert figure_for_question(
+        sales_summary, "¿Cuántos valores únicos tiene provincia?"
+    ).id == "profile.column-2.unique-count"
+
+
 def test_a_period_question_gets_the_period_rows_and_not_the_sheet_rows(
     sales_summary: InsightSummary,
 ) -> None:
