@@ -27,7 +27,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Pruebas del backend (pytest): `cd backend && .venv\Scripts\pytest`
 - Fronteras del backend (import-linter): `cd backend && .venv\Scripts\lint-imports`
 - Arrancar el backend (uvicorn con TLS en `https://localhost:8000`): `cd backend && .venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"`
-- Explicaciones locales (opcional): modelo por defecto `qwen3.5-9b`, registrado en Ollama desde su GGUF con `ollama create`; se cambia sin tocar código con `DATAPILOT_OLLAMA_MODEL`, `DATAPILOT_OLLAMA_BASE_URL`, `DATAPILOT_OLLAMA_NUM_PREDICT`, `DATAPILOT_OLLAMA_JSON_FORMAT`, `DATAPILOT_OLLAMA_THINK` y `DATAPILOT_OLLAMA_TIMEOUT`. Sin Ollama, el informe y el chat se redactan solo con el resumen calculado.
+- Explicaciones locales (opcional): modelo por defecto `qwen3.5-9b`, registrado en Ollama desde su GGUF con `ollama create`; se cambia sin tocar código con `DATAPILOT_OLLAMA_MODEL`, `DATAPILOT_OLLAMA_BASE_URL`, `DATAPILOT_OLLAMA_NUM_PREDICT`, `DATAPILOT_OLLAMA_JSON_FORMAT`, `DATAPILOT_OLLAMA_THINK` y `DATAPILOT_OLLAMA_TIMEOUT` (el panel corta a 90 s). Sin Ollama, el informe y el chat se redactan solo con el resumen calculado.
 
 ## Cómo se trabaja
 

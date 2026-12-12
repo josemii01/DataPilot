@@ -188,6 +188,9 @@ def test_anomaly_method_questions_get_the_method_figure(
         "anomalies.method.iqr"
     )
     assert figure_for_question(
+        sales_summary, "¿Cuántas anomalías hay por modified z-score?"
+    ).id == "anomalies.method.modified-z-score"
+    assert figure_for_question(
         sales_summary, "¿Cuántas anomalías hay por media móvil?"
     ).id == "anomalies.method.moving-average"
     assert figure_for_question(sales_summary, "¿Cuántas anomalías potenciales hay?").id == (
@@ -212,6 +215,15 @@ def test_a_period_question_gets_the_period_rows_and_not_the_sheet_rows(
         == "periods.latest.previous-rows"
     )
     assert figure_for_question(sales_summary, "¿Cuántas filas hay?").id == "profile.row-count"
+    assert figure_for_question(
+        sales_summary, "¿Cuántas filas hay en toda la hoja?"
+    ).id == "profile.row-count"
+    assert figure_for_question(
+        sales_summary, "¿Cuántas filas hay en el último mes?"
+    ).id == "periods.latest.current-rows"
+    assert figure_for_question(sales_summary, "¿Cuál es el total del año?").id == (
+        "periods.latest.current-value"
+    )
 
 
 @pytest.mark.parametrize(
@@ -223,6 +235,10 @@ def test_a_period_question_gets_the_period_rows_and_not_the_sheet_rows(
         "El aumento deriva de la campaña.",
         "Se origina en una carga duplicada.",
         "Se produce por el cambio de campaña.",
+        "La caída es consecuencia de la campaña.",
+        "Subió gracias a la campaña.",
+        "Subió ya que cambió la campaña.",
+        "Subió puesto que cambió la campaña.",
         "La duplicación provoca errores en el total.",
     ],
 )

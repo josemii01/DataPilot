@@ -100,7 +100,7 @@ def _from_summary(
             for evidence in headlines(summary)
         )
         answer = (
-            f"El resumen calculado de {summary.sheet_name} ({summary.address}) "
+            f"El resumen calculado de {summary.sheet_name} "
             f"no tiene una cifra para esa pregunta. Puedes preguntar por: {listing}."
         )
         figures = ()

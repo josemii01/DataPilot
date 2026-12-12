@@ -42,7 +42,8 @@ _MOTOR_PERIOD_PATTERN = re.compile(r"\d{4}-Q[1-4]|\b\d{4}\b")
 _CAUSAL_PATTERN = re.compile(
     r"(?<![a-z0-9])(?:porque|debido a|por culpa de|causa\b|causado|causada|causas\b|"
     r"provoc\w*|genera\b|generan\b|generado|generada|generados|generadas|"
-    r"ocasion\w*|se debe a|como consecuencia|el motivo|la razon|deriva\w*|"
+    r"ocasion\w*|se debe a|como consecuencia|consecuencia de|gracias a|"
+    r"ya que|puesto que|el motivo|la razon|deriva\w*|"
     r"se origina\w*|se produce por|se explica por)",
     re.IGNORECASE,
 )
@@ -174,6 +175,12 @@ _GENERIC_LABEL_WORDS = frozenset(
         "datos",
         "dato",
         "hoja",
+        "toda",
+        "todo",
+        "todas",
+        "todos",
+        "rango",
+        "rangos",
         "celdas",
         "filas",
         "unicos",
@@ -183,6 +190,9 @@ _GENERIC_LABEL_WORDS = frozenset(
         "total",
         "suma",
         "sumas",
+        "ano",
+        "mes",
+        "trimestre",
         "cual",
         "cuales",
         "cuanto",
@@ -225,7 +235,10 @@ _QuestionGuard = Callable[[str, InsightSummary], bool]
 
 def _mentions_period(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta habla de un periodo del calendario o de un intervalo."""
-    return any(_mentions(normalized, keyword) for keyword in ("periodo*", "intervalo*"))
+    return any(
+        _mentions(normalized, keyword)
+        for keyword in ("periodo*", "intervalo*", "mes", "trimestre*", "ano")
+    )
 
 
 def _has_intervals(summary: InsightSummary) -> bool:
@@ -253,7 +266,7 @@ def _names_total_column(normalized: str, summary: InsightSummary) -> bool:
     """
     if any(
         _mentions(normalized, keyword)
-        for keyword in ("periodo*", "intervalo*", "mes", "trimestre*", "anio")
+        for keyword in ("periodo*", "intervalo*", "mes", "trimestre*", "ano")
     ):
         return False
     words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
@@ -351,13 +364,13 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     # una media de columna.
     (("iqr",), lambda item: item.id == "anomalies.method.iqr", None),
     (
-        ("z-score", "zscore"),
-        lambda item: item.id == "anomalies.method.z-score",
+        ("modified-z-score", "modified"),
+        lambda item: item.id == "anomalies.method.modified-z-score",
         None,
     ),
     (
-        ("modified-z-score", "modified"),
-        lambda item: item.id == "anomalies.method.modified-z-score",
+        ("z-score", "zscore"),
+        lambda item: item.id == "anomalies.method.z-score",
         None,
     ),
     (
