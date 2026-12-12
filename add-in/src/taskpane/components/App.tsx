@@ -52,8 +52,15 @@ interface AppProps {
     payload: SheetPayload,
     options: ComparePeriodsOptions
   ) => Promise<SheetPeriodComparison>;
-  explainInsights: (payload: SheetPayload) => Promise<InsightsReport>;
-  askQuestion: (payload: SheetPayload, question: string) => Promise<ChatAnswer>;
+  explainInsights: (
+    payload: SheetPayload,
+    granularity?: ComparePeriodsOptions["granularity"]
+  ) => Promise<InsightsReport>;
+  askQuestion: (
+    payload: SheetPayload,
+    question: string,
+    granularity?: ComparePeriodsOptions["granularity"]
+  ) => Promise<ChatAnswer>;
 }
 
 type HeaderAnswer = "header" | "data" | null;
@@ -273,11 +280,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   );
 
   const requestInsights = React.useCallback(
-    async (nextPayload: SheetPayload) => {
+    async (nextPayload: SheetPayload, granularity?: ComparePeriodsOptions["granularity"]) => {
       setInsightsStatus("requesting");
       setInsights(null);
       try {
-        setInsights(await explainInsights(nextPayload));
+        setInsights(await explainInsights(nextPayload, granularity));
         setInsightsStatus("ready");
       } catch {
         setInsightsStatus("backend-unreachable");
@@ -287,12 +294,16 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   );
 
   const requestChat = React.useCallback(
-    async (nextPayload: SheetPayload, question: string) => {
+    async (
+      nextPayload: SheetPayload,
+      question: string,
+      granularity?: ComparePeriodsOptions["granularity"]
+    ) => {
       setLastQuestion(question);
       setChatStatus("requesting");
       setChatAnswer(null);
       try {
-        setChatAnswer(await askQuestion(nextPayload, question));
+        setChatAnswer(await askQuestion(nextPayload, question, granularity));
         setChatStatus("ready");
       } catch {
         setChatStatus("backend-unreachable");
@@ -306,17 +317,17 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       if (payload === null) {
         return;
       }
-      void requestChat(payload, question);
+      void requestChat(payload, question, periodsOptions?.granularity);
     },
-    [payload, requestChat]
+    [payload, periodsOptions, requestChat]
   );
 
   const retryChat = React.useCallback(() => {
     if (payload === null || lastQuestion === "") {
       return;
     }
-    void requestChat(payload, lastQuestion);
-  }, [payload, lastQuestion, requestChat]);
+    void requestChat(payload, lastQuestion, periodsOptions?.granularity);
+  }, [payload, lastQuestion, periodsOptions, requestChat]);
 
   const comparePeriodsSection = React.useCallback(
     (options: ComparePeriodsOptions) => {
@@ -562,8 +573,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               payload={payload}
               report={insights}
               status={insightsStatus}
-              onExplain={() => void requestInsights(payload)}
-              onRetry={() => void requestInsights(payload)}
+              onExplain={() => void requestInsights(payload, periodsOptions?.granularity)}
+              onRetry={() => void requestInsights(payload, periodsOptions?.granularity)}
             />
 
             <ChatSection

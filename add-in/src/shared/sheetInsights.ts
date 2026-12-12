@@ -1,4 +1,5 @@
 import type { SheetPayload } from "./sheetPayload";
+import type { PeriodGranularity } from "./sheetPeriods";
 
 // Mismo catálogo que EVIDENCE_SOURCES en
 // backend/src/domain/insight_summary.py. Cambiar los dos sitios a la vez.
@@ -31,4 +32,6 @@ export type InsightsReport = {
   source: InsightSource;
 };
 
-export type ExplainInsightsRequest = SheetPayload;
+export type ExplainInsightsRequest = SheetPayload & {
+  granularity?: PeriodGranularity;
+};

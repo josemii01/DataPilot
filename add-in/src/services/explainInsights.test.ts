@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SheetPayload } from "../shared/sheetPayload";
-import type { InsightsReport } from "../shared/sheetInsights";
-import { explainInsights, type ExplainInsights } from "./explainInsights";
+import type { ExplainInsightsRequest, InsightsReport } from "../shared/sheetInsights";
+import { buildInsightsRequest, explainInsights, type ExplainInsights } from "./explainInsights";
 import { InsightsRequestError } from "./insightsRequestError";
 
 function makePayload(): SheetPayload {
@@ -111,6 +111,23 @@ async function captureInsightsError(promise: Promise<unknown>): Promise<Insights
   throw new Error("Se esperaba un InsightsRequestError y la petición terminó bien");
 }
 
+describe("buildInsightsRequest", () => {
+  it("añade la granularidad al payload solo cuando se da", () => {
+    const payload = makePayload();
+
+    expect(Object.keys(buildInsightsRequest(payload)).sort()).toEqual([
+      "address",
+      "columnCount",
+      "formulas",
+      "rowCount",
+      "sheetName",
+      "text",
+      "values",
+    ]);
+    expect(buildInsightsRequest(payload, "quarter").granularity).toBe("quarter");
+  });
+});
+
 describe("explainInsights", () => {
   it("envía el payload de siete campos sin añadir nada", async () => {
     const payload = makePayload();
@@ -135,6 +152,18 @@ describe("explainInsights", () => {
       "values",
     ]);
     expect(result).toBe(report);
+  });
+
+  it("envía la granularidad elegida al puerto", async () => {
+    const requests: ExplainInsightsRequest[] = [];
+    const port: ExplainInsights = vi.fn(async (request) => {
+      requests.push(request);
+      return makeReport();
+    });
+
+    await explainInsights(port, makePayload(), "year");
+
+    expect(requests[0].granularity).toBe("year");
   });
 
   it("acepta un informe redactado desde el resumen", async () => {

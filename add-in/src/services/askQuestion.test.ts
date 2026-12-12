@@ -112,6 +112,13 @@ describe("buildChatRequest", () => {
     expect(request.sheetName).toBe(payload.sheetName);
     expect(request.values).toBe(payload.values);
   });
+
+  it("añade la granularidad cuando se da", () => {
+    const request = buildChatRequest(makePayload(), "¿Cuál es el total?", "quarter");
+
+    expect(request.granularity).toBe("quarter");
+    expect(Object.keys(request)).toContain("question");
+  });
 });
 
 describe("askQuestion", () => {
@@ -128,6 +135,18 @@ describe("askQuestion", () => {
     expect(port).toHaveBeenCalledTimes(1);
     expect(requests[0].question).toBe(answer.question);
     expect(result).toBe(answer);
+  });
+
+  it("envía la granularidad elegida al puerto", async () => {
+    const requests: ChatRequest[] = [];
+    const port: AskQuestion = vi.fn(async (request) => {
+      requests.push(request);
+      return makeAnswer();
+    });
+
+    await askQuestion(port, makePayload(), "¿Cuál es el total?", "year");
+
+    expect(requests[0].granularity).toBe("year");
   });
 
   it.each(invalidResponses)("lanza backend-unreachable con %s", async (_label, mutate) => {
