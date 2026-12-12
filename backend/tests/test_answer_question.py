@@ -1,0 +1,92 @@
+"""Chat: la cifra la elige el motor y el modelo solo la explica."""
+
+from __future__ import annotations
+
+import pytest
+
+from src.application.answer_question import answer_question
+from src.domain.explanation import Explanation, ExplanationUnavailable
+from src.domain.insight_summary import (
+    SOURCE_MODEL,
+    SOURCE_SUMMARY,
+    InsightSummary,
+    find_evidence,
+)
+from tests.conftest import RecordingExplain
+
+EMPTY_CELLS_QUESTION = "¿Cuántas celdas vacías hay?"
+
+
+def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary) -> None:
+    explainer = RecordingExplain(Explanation(text="Hay 0 celdas vacías."))
+
+    answer = answer_question(sales_summary, EMPTY_CELLS_QUESTION, explainer)
+
+    assert answer.source == SOURCE_MODEL
+    assert answer.question == EMPTY_CELLS_QUESTION
+    assert answer.answer == "Hay 0 celdas vacías."
+    assert [figure.id for figure in answer.figures] == ["quality.empty-cell"]
+
+    request = explainer.requests[0]
+    assert request.kind == "chat"
+    assert request.question == EMPTY_CELLS_QUESTION
+    assert request.summary is sales_summary
+    assert request.figure == find_evidence(sales_summary, "quality.empty-cell")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hay 99 celdas vacías.",
+        "Hay 0 celdas vacías porque falló la carga.",
+        "",
+    ],
+)
+def test_a_wrong_explanation_falls_back_to_the_calculated_figure(
+    sales_summary: InsightSummary, text: str
+) -> None:
+    answer = answer_question(sales_summary, EMPTY_CELLS_QUESTION, RecordingExplain(Explanation(text=text)))
+
+    assert answer.source == SOURCE_SUMMARY
+    assert "Celdas vacías: 0." in answer.answer
+    assert "Fuente: calidad" in answer.answer
+    assert [figure.id for figure in answer.figures] == ["quality.empty-cell"]
+
+
+def test_without_a_model_the_answer_keeps_the_figure_and_its_source(
+    sales_summary: InsightSummary,
+) -> None:
+    explainer = RecordingExplain(error=ExplanationUnavailable("sin Ollama"))
+
+    answer = answer_question(
+        sales_summary, "¿Cuál es la media de unidades?", explainer
+    )
+
+    assert answer.source == SOURCE_SUMMARY
+    assert answer.answer.startswith("Media de unidades: 5.33.")
+    assert "Fuente: perfil del resumen calculado de Ventas." in answer.answer
+    assert [figure.id for figure in answer.figures] == ["profile.column-3.mean"]
+
+
+def test_a_question_without_a_figure_does_not_get_one(
+    sales_summary: InsightSummary,
+) -> None:
+    explainer = RecordingExplain(Explanation(text="El resumen contiene perfil y calidad."))
+
+    answer = answer_question(sales_summary, "¿Qué contiene el resumen?", explainer)
+
+    assert explainer.requests[0].figure is None
+    assert answer.figures == ()
+    assert answer.source == SOURCE_MODEL
+
+
+def test_without_a_model_or_a_figure_the_answer_uses_only_summary_metadata(
+    sales_summary: InsightSummary,
+) -> None:
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(sales_summary, "¿Qué contiene el resumen?", explainer)
+
+    assert answer.source == SOURCE_SUMMARY
+    assert answer.figures == ()
+    assert "resumen calculado de Ventas" in answer.answer

@@ -1,0 +1,204 @@
+"""Caso de uso: convertir el análisis calculado en el resumen que ve el modelo.
+
+Junta el perfil, la calidad, los periodos y las anomalías en una lista de
+evidencias con identificador, origen, etiqueta y valor. No hay filas de la
+hoja ni texto redactado: todo lo que aquí se guarda procede de un cálculo
+determinista.
+"""
+
+from __future__ import annotations
+
+from typing import Callable, Sequence
+
+from src.application.compare_periods import PeriodComparison, SheetPeriodComparison
+from src.application.detect_anomalies import SheetAnomalies
+from src.application.diagnose_quality import SheetQuality
+from src.application.profile_sheet import ColumnProfile, SheetProfile
+from src.domain.anomaly_rules import ANOMALY_METHODS
+from src.domain.insight_summary import Evidence, InsightSummary
+from src.domain.quality_rules import QUALITY_ISSUE_TYPES
+
+QUALITY_EVIDENCE_LABELS = {
+    "empty-cell": "Celdas vacías",
+    "duplicate-row": "Filas duplicadas",
+    "excel-error": "Errores de Excel",
+    "wrong-type": "Tipos incorrectos",
+    "inconsistent-category": "Categorías inconsistentes",
+}
+
+ANOMALY_METHOD_LABELS = {
+    "iqr": "IQR",
+    "z-score": "Z-Score",
+    "modified-z-score": "Modified Z-Score",
+    "moving-average": "media móvil",
+}
+
+COMPARISON_LABELS = {
+    "latest": "último periodo",
+    "intervals": "intervalos elegidos",
+}
+
+NO_COLUMN_NAME = "sin encabezado"
+
+BuildSummary = Callable[
+    [SheetProfile, SheetQuality, SheetPeriodComparison, SheetAnomalies],
+    InsightSummary,
+]
+
+
+def build_summary(
+    profile: SheetProfile,
+    quality: SheetQuality,
+    comparison: SheetPeriodComparison,
+    anomalies: SheetAnomalies,
+) -> InsightSummary:
+    """Compone las evidencias de los cuatro análisis en orden estable."""
+    evidence: list[Evidence] = []
+    evidence.extend(_profile_evidence(profile.columns))
+    evidence.extend(_quality_evidence(quality))
+    evidence.extend(_periods_evidence(comparison.comparisons))
+    evidence.extend(_anomalies_evidence(anomalies))
+    return InsightSummary(
+        sheet_name=profile.sheet_name,
+        address=profile.address,
+        evidence=tuple(evidence),
+    )
+
+
+def _profile_evidence(columns: Sequence[ColumnProfile]) -> list[Evidence]:
+    evidence: list[Evidence] = []
+    for index, column in enumerate(columns):
+        name = column.name or NO_COLUMN_NAME
+        prefix = f"profile.column-{index}"
+        evidence.append(
+            _number(
+                f"{prefix}.unique-count",
+                "profile",
+                f"Valores únicos de {name}",
+                float(column.unique_count),
+            )
+        )
+        if column.numeric is not None:
+            statistics = (
+                ("mean", "Media", "mean"),
+                ("median", "Mediana", "median"),
+                ("min", "Mínimo", "minimum"),
+                ("max", "Máximo", "maximum"),
+            )
+            for suffix, label, field in statistics:
+                evidence.append(
+                    _number(
+                        f"{prefix}.{suffix}",
+                        "profile",
+                        f"{label} de {name}",
+                        float(getattr(column.numeric, field)),
+                    )
+                )
+            if column.numeric.std is not None:
+                evidence.append(
+                    _number(
+                        f"{prefix}.std",
+                        "profile",
+                        f"Desviación de {name}",
+                        float(column.numeric.std),
+                    )
+                )
+        if column.temporal is not None:
+            for suffix, label, value in (
+                ("min-date", "Fecha mínima de", column.temporal.min_date),
+                ("max-date", "Fecha máxima de", column.temporal.max_date),
+            ):
+                if value is not None:
+                    evidence.append(
+                        Evidence(
+                            id=f"{prefix}.{suffix}",
+                            source="profile",
+                            label=f"{label} {name}",
+                            value=value.isoformat(),
+                        )
+                    )
+    return evidence
+
+
+def _quality_evidence(quality: SheetQuality) -> list[Evidence]:
+    return [
+        _number(
+            f"quality.{issue_type}",
+            "quality",
+            QUALITY_EVIDENCE_LABELS[issue_type],
+            float(quality.summary[issue_type]),
+        )
+        for issue_type in QUALITY_ISSUE_TYPES
+    ]
+
+
+def _periods_evidence(comparisons: Sequence[PeriodComparison]) -> list[Evidence]:
+    evidence: list[Evidence] = []
+    for comparison in comparisons:
+        prefix = f"periods.{comparison.kind}"
+        comparison_name = COMPARISON_LABELS.get(comparison.kind, comparison.kind)
+        for side in ("current", "previous"):
+            value = getattr(comparison, side)
+            evidence.append(
+                _number(
+                    f"{prefix}.{side}-value",
+                    "periods",
+                    f"Valor {side} del {comparison_name} {value.period}",
+                    value.value,
+                )
+            )
+            evidence.append(
+                _number(
+                    f"{prefix}.{side}-rows",
+                    "periods",
+                    f"Filas {side} del {comparison_name} {value.period}",
+                    float(value.rows),
+                )
+            )
+        for suffix, field, label in (
+            ("absolute-change", "absolute_change", "Variación absoluta"),
+            ("percentage-change", "percentage_change", "Variación porcentual"),
+        ):
+            value = getattr(comparison, field)
+            if value is not None:
+                evidence.append(
+                    _number(
+                        f"{prefix}.{suffix}",
+                        "periods",
+                        f"{label} del {comparison_name}",
+                        value,
+                    )
+                )
+    return evidence
+
+
+def _anomalies_evidence(anomalies: SheetAnomalies) -> list[Evidence]:
+    evidence = [
+        _number(
+            "anomalies.count",
+            "anomalies",
+            "Anomalías potenciales",
+            float(len(anomalies.anomalies)),
+        )
+    ]
+    for method in ANOMALY_METHODS:
+        count = sum(1 for anomaly in anomalies.anomalies if anomaly.method == method)
+        evidence.append(
+            _number(
+                f"anomalies.method.{method}",
+                "anomalies",
+                f"Anomalías por {ANOMALY_METHOD_LABELS[method]}",
+                float(count),
+            )
+        )
+    return evidence
+
+
+def _number(evidence_id: str, source: str, label: str, value: float | None) -> Evidence:
+    return Evidence(
+        id=evidence_id,
+        source=source,
+        label=label,
+        value=value,
+        number=value,
+    )

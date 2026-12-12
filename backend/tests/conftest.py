@@ -9,6 +9,17 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from src.application.build_summary import build_summary
+from src.application.compare_periods import compare_periods
+from src.application.detect_anomalies import detect_anomalies
+from src.application.diagnose_quality import diagnose_quality
+from src.application.profile_sheet import profile_sheet
+from src.domain.anomaly_rules import DEFAULT_ANOMALY_THRESHOLDS
+from src.domain.explanation import Explanation, ExplanationRequest, ExplanationUnavailable
+from src.domain.insight_summary import InsightSummary
+from src.domain.period_comparison import PeriodGranularity
+from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
+from src.infrastructure.pandas_date_text import PandasDateText
 from src.main import create_app
 
 FIXTURES_PATH = Path(__file__).parent / "fixtures"
@@ -74,4 +85,57 @@ def quality_client() -> TestClient:
 @pytest.fixture
 def periods_client() -> TestClient:
     return TestClient(create_app())
+
+
+@pytest.fixture
+def insights_client() -> TestClient:
+    return TestClient(create_app())
+
+
+def make_summary(payload: dict[str, Any]) -> InsightSummary:
+    """Resumen real de una hoja, calculado con los adaptadores del motor."""
+    from src.application.sheet_payload import SheetPayload
+
+    sheet = SheetPayload(
+        sheet_name=payload["sheetName"],
+        address=payload["address"],
+        values=tuple(tuple(row) for row in payload["values"]),
+        formulas=tuple(tuple(row) for row in payload["formulas"]),
+        text=tuple(tuple(row) for row in payload["text"]),
+        row_count=payload["rowCount"],
+        column_count=payload["columnCount"],
+    )
+    date_text = PandasDateText()
+    return build_summary(
+        profile_sheet(sheet, date_text, PandasColumnStatistics()),
+        diagnose_quality(sheet, date_text),
+        compare_periods(sheet, PeriodGranularity.MONTH, None, date_text),
+        detect_anomalies(sheet, DEFAULT_ANOMALY_THRESHOLDS, date_text),
+    )
+
+
+@pytest.fixture
+def sales_summary(sales_sheet_payload: dict[str, Any]) -> InsightSummary:
+    return make_summary(sales_sheet_payload)
+
+
+class RecordingExplain:
+    """Puerto de explicación de pruebas: devuelve una salida o falla."""
+
+    def __init__(
+        self,
+        explanation: Explanation | None = None,
+        error: ExplanationUnavailable | None = None,
+    ) -> None:
+        self.explanation = explanation
+        self.error = error
+        self.requests: list[ExplanationRequest] = []
+
+    def explain(self, request: ExplanationRequest) -> Explanation:
+        self.requests.append(request)
+        if self.error is not None:
+            raise self.error
+        if self.explanation is None:
+            return Explanation()
+        return self.explanation
 

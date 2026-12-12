@@ -1,0 +1,104 @@
+"""Caso de uso: explicar el resumen calculado con evidencias.
+
+Pide al puerto de explicación un informe en lenguaje natural y solo acepta sus
+conclusiones si cada evidencia existe en el resumen, no hay números nuevos ni
+lenguaje causal. Si el modelo falta o la salida no pasa, el informe se redacta
+con los datos del resumen: las cifras siguen siendo las que calculó Python.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable
+
+from src.domain.explanation import (
+    ExplanationRequest,
+    ExplanationUnavailable,
+    Explain,
+    ProposedInsight,
+)
+from src.domain.insight_summary import (
+    SOURCE_MODEL,
+    SOURCE_SUMMARY,
+    Evidence,
+    InsightSummary,
+    evidence_index,
+    evidence_text,
+    has_causal_language,
+    no_invented_figures,
+)
+
+
+@dataclass(frozen=True)
+class Insight:
+    """Conclusión del informe con las evidencias que la sostienen."""
+
+    text: str
+    evidence_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class InsightsReport:
+    """Informe sobre la hoja y la procedencia de su redacción."""
+
+    sheet_name: str
+    address: str
+    insights: tuple[Insight, ...]
+    evidence: tuple[Evidence, ...]
+    source: str
+
+
+ExplainResults = Callable[[InsightSummary], InsightsReport]
+
+
+def explain_results(summary: InsightSummary, explain: Explain) -> InsightsReport:
+    """Explica el resumen; nunca deja pasar una cifra o causa inventada."""
+    try:
+        explanation = explain.explain(
+            ExplanationRequest(summary=summary, kind="report")
+        )
+    except ExplanationUnavailable:
+        return _from_summary(summary)
+
+    proposed = explanation.insights
+    if not proposed or not all(_is_valid(item, summary) for item in proposed):
+        return _from_summary(summary)
+
+    return InsightsReport(
+        sheet_name=summary.sheet_name,
+        address=summary.address,
+        insights=tuple(
+            Insight(text=item.text.strip(), evidence_ids=item.evidence_ids)
+            for item in proposed
+        ),
+        evidence=summary.evidence,
+        source=SOURCE_MODEL,
+    )
+
+
+def _is_valid(item: ProposedInsight, summary: InsightSummary) -> bool:
+    if item.text.strip() == "" or not item.evidence_ids:
+        return False
+    index = evidence_index(summary)
+    if any(evidence_id not in index for evidence_id in item.evidence_ids):
+        return False
+    if has_causal_language(item.text):
+        return False
+    return no_invented_figures(item.text, summary)
+
+
+def _from_summary(summary: InsightSummary) -> InsightsReport:
+    """Informe determinista: una frase por evidencia, sin redacción del modelo."""
+    return InsightsReport(
+        sheet_name=summary.sheet_name,
+        address=summary.address,
+        insights=tuple(
+            Insight(
+                text=f"{evidence.label}: {evidence_text(evidence)}.",
+                evidence_ids=(evidence.id,),
+            )
+            for evidence in summary.evidence
+        ),
+        evidence=summary.evidence,
+        source=SOURCE_SUMMARY,
+    )

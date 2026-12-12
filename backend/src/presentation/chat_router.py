@@ -1,0 +1,73 @@
+"""Ruta HTTP del chat sobre el resumen calculado.
+
+Valida la pregunta y la forma del payload de siete campos, y traduce la
+respuesta a JSON. El resumen se construye en la capa de aplicación: la petición
+no se marcha a las filas de la hoja ni el modelo recibe el libro.
+"""
+
+from __future__ import annotations
+
+from typing import Callable
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from src.application.answer_question import ChatAnswer
+from src.application.sheet_payload import SheetPayload
+from src.presentation.insight_evidence_response import EvidenceResponse, evidence_response
+from src.presentation.sheet_payload_request import SheetPayloadRequest
+
+MAX_QUESTION_LENGTH = 500
+
+AnswerChat = Callable[[SheetPayload, str], ChatAnswer]
+
+
+class ChatRequest(SheetPayloadRequest):
+    """Payload de la hoja más la pregunta del usuario."""
+
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
+
+    @field_validator("question")
+    @classmethod
+    def question_is_not_blank(cls, value: str) -> str:
+        """Una pregunta solo con espacios no es una pregunta."""
+        stripped = value.strip()
+        if stripped == "":
+            raise ValueError("question no puede estar vacía")
+        return stripped
+
+    def to_domain(self) -> tuple[SheetPayload, str]:
+        """Convierte la forma HTTP en el payload y la pregunta del caso de uso."""
+        return self.to_sheet_payload(), self.question
+
+
+class ChatAnswerResponse(BaseModel):
+    """Respuesta con la cifra calculada, su fuente y la redacción aceptada."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    question: str
+    answer: str
+    figures: list[EvidenceResponse]
+    source: str
+
+
+def create_chat_router(answer: AnswerChat) -> APIRouter:
+    """Crea el router que sirve POST /chat con el caso de uso recibido."""
+    router = APIRouter()
+
+    @router.post("/chat", response_model=ChatAnswerResponse)
+    def answer_chat_handler(request: ChatRequest) -> ChatAnswerResponse:
+        payload, question = request.to_domain()
+        return _answer_response(answer(payload, question))
+
+    return router
+
+
+def _answer_response(answer: ChatAnswer) -> ChatAnswerResponse:
+    return ChatAnswerResponse(
+        question=answer.question,
+        answer=answer.answer,
+        figures=[evidence_response(figure) for figure in answer.figures],
+        source=answer.source,
+    )
