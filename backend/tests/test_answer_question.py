@@ -92,13 +92,15 @@ def test_a_question_without_a_figure_does_not_get_one(
     assert answer.source == SOURCE_MODEL
 
 
-def test_without_a_model_or_a_figure_the_answer_uses_only_summary_metadata(
+def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
     sales_summary: InsightSummary,
 ) -> None:
     explainer = RecordingExplain(error=ExplanationUnavailable())
 
-    answer = answer_question(sales_summary, "¿Qué contiene el resumen?", explainer)
+    answer = answer_question(sales_summary, "¿De qué color es la hoja?", explainer)
 
     assert answer.source == SOURCE_SUMMARY
     assert answer.figures == ()
-    assert "resumen calculado de Ventas" in answer.answer
+    assert "Puedes preguntar por:" in answer.answer
+    assert "Filas de la hoja (7)" in answer.answer
+    assert "Celdas vacías (0)" in answer.answer

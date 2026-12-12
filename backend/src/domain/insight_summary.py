@@ -31,6 +31,9 @@ _NUMBER_PATTERN = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
 # Miles con punto y decimales con coma: 1.234,56. Se extrae antes que el patrón
 # simple para que «1.234,56» no se parta en «1.234» y «56».
 _SPANISH_NUMBER_PATTERN = re.compile(r"[+-]?\d{1,3}(?:\.\d{3})+,\d+")
+# Fechas y periodos en ISO o dd/mm/aaaa: no son cifras, así que se apartan del
+# texto antes de tokenizar y nunca entran en las cifras permitidas.
+_DATE_LIKE_PATTERN = re.compile(r"\d{4}-\d{1,2}(?:-\d{1,2})?|\d{1,2}/\d{1,2}/\d{4}")
 _CAUSAL_PATTERN = re.compile(
     r"(?<![a-z0-9])(?:porque|debido a|por culpa de|causa\b|causado|causada|causas\b|"
     r"provoc\w*|genera\b|generan\b|generado|generada|generados|generadas|"
@@ -145,15 +148,40 @@ def has_causal_language(text: str) -> bool:
 
 
 _FigureSelector = Callable[[Evidence], bool]
-_QuestionGuard = Callable[[str], bool]
+_QuestionGuard = Callable[[str, InsightSummary], bool]
 
 
-def _mentions_period(normalized: str) -> bool:
+def _mentions_period(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta habla de un periodo del calendario o de un intervalo."""
     return any(_mentions(normalized, keyword) for keyword in ("periodo*", "intervalo*"))
 
 
-def _skips_intervals(normalized: str) -> bool:
+def _has_intervals(summary: InsightSummary) -> bool:
+    """El resumen lleva la comparación de los intervalos elegidos."""
+    return any(
+        evidence.id.startswith("periods.intervals.") for evidence in summary.evidence
+    )
+
+
+def _prefers_intervals(normalized: str, summary: InsightSummary) -> bool:
+    """La pregunta prefiere los intervalos que ya están en el resumen.
+
+    Con los intervalos a la vista en el panel, un «total» sin más responde con
+    ellos; nombrar el último periodo los deja fuera.
+    """
+    if _mentions(normalized, "ultimo periodo"):
+        return False
+    if _mentions(normalized, "periodo"):
+        return False
+    return _has_intervals(summary)
+
+
+def _prefers_latest(normalized: str, summary: InsightSummary) -> bool:
+    """La pregunta prefiere el último periodo del calendario."""
+    return not _prefers_intervals(normalized, summary)
+
+
+def _skips_intervals(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta no habla de los intervalos elegidos."""
     return not _mentions(normalized, "intervalo*")
 
@@ -195,14 +223,13 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     (("filas*",), lambda item: item.id == "profile.row-count", _skips_intervals),
     (
         ("total", "suma"),
-        lambda item: item.id == "periods.latest.current-value",
-        _skips_intervals,
+        lambda item: item.id == "periods.intervals.current-value",
+        _prefers_intervals,
     ),
     (
-        ("intervalo*", "total", "suma"),
-        lambda item: item.id.startswith("periods.intervals.")
-        and item.id.endswith("-value"),
-        None,
+        ("total", "suma"),
+        lambda item: item.id == "periods.latest.current-value",
+        _prefers_latest,
     ),
 )
 
@@ -218,7 +245,7 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
     for keywords, selector, guard in _FIGURE_RULES:
         if not any(_mentions(normalized, keyword) for keyword in keywords):
             continue
-        if guard is not None and not guard(normalized):
+        if guard is not None and not guard(normalized, summary):
             continue
         candidates = [
             (position, evidence)
@@ -240,6 +267,7 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
             for word in _WORD_PATTERN.findall(normalized)
             if len(word) >= 3 and word not in excluded
         }
+
         def score(candidate: tuple[int, Evidence]) -> tuple[int, int]:
             return (
                 sum(
@@ -251,10 +279,36 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
             )
 
         best = max(candidates, key=score)
-        if score(best)[0] == 0 and len(candidates) > 1:
-            return None
+        if score(best)[0] == 0:
+            if len(candidates) > 1:
+                return None
+            # Un solo candidato y una pregunta que nombra algo del resumen que
+            # no es ese candidato: responderlo sería responder otra cosa.
+            if words and _names_other_evidence(words, summary, candidates):
+                return None
         return best[1]
     return None
+
+
+def _names_other_evidence(
+    words: set[str],
+    summary: InsightSummary,
+    candidates: list[tuple[int, Evidence]],
+) -> bool:
+    """La pregunta nombra una columna que ninguna candidata respalda.
+
+    «¿Cuál es el total de facturación?» con la suma de unidades calculada no
+    debe responderse con esa suma: la palabra nombra otra evidencia del
+    resumen y no hay cifra para la columna pedida.
+    """
+    candidate_ids = {candidate[1].id for candidate in candidates}
+    for evidence in summary.evidence:
+        if evidence.id in candidate_ids:
+            continue
+        label_words = _WORD_PATTERN.findall(normalize_text(evidence.label))
+        if any(word in label_words for word in words):
+            return True
+    return False
 
 
 def summary_as_data(summary: InsightSummary) -> str:
@@ -306,13 +360,15 @@ def _numbers_in(text: str) -> set[float]:
 
 
 def _number_tokens(text: str) -> list[str]:
-    """Tokens de cifra del texto, con el formato español sin partirse.
+    """Tokens de cifra del texto, sin fechas ni formato español partido.
 
     «1.234,56» (miles con punto y decimal con coma) se extrae entero antes de
-    aplicar el patrón simple; así no se lee como «1.234» y «56».
+    aplicar el patrón simple; las fechas («2026-03-27», «27/03/2026») y los
+    periodos («2026-03») se apartan: no son cifras y su guion no es un signo.
     """
-    spanish = _SPANISH_NUMBER_PATTERN.findall(text)
-    without = _SPANISH_NUMBER_PATTERN.sub(" ", text)
+    without_dates = _DATE_LIKE_PATTERN.sub(" ", text)
+    spanish = _SPANISH_NUMBER_PATTERN.findall(without_dates)
+    without = _SPANISH_NUMBER_PATTERN.sub(" ", without_dates)
     return [*spanish, *_NUMBER_PATTERN.findall(without)]
 
 

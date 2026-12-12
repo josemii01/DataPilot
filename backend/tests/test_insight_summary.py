@@ -109,6 +109,9 @@ def test_the_totals_are_separate_for_the_latest_period_and_the_intervals() -> No
     summary = InsightSummary("Ventas", "A1:B2", (latest, intervals))
 
     assert figure_for_question(summary, "¿Cuál es el total?").id == (
+        "periods.intervals.current-value"
+    )
+    assert figure_for_question(summary, "¿Cuál es el total del último periodo?").id == (
         "periods.latest.current-value"
     )
     assert figure_for_question(summary, "¿Cuál es el total del intervalo actual?").id == (
@@ -183,6 +186,22 @@ def test_a_header_number_is_not_a_permitted_figure() -> None:
         "El total es 999999.", ("profile.column-0.unique-count",), summary
     )
     assert not no_invented_figures("El total es 999999.", summary)
+
+
+def test_dates_are_not_permitted_figures() -> None:
+    date_evidence = Evidence("a", "profile", "Fecha máxima de fecha", "2026-03-27")
+    summary = InsightSummary("Ventas", "A1:B2", (date_evidence,))
+
+    assert figures_match_evidence("La fecha máxima es 27/03/2026.", ("a",), summary)
+    assert no_invented_figures("La fecha máxima es 27/03/2026.", summary)
+    assert not no_invented_figures("La fecha máxima es 2026.", summary)
+
+
+def test_a_total_of_a_column_without_figures_is_not_answered_with_another(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(sales_summary, "¿Cuál es el total de facturación?") is None
+    assert figure_for_question(sales_summary, "¿Cuál es el total?") is not None
 
 
 def test_the_motor_period_can_be_mentioned() -> None:

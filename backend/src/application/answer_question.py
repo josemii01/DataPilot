@@ -8,10 +8,10 @@ se compone con la cifra calculada y su fuente. El modelo nunca ve las filas.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
 
 from src.domain.explanation import ExplanationRequest, ExplanationUnavailable, Explain
 from src.domain.insight_summary import (
+    EVIDENCE_SOURCES,
     SOURCE_MODEL,
     SOURCE_SUMMARY,
     Evidence,
@@ -40,9 +40,6 @@ class ChatAnswer:
     answer: str
     figures: tuple[Evidence, ...]
     source: str
-
-
-AnswerQuestion = Callable[[InsightSummary, str], ChatAnswer]
 
 
 def answer_question(
@@ -87,7 +84,7 @@ def answer_question(
 def _from_summary(
     summary: InsightSummary, question: str, figure: Evidence | None
 ) -> ChatAnswer:
-    """Respuesta sin modelo: la cifra calculada y el dato del que sale."""
+    """Respuesta sin modelo o sin cifra: la cifra calculada o qué se puede preguntar."""
     if figure is not None:
         answer = (
             f"{figure.label}: {evidence_text(figure)}. "
@@ -96,10 +93,13 @@ def _from_summary(
         )
         figures = (figure,)
     else:
+        listing = "; ".join(
+            f"{evidence.label} ({evidence_text(evidence)})"
+            for evidence in _headlines(summary)
+        )
         answer = (
             f"El resumen calculado de {summary.sheet_name} ({summary.address}) "
-            "contiene los datos del perfil, la calidad, los periodos y las "
-            "anomalías. Pregunta por una cifra concreta."
+            f"no tiene una cifra para esa pregunta. Puedes preguntar por: {listing}."
         )
         figures = ()
     return ChatAnswer(
@@ -108,3 +108,16 @@ def _from_summary(
         figures=figures,
         source=SOURCE_SUMMARY,
     )
+
+
+# Subconjunto representativo: las dos primeras evidencias de cada origen.
+_HEADLINES_PER_SOURCE = 2
+
+
+def _headlines(summary: InsightSummary) -> list[Evidence]:
+    """Dos primeras evidencias de cada origen, como muestra de lo disponible."""
+    headlines: list[Evidence] = []
+    for source in EVIDENCE_SOURCES:
+        from_source = [evidence for evidence in summary.evidence if evidence.source == source]
+        headlines.extend(from_source[:_HEADLINES_PER_SOURCE])
+    return headlines
