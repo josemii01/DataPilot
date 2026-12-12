@@ -1,6 +1,6 @@
 import type { ChatAnswer, ChatRequest } from "../shared/chat";
 import type { SheetPayload } from "../shared/sheetPayload";
-import type { PeriodGranularity } from "../shared/sheetPeriods";
+import type { PeriodGranularity, PeriodIntervals } from "../shared/sheetPeriods";
 import { INSIGHT_SOURCES } from "../shared/sheetInsights";
 import type { InsightSource } from "../shared/sheetInsights";
 import { ChatRequestError } from "./chatRequestError";
@@ -28,22 +28,29 @@ function isChatAnswer(value: unknown): value is ChatAnswer {
 export function buildChatRequest(
   payload: SheetPayload,
   question: string,
-  granularity?: PeriodGranularity
+  granularity?: PeriodGranularity,
+  intervals?: PeriodIntervals | null
 ): ChatRequest {
-  return granularity === undefined
-    ? { ...payload, question }
-    : { ...payload, question, granularity };
+  const request: ChatRequest = { ...payload, question };
+  if (granularity !== undefined) {
+    request.granularity = granularity;
+  }
+  if (intervals !== undefined) {
+    request.intervals = intervals;
+  }
+  return request;
 }
 
 export async function askQuestion(
   port: AskQuestion,
   payload: SheetPayload,
   question: string,
-  granularity?: PeriodGranularity
+  granularity?: PeriodGranularity,
+  intervals?: PeriodIntervals | null
 ): Promise<ChatAnswer> {
   let answer: ChatAnswer;
   try {
-    answer = await port(buildChatRequest(payload, question, granularity));
+    answer = await port(buildChatRequest(payload, question, granularity, intervals));
   } catch (error) {
     if (error instanceof ChatRequestError) {
       throw error;

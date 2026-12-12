@@ -1,5 +1,5 @@
 import type { SheetPayload } from "./sheetPayload";
-import type { PeriodGranularity } from "./sheetPeriods";
+import type { PeriodGranularity, PeriodIntervals } from "./sheetPeriods";
 
 // Mismo catálogo que EVIDENCE_SOURCES en
 // backend/src/domain/insight_summary.py. Cambiar los dos sitios a la vez.
@@ -34,4 +34,5 @@ export type InsightsReport = {
 
 export type ExplainInsightsRequest = SheetPayload & {
   granularity?: PeriodGranularity;
+  intervals?: PeriodIntervals | null;
 };

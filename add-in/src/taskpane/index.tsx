@@ -34,14 +34,11 @@ const requestAnomalies = (payload: SheetPayload) => detectAnomalies(httpDetectAn
 const requestPeriods = (payload: SheetPayload, options: ComparePeriodsOptions) =>
   comparePeriods(httpComparePeriods, payload, options);
 
-const requestInsights = (payload: SheetPayload, granularity?: ComparePeriodsOptions["granularity"]) =>
-  explainInsights(httpExplainInsights, payload, granularity);
+const requestInsights = (payload: SheetPayload, options?: ComparePeriodsOptions) =>
+  explainInsights(httpExplainInsights, payload, options?.granularity, options?.intervals ?? null);
 
-const requestChat = (
-  payload: SheetPayload,
-  question: string,
-  granularity?: ComparePeriodsOptions["granularity"]
-) => askQuestion(httpAskQuestion, payload, question, granularity);
+const requestChat = (payload: SheetPayload, question: string, options?: ComparePeriodsOptions) =>
+  askQuestion(httpAskQuestion, payload, question, options?.granularity, options?.intervals ?? null);
 
 const rootElement: HTMLElement | null = document.getElementById("container");
 const root = rootElement ? createRoot(rootElement) : undefined;

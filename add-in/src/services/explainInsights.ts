@@ -1,5 +1,5 @@
 import type { SheetPayload } from "../shared/sheetPayload";
-import type { PeriodGranularity } from "../shared/sheetPeriods";
+import type { PeriodGranularity, PeriodIntervals } from "../shared/sheetPeriods";
 import { INSIGHT_SOURCES } from "../shared/sheetInsights";
 import type {
   ExplainInsightsRequest,
@@ -14,9 +14,17 @@ export type ExplainInsights = (request: ExplainInsightsRequest) => Promise<Insig
 
 export function buildInsightsRequest(
   payload: SheetPayload,
-  granularity?: PeriodGranularity
+  granularity?: PeriodGranularity,
+  intervals?: PeriodIntervals | null
 ): ExplainInsightsRequest {
-  return granularity === undefined ? { ...payload } : { ...payload, granularity };
+  const request: ExplainInsightsRequest = { ...payload };
+  if (granularity !== undefined) {
+    request.granularity = granularity;
+  }
+  if (intervals !== undefined) {
+    request.intervals = intervals;
+  }
+  return request;
 }
 
 function isInsightSource(value: unknown): value is InsightSource {
@@ -52,11 +60,12 @@ function isInsightsReport(value: unknown): value is InsightsReport {
 export async function explainInsights(
   port: ExplainInsights,
   payload: SheetPayload,
-  granularity?: PeriodGranularity
+  granularity?: PeriodGranularity,
+  intervals?: PeriodIntervals | null
 ): Promise<InsightsReport> {
   let report: InsightsReport;
   try {
-    report = await port(buildInsightsRequest(payload, granularity));
+    report = await port(buildInsightsRequest(payload, granularity, intervals));
   } catch (error) {
     if (error instanceof InsightsRequestError) {
       throw error;

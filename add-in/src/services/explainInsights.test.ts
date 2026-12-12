@@ -112,7 +112,7 @@ async function captureInsightsError(promise: Promise<unknown>): Promise<Insights
 }
 
 describe("buildInsightsRequest", () => {
-  it("añade la granularidad al payload solo cuando se da", () => {
+  it("añade la granularidad y los intervalos al payload solo cuando se dan", () => {
     const payload = makePayload();
 
     expect(Object.keys(buildInsightsRequest(payload)).sort()).toEqual([
@@ -124,7 +124,19 @@ describe("buildInsightsRequest", () => {
       "text",
       "values",
     ]);
-    expect(buildInsightsRequest(payload, "quarter").granularity).toBe("quarter");
+    expect(
+      buildInsightsRequest(payload, "quarter", {
+        currentStart: "2026-01-01",
+        currentEnd: "2026-03-31",
+        previousStart: "2025-10-01",
+        previousEnd: "2025-12-31",
+      }).intervals
+    ).toEqual({
+      currentStart: "2026-01-01",
+      currentEnd: "2026-03-31",
+      previousStart: "2025-10-01",
+      previousEnd: "2025-12-31",
+    });
   });
 });
 

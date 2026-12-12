@@ -119,6 +119,23 @@ describe("buildChatRequest", () => {
     expect(request.granularity).toBe("quarter");
     expect(Object.keys(request)).toContain("question");
   });
+
+  it("añade los intervalos cuando se dan", () => {
+    const request = buildChatRequest(makePayload(), "¿Cuál es el total?", undefined, {
+      currentStart: "2026-01-01",
+      currentEnd: "2026-03-31",
+      previousStart: "2025-10-01",
+      previousEnd: "2025-12-31",
+    });
+
+    expect(request.intervals).toEqual({
+      currentStart: "2026-01-01",
+      currentEnd: "2026-03-31",
+      previousStart: "2025-10-01",
+      previousEnd: "2025-12-31",
+    });
+    expect(request.question).toBe("¿Cuál es el total?");
+  });
 });
 
 describe("askQuestion", () => {
