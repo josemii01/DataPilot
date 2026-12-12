@@ -17,6 +17,7 @@ from src.domain.insight_summary import (
     Evidence,
     InsightSummary,
     evidence_text,
+    direction_matches,
     figure_for_question,
     figure_in_text,
     figures_match_evidence,
@@ -59,19 +60,18 @@ def answer_question(
         return _from_summary(summary, question, figure)
 
     text = explanation.text.strip()
-    # Sin cifra determinista elegida, el texto del modelo no puede traer
-    # ninguna cifra: responder con una del resumen sería responder otra cosa
-    # a una pregunta que el motor no sabe a cuál se refiere.
-    figures_ok = (
-        figures_match_evidence(text, (figure.id,), summary)
-        if figure is not None
-        else figures_match_evidence(text, (), summary)
-    )
+    cited = (figure,) if figure is not None else ()
+    # Sin cifra determinista no se publica una opinión del modelo: la respuesta
+    # sale del resumen calculado, que orienta sobre qué se puede preguntar.
+    if figure is None:
+        return _from_summary(summary, question, None)
+    figures_ok = figures_match_evidence(text, (figure.id,), summary)
     if (
         text == ""
         or has_causal_language(text)
         or not figures_ok
-        or (figure is not None and not figure_in_text(text, figure))
+        or not direction_matches(text, cited)
+        or not figure_in_text(text, figure)
     ):
         return _from_summary(summary, question, figure)
 

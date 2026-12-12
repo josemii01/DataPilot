@@ -25,6 +25,8 @@ from src.domain.insight_summary import (
     InsightSummary,
     evidence_index,
     evidence_text,
+    direction_matches,
+    figure_in_text,
     figures_match_evidence,
     has_causal_language,
 )
@@ -85,6 +87,11 @@ def _is_valid(item: ProposedInsight, summary: InsightSummary) -> bool:
     if any(evidence_id not in index for evidence_id in item.evidence_ids):
         return False
     if has_causal_language(item.text):
+        return False
+    cited = tuple(index[evidence_id] for evidence_id in item.evidence_ids)
+    if not any(figure_in_text(item.text, evidence) for evidence in cited):
+        return False
+    if not direction_matches(item.text, cited):
         return False
     return figures_match_evidence(item.text, item.evidence_ids, summary)
 

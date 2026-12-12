@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from src.domain.insight_summary import EVIDENCE_SOURCES, Evidence, InsightSummary
 
-_HEADLINES_PER_SOURCE = 2
+_HEADLINES_PER_SOURCE = 3
 
 # Sufijos que aportan una cifra representativa del origen; el resto se cubre
 # con las primeras evidencias por posición.
-_PREFERRED_SUFFIXES = (".absolute-change", ".mean", ".percentage-change", ".count")
+_PREFERRED_SUFFIXES = (".mean", ".total", ".absolute-change", ".percentage-change", ".count")
 
 
 def headlines(summary: InsightSummary) -> tuple[Evidence, ...]:

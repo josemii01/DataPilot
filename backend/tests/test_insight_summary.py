@@ -15,6 +15,7 @@ from src.domain.insight_summary import (
     figures_match_evidence,
     find_evidence,
     has_causal_language,
+    direction_matches,
     no_invented_figures,
     number_text,
     summary_as_data,
@@ -287,6 +288,21 @@ def test_a_header_number_is_not_a_permitted_figure() -> None:
         "El total es 999999.", ("profile.column-0.unique-count",), summary
     )
     assert not no_invented_figures("El total es 999999.", summary)
+
+
+def test_the_direction_of_a_variation_cannot_be_inverted() -> None:
+    variation = Evidence(
+        "periods.latest.percentage-change",
+        "periods",
+        "Variación porcentual del último periodo",
+        50.0,
+        50.0,
+        motor_label="2026-03 y 2026-02",
+    )
+
+    assert direction_matches("Las ventas subieron un 50 %.", (variation,))
+    assert not direction_matches("Las ventas bajaron un 50 %.", (variation,))
+    assert direction_matches("La variación fue del 50 %.", (variation,))
 
 
 def test_dates_are_not_permitted_figures() -> None:

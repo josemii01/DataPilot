@@ -47,6 +47,40 @@ _CAUSAL_PATTERN = re.compile(
     r"se origina\w*|se produce por|se explica por)",
     re.IGNORECASE,
 )
+_SIGNED_EVIDENCE_SUFFIXES = (".percentage-change", ".absolute-change")
+
+# Palabras de dirección en español, ya normalizadas (sin acentos).
+_DIRECTION_UP = (
+    "subio",
+    "subieron",
+    "aumento",
+    "aumentaron",
+    "crecio",
+    "crecieron",
+    "incremento",
+    "incrementaron",
+    "alza",
+    "subida",
+    "mejoro",
+    "mejoraron",
+    "repunte",
+    "recuperacion",
+)
+_DIRECTION_DOWN = (
+    "bajo",
+    "bajaron",
+    "cayo",
+    "cayeron",
+    "disminuyo",
+    "disminuyeron",
+    "descenso",
+    "redujo",
+    "redujeron",
+    "bajada",
+    "caida",
+    "perdida",
+    "decrecio",
+)
 _WORD_PATTERN = re.compile(r"[a-z0-9]+")
 
 
@@ -163,6 +197,33 @@ def figures_match_evidence(
 def has_causal_language(text: str) -> bool:
     """El texto afirma una causa, algo que el resumen calculado no establece."""
     return _CAUSAL_PATTERN.search(normalize_text(text)) is not None
+
+
+def direction_matches(text: str, figures: Sequence[Evidence]) -> bool:
+    """La dirección afirmada no contradice el signo de las variaciones citadas.
+
+    «Bajaron un 50 %» no puede respaldarse con una variación de +50. Solo se
+    revisan las variaciones: el signo de una media o un mínimo no describe una
+    subida o bajada.
+    """
+    signed = [
+        figure.number
+        for figure in figures
+        if figure.id.endswith(_SIGNED_EVIDENCE_SUFFIXES) and figure.number is not None
+    ]
+    if not signed:
+        return True
+    normalized = normalize_text(text)
+    words = set(_WORD_PATTERN.findall(normalized))
+    up = bool(words & set(_DIRECTION_UP))
+    down = bool(words & set(_DIRECTION_DOWN))
+    if up and down:
+        return True
+    if up and all(value <= 0 for value in signed):
+        return False
+    if down and all(value >= 0 for value in signed):
+        return False
+    return True
 
 
 # Palabras que aparecen en las etiquetas del motor pero no nombran nada que

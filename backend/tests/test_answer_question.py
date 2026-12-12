@@ -34,6 +34,31 @@ def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary)
     assert request.figure == find_evidence(sales_summary, "quality.empty-cell")
 
 
+def test_the_chat_rejects_a_variation_with_the_direction_inverted(
+    sales_summary: InsightSummary,
+) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿Cuál es la variación porcentual?",
+        RecordingExplain(Explanation(text="Las ventas bajaron un 50 %.")),
+    )
+
+    assert answer.source == SOURCE_SUMMARY
+    assert "Variación porcentual del último periodo: 50." in answer.answer
+
+
+def test_the_fallback_lists_the_available_sheet_totals(
+    sales_summary: InsightSummary,
+) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿Cuál es el total de la hoja?",
+        RecordingExplain(Explanation(text="El total es 32.")),
+    )
+
+    assert "Suma de unidades en toda la hoja (32)" in answer.answer
+
+
 def test_the_chat_accepts_the_model_figure_with_comma_decimal(
     sales_summary: InsightSummary,
 ) -> None:
@@ -103,7 +128,8 @@ def test_a_question_without_a_figure_does_not_get_one(
 
     assert explainer.requests[0].figure is None
     assert answer.figures == ()
-    assert answer.source == SOURCE_MODEL
+    assert answer.source == SOURCE_SUMMARY
+    assert "Puedes preguntar por:" in answer.answer
 
 
 def test_a_model_text_with_any_figure_falls_back_without_a_deterministic_figure(

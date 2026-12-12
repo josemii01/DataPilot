@@ -67,7 +67,7 @@ def test_an_unknown_evidence_id_falls_back_to_calculated_data(
     report = explain_results(sales_summary, RecordingExplain(explanation))
 
     assert report.source == SOURCE_SUMMARY
-    assert len(report.insights) == 8
+    assert len(report.insights) == 12
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,25 @@ def test_an_invalid_conclusion_falls_back_to_calculated_data(
     report = explain_results(sales_summary, RecordingExplain(explanation))
 
     assert report.source == SOURCE_SUMMARY
-    assert len(report.insights) == 8
+    assert len(report.insights) == 12
+
+
+def test_a_qualitative_conclusion_without_the_cited_figure_is_rejected(
+    sales_summary: InsightSummary,
+) -> None:
+    explanation = Explanation(
+        insights=(
+            ProposedInsight(
+                text="La calidad es excelente.",
+                evidence_ids=("quality.empty-cell",),
+            ),
+        )
+    )
+
+    report = explain_results(sales_summary, RecordingExplain(explanation))
+
+    assert report.source == SOURCE_SUMMARY
+    assert all("excelente" not in insight.text for insight in report.insights)
 
 
 def test_a_valid_conclusion_survives_an_invalid_one(sales_summary: InsightSummary) -> None:
@@ -123,7 +141,7 @@ def test_without_a_model_the_report_is_built_from_the_summary(
     )
 
     assert report.source == SOURCE_SUMMARY
-    assert len(report.insights) == 8
+    assert len(report.insights) == 12
     assert report.insights[0].text == "Media de unidades: 5.33."
     for insight in report.insights:
         evidence = find_evidence(sales_summary, insight.evidence_ids[0])
