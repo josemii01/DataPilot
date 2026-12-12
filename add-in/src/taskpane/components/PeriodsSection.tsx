@@ -28,6 +28,7 @@ import type {
   PeriodIntervals,
   SheetPeriodComparison,
 } from "../../shared/sheetPeriods";
+import { formatNumber } from "./formatNumber";
 
 export type PeriodsStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
 
@@ -79,10 +80,6 @@ const useStyles = makeStyles({
     overflowX: "auto",
   },
 });
-
-function formatNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-}
 
 function formatValue(value: number | null): string {
   return value === null ? "—" : formatNumber(value);

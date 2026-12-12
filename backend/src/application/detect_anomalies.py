@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from src.application.sheet_payload import SheetPayload
 from src.domain.anomaly_rules import (
     ANOMALY_METHODS,
+    MODIFIED_Z_SCORE_FACTOR,
     AnomalyThresholds,
     ScaleOrigin,
     iqr_deviations,
@@ -42,6 +43,7 @@ _METHOD_ORDER = {
 }
 
 _SCALE_ORIGIN_TEXT: dict[ScaleOrigin, str] = {
+    "interquartile-range": "rango intercuartílico",
     "median-absolute-deviation": "desviación absoluta mediana",
     "mean-absolute-deviation": "desviación absoluta media de reserva",
 }
@@ -171,13 +173,22 @@ def _column_anomalies(
     window = thresholds.moving_average_window
     for finding in iqr_deviations(numbers, thresholds):
         value = numbers[finding.position]
+        bounds = (
+            f"los límites son {_number_text(finding.lower_bound)} y "
+            f"{_number_text(finding.upper_bound)}."
+        )
+        if finding.scale_origin == "mean-absolute-deviation":
+            bounds = (
+                f"el rango intercuartílico es cero, así que los límites se "
+                f"ensanchan con la {_SCALE_ORIGIN_TEXT[finding.scale_origin]} de "
+                f"{_number_text(finding.scale)}: {bounds}"
+            )
         reason = (
             f"El valor {_number_text(value)} se aleja "
             f"{_number_text(abs(finding.deviation))} de la mediana "
             f"{_number_text(column_median)} y queda fuera del rango "
             f"intercuartílico con factor {_number_text(thresholds.iqr_factor)}; "
-            f"los límites son {_number_text(finding.lower_bound)} y "
-            f"{_number_text(finding.upper_bound)}."
+            f"{bounds}"
         )
         located.append(
             _located_anomaly(
@@ -217,8 +228,9 @@ def _column_anomalies(
         reason = (
             f"El valor {_number_text(value)} se aleja "
             f"{_number_text(abs(finding.deviation))} de la mediana "
-            f"{_number_text(column_median)} más de "
-            f"{_number_text(thresholds.modified_z_score_threshold)} veces la "
+            f"{_number_text(column_median)}; el factor {MODIFIED_Z_SCORE_FACTOR} "
+            f"del score modificado, aplicado a esa distancia, supera el umbral "
+            f"de {_number_text(thresholds.modified_z_score_threshold)} veces la "
             f"escala del score modificado, la {origin} de "
             f"{_number_text(finding.scale)}."
         )

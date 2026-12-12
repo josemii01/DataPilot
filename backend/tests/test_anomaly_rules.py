@@ -219,7 +219,76 @@ def test_iqr_finding_carries_the_bounds_it_applied() -> None:
     assert skewed[0].lower_bound == pytest.approx(-4.0)
     assert skewed[0].upper_bound == pytest.approx(16.0)
     assert len(flat) == 1
-    assert (flat[0].lower_bound, flat[0].upper_bound) == (10, 10)
+    assert flat[0].lower_bound == pytest.approx(-102.29, abs=0.01)
+    assert flat[0].upper_bound == pytest.approx(122.29, abs=0.01)
+
+
+def test_iqr_flags_the_known_outlier_with_a_degenerate_range() -> None:
+    # Escenario 1: once 10 y un 500; Q1 = Q3 y la reserva ensancha los límites.
+    numbers = [10] * 11 + [500]
+
+    found = iqr_deviations(numbers, DEFAULT_ANOMALY_THRESHOLDS)
+
+    assert len(found) == 1
+    assert found[0].position == 11
+    assert found[0].deviation == pytest.approx(490)
+    assert found[0].lower_bound == pytest.approx(-102.29, abs=0.01)
+    assert found[0].upper_bound == pytest.approx(122.29, abs=0.01)
+    assert found[0].scale == pytest.approx(74.86, abs=0.01)
+    assert found[0].scale_origin == "mean-absolute-deviation"
+
+
+def test_iqr_with_a_normal_range_carries_the_interquartile_range_as_scale() -> None:
+    # CB-03: con IQR normal, la señal lleva el IQR como escala y su origen.
+    numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100]
+
+    found = iqr_deviations(numbers, DEFAULT_ANOMALY_THRESHOLDS)
+
+    assert len(found) == 1
+    assert found[0].scale == pytest.approx(5.0)
+    assert found[0].scale_origin == "interquartile-range"
+
+
+def test_a_higher_iqr_factor_widens_the_bounds_with_the_reserve() -> None:
+    # Escenario 2: con IQR cero, el factor vuelve a tener efecto y puede retirar el hallazgo.
+    numbers = [10] * 11 + [500]
+
+    wider = iqr_deviations(numbers, AnomalyThresholds(iqr_factor=6.0))
+
+    assert len(wider) == 1
+    assert wider[0].lower_bound == pytest.approx(-439.17, abs=0.01)
+    assert wider[0].upper_bound == pytest.approx(459.17, abs=0.01)
+    assert iqr_deviations(numbers, AnomalyThresholds(iqr_factor=7.0)) == ()
+
+
+def test_a_value_close_to_the_median_is_flagged_with_the_reserve() -> None:
+    # Escenario 3 y CB-06: con once 10 y un 9, la reserva es 0.15 y los límites
+    # con el factor por defecto quedan en 9.77 y 10.23; el 9 se señala, en línea
+    # con Z-Score y Modified Z-Score, y un factor de 6.55 retira el hallazgo.
+    numbers = [10] * 11 + [9]
+
+    found = iqr_deviations(numbers, DEFAULT_ANOMALY_THRESHOLDS)
+
+    assert len(found) == 1
+    assert found[0].position == 11
+    assert found[0].deviation == pytest.approx(-1.0)
+    assert found[0].lower_bound == pytest.approx(9.7708, abs=0.01)
+    assert found[0].upper_bound == pytest.approx(10.2292, abs=0.01)
+    assert found[0].scale == pytest.approx(0.15278, abs=0.01)
+    assert found[0].scale_origin == "mean-absolute-deviation"
+    assert iqr_deviations(numbers, AnomalyThresholds(iqr_factor=6.55)) == ()
+    assert iqr_deviations(numbers, AnomalyThresholds(iqr_factor=6.54)) != ()
+    assert located(z_score_deviations(numbers, DEFAULT_ANOMALY_THRESHOLDS)) == (
+        (11, -0.9166666666666661),
+    )
+    assert located(modified_z_score_deviations(numbers, DEFAULT_ANOMALY_THRESHOLDS)) == (
+        (11, -1.0),
+    )
+
+
+def test_iqr_on_a_constant_column_flags_nothing() -> None:
+    # CB-02: todos iguales; la reserva también cero no inventa hallazgos.
+    assert iqr_deviations([7] * 12, DEFAULT_ANOMALY_THRESHOLDS) == ()
 
 
 def test_z_score_finding_carries_its_scale() -> None:

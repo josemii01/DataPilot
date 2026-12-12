@@ -23,6 +23,7 @@ import { generateChartData } from "../../services/generateChartData";
 import type { ChartData, HistogramInterval } from "../../services/generateChartData";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { SheetProfile } from "../../shared/sheetProfile";
+import { formatNumber } from "./formatNumber";
 
 interface ChartSectionProps {
   payload: SheetPayload;
@@ -61,10 +62,6 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
   },
 });
-
-function formatNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-}
 
 function formatInterval(interval: HistogramInterval): string {
   return `${formatNumber(interval.from)} – ${formatNumber(interval.to)}`;

@@ -71,7 +71,7 @@ npm test
 
 ## Estructura (`docs/ARCHITECTURE.md`)
 
-- `src/taskpane/components/` — presentación (Fluent UI; Recharts en `ChartSection.tsx`; comparación de periodos en `PeriodsSection.tsx`; anomalías potenciales en `AnomaliesSection.tsx`). No importa Office.js.
+- `src/taskpane/components/` — presentación (Fluent UI; Recharts en `ChartSection.tsx`; comparación de periodos en `PeriodsSection.tsx`; anomalías potenciales en `AnomaliesSection.tsx`; formato numérico compartido en `formatNumber.ts`). No importa Office.js.
 - `src/services/` — casos de uso ligeros (`findActiveSheet.ts`, `profileSheet.ts`, `diagnoseQuality.ts`, `comparePeriods.ts`, `detectAnomalies.ts`), errores tipados (`sheetReadError.ts`, `profileRequestError.ts`, `qualityRequestError.ts`, `periodsRequestError.ts` y `anomaliesRequestError.ts`, los cuatro últimos con `kind: "backend-unreachable"`), reglas de lectura (`detectHeader.ts`, `findSheetTable.ts`) y reglas de gráficos (`recommendCharts.ts`, `generateChartData.ts`).
 - `src/excel/` — adaptador Office.js (solo lectura) y clientes HTTP del backend (`httpProfileSheet.ts`, `httpDiagnoseQuality.ts`, `httpComparePeriods.ts`, `httpDetectAnomalies.ts`).
 - `src/shared/` — tipos del payload de la hoja (`sheetPayload.ts`), del perfil (`sheetProfile.ts`), del diagnóstico de calidad (`sheetQuality.ts`), de la comparación de periodos (`sheetPeriods.ts`) y de las anomalías (`sheetAnomalies.ts`).

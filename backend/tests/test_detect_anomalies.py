@@ -303,7 +303,9 @@ def test_the_iqr_reason_names_the_two_bounds_of_the_known_outlier() -> None:
 
     assert anomaly.row == 13
     assert "El valor 500 se aleja 490 de la mediana 10" in anomaly.reason
-    assert "con factor 1.50; los límites son 10 y 10." in anomaly.reason
+    assert "con factor 1.50;" in anomaly.reason
+    assert "la desviación absoluta media de reserva de 74.86" in anomaly.reason
+    assert "los límites son -102.29 y 122.29." in anomaly.reason
 
 
 def test_the_iqr_reason_names_two_different_concrete_bounds() -> None:
@@ -333,7 +335,9 @@ def test_the_modified_z_score_reason_names_the_scale_and_its_origin() -> None:
     anomaly = finding_of(result, "modified-z-score")
 
     assert "la desviación absoluta media de reserva de 74.86" in anomaly.reason
-    assert "El valor 500 se aleja 490 de la mediana 10 más de 3 veces" in anomaly.reason
+    assert "El valor 500 se aleja 490 de la mediana 10" in anomaly.reason
+    assert "el factor 0.6745 del score modificado" in anomaly.reason
+    assert "supera el umbral de 3 veces" in anomaly.reason
 
 
 def test_the_modified_z_score_reason_names_the_median_absolute_deviation() -> None:

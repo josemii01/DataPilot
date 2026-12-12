@@ -1,6 +1,7 @@
 import * as React from "react";
 import Header from "./Header";
 import ChartSection from "./ChartSection";
+import { formatNumber } from "./formatNumber";
 import {
   Badge,
   Button,
@@ -140,10 +141,6 @@ const useStyles = makeStyles({
     flexWrap: "wrap",
   },
 });
-
-function formatNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-}
 
 function formatSample(column: ColumnProfile): string {
   if (column.uniqueSample.length === 0) {

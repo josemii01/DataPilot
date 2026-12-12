@@ -18,7 +18,11 @@ ANOMALY_METHODS = ("iqr", "z-score", "modified-z-score", "moving-average")
 
 MODIFIED_Z_SCORE_FACTOR = 0.6745
 
-ScaleOrigin = Literal["median-absolute-deviation", "mean-absolute-deviation"]
+ScaleOrigin = Literal[
+    "interquartile-range",
+    "median-absolute-deviation",
+    "mean-absolute-deviation",
+]
 
 
 @dataclass(frozen=True)
@@ -37,12 +41,14 @@ DEFAULT_ANOMALY_THRESHOLDS = AnomalyThresholds()
 
 @dataclass(frozen=True)
 class IqrFinding:
-    """Hallazgo del rango intercuartílico con los límites que lo delimitan."""
+    """Hallazgo del rango intercuartílico con sus límites, escala y origen."""
 
     position: int
     deviation: float
     lower_bound: float
     upper_bound: float
+    scale: float
+    scale_origin: ScaleOrigin
 
 
 @dataclass(frozen=True)
@@ -112,15 +118,28 @@ def mean_absolute_deviation(numbers: Sequence[float]) -> float:
 def iqr_deviations(
     numbers: Sequence[float], thresholds: AnomalyThresholds
 ) -> tuple[IqrFinding, ...]:
-    """Valores fuera del rango intercuartílico, con su desviación y sus límites."""
+    """Valores fuera del rango intercuartílico, con su desviación y sus límites.
+
+    La escala es el rango intercuartílico y, cuando es cero, la desviación
+    absoluta media. Sin ninguna escala la regla no señala nada. Cada hallazgo
+    lleva la escala usada y su origen.
+    """
     first_quartile = quartile(numbers, 0.25)
     third_quartile = quartile(numbers, 0.75)
-    interquartile_range = third_quartile - first_quartile
-    lower_bound = first_quartile - thresholds.iqr_factor * interquartile_range
-    upper_bound = third_quartile + thresholds.iqr_factor * interquartile_range
+    scale = third_quartile - first_quartile
+    scale_origin: ScaleOrigin = "interquartile-range"
+    if scale == 0:
+        scale = mean_absolute_deviation(numbers)
+        scale_origin = "mean-absolute-deviation"
+    if scale == 0:
+        return ()
+    lower_bound = first_quartile - thresholds.iqr_factor * scale
+    upper_bound = third_quartile + thresholds.iqr_factor * scale
     center = median(numbers)
     return tuple(
-        IqrFinding(position, value - center, lower_bound, upper_bound)
+        IqrFinding(
+            position, value - center, lower_bound, upper_bound, scale, scale_origin
+        )
         for position, value in enumerate(numbers)
         if value < lower_bound or value > upper_bound
     )
