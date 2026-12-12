@@ -18,14 +18,17 @@ from src.application.profile_sheet import ProfileSheet
 from src.application.sheet_payload import SheetPayload
 from src.domain.anomaly_rules import DEFAULT_ANOMALY_THRESHOLDS
 from src.domain.insight_summary import InsightSummary
-from src.domain.period_comparison import PeriodGranularity
+from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 
-SummarizeSheet = Callable[[SheetPayload, PeriodGranularity], InsightSummary]
+SummarizeSheet = Callable[
+    [SheetPayload, PeriodGranularity, PeriodIntervals | None], InsightSummary
+]
 
 
 def summarize_sheet(
     payload: SheetPayload,
     granularity: PeriodGranularity,
+    intervals: PeriodIntervals | None,
     profile: ProfileSheet,
     quality: DiagnoseQuality,
     compare: ComparePeriods,
@@ -35,7 +38,7 @@ def summarize_sheet(
     return build_summary(
         profile(payload),
         quality(payload),
-        compare(payload, granularity, None),
+        compare(payload, granularity, intervals),
         detect(payload, DEFAULT_ANOMALY_THRESHOLDS),
         payload.row_count,
     )

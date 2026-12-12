@@ -69,6 +69,9 @@ def test_causal_claims_are_rejected() -> None:
         ("¿Cuántas anomalías potenciales hay?", "anomalies.count"),
         ("¿Cuál es la variación porcentual?", "periods.latest.percentage-change"),
         ("¿Cuál es el máximo de facturación?", "profile.column-4.max"),
+        ("¿Cuál es la fecha máxima?", "profile.column-0.max-date"),
+        ("¿Cuál es la fecha mínima?", "profile.column-0.min-date"),
+        ("¿Cuántas filas hay en el último periodo?", "periods.latest.current-rows"),
     ],
 )
 def test_a_question_gets_one_deterministic_figure(
@@ -78,6 +81,51 @@ def test_a_question_gets_one_deterministic_figure(
 
     assert figure is not None
     assert figure.id == expected_id
+
+
+def test_a_question_that_names_no_evidence_gets_none(sales_summary: InsightSummary) -> None:
+    assert figure_for_question(sales_summary, "¿Cuál es el máximo?") is None
+    assert figure_for_question(sales_summary, "¿Cuál es la media?") is None
+
+
+def test_a_period_question_gets_the_period_rows_and_not_the_sheet_rows(
+    sales_summary: InsightSummary,
+) -> None:
+    assert (
+        figure_for_question(sales_summary, "¿Cuántas filas tiene el periodo anterior?").id
+        == "periods.latest.previous-rows"
+    )
+    assert figure_for_question(sales_summary, "¿Cuántas filas hay?").id == "profile.row-count"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "La razón es que hay 0 celdas vacías.",
+        "Las anomalías generan pérdidas de dinero.",
+        "Provocaron la caída de ventas.",
+        "El aumento deriva de la campaña.",
+        "Se origina en una carga duplicada.",
+        "Se produce por el cambio de campaña.",
+        "La duplicación provoca errores en el total.",
+    ],
+)
+def test_causal_forms_are_rejected(text: str) -> None:
+    assert has_causal_language(text)
+
+
+def test_non_causal_texts_are_not_rejected() -> None:
+    assert not has_causal_language("La media de unidades es 5,33.")
+    assert not has_causal_language("En general, la media sube y la mediana baja.")
+
+
+def test_a_spanish_number_is_read_as_one_figure() -> None:
+    figure = Evidence("a", "profile", "Total facturación", 1234.56, 1234.56)
+    summary = InsightSummary("Ventas", "A1:B2", (figure,))
+
+    assert figure_in_text("La cifra es 1.234,56 euros.", figure)
+    assert figures_match_evidence("La cifra es 1.234,56 euros.", ("a",), summary)
+    assert not figures_match_evidence("La cifra es 5.000,00 euros.", ("a",), summary)
 
 
 def test_a_question_without_a_figure_gets_none(sales_summary: InsightSummary) -> None:

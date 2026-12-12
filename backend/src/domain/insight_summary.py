@@ -28,10 +28,14 @@ DATA_INSTRUCTION = (
 
 _MAX_DECIMALS = 15
 _NUMBER_PATTERN = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
+# Miles con punto y decimales con coma: 1.234,56. Se extrae antes que el patrón
+# simple para que «1.234,56» no se parta en «1.234» y «56».
+_SPANISH_NUMBER_PATTERN = re.compile(r"[+-]?\d{1,3}(?:\.\d{3})+,\d+")
 _CAUSAL_PATTERN = re.compile(
-    r"\b(?:porque|debido a|por culpa de|causa|causado|causada|provoca|provocado|"
-    r"provocada|genera|generado|generada|ocasiona|se debe a|como consecuencia|"
-    r"el motivo|la razon)\b",
+    r"(?<![a-z0-9])(?:porque|debido a|por culpa de|causa\b|causado|causada|causas\b|"
+    r"provoc\w*|genera\b|generan\b|generado|generada|generados|generadas|"
+    r"ocasion\w*|se debe a|como consecuencia|el motivo|la razon|deriva\w*|"
+    r"se origina\w*|se produce por|se explica por)",
     re.IGNORECASE,
 )
 _WORD_PATTERN = re.compile(r"[a-z0-9]+")
@@ -92,7 +96,7 @@ def no_invented_figures(text: str, summary: InsightSummary) -> bool:
     allowed: set[float] = set()
     for evidence in summary.evidence:
         allowed.update(_numbers_in(f"{evidence.label} {evidence_text(evidence)}"))
-    for token in _NUMBER_PATTERN.findall(text):
+    for token in _number_tokens(text):
         figure = _as_number(token)
         if figure is None or not any(math.isclose(figure, known) for known in allowed):
             return False
@@ -115,7 +119,7 @@ def figures_match_evidence(
         if evidence is None:
             return False
         allowed.update(_numbers_in(f"{evidence.label} {evidence_text(evidence)}"))
-    for token in _NUMBER_PATTERN.findall(text):
+    for token in _number_tokens(text):
         figure = _as_number(token)
         if figure is None or not any(math.isclose(figure, known) for known in allowed):
             return False
@@ -124,27 +128,63 @@ def figures_match_evidence(
 
 def has_causal_language(text: str) -> bool:
     """El texto afirma una causa, algo que el resumen calculado no establece."""
-    return _CAUSAL_PATTERN.search(text) is not None
+    return _CAUSAL_PATTERN.search(normalize_text(text)) is not None
 
 
 _FigureSelector = Callable[[Evidence], bool]
+_QuestionGuard = Callable[[str], bool]
+
+
+def _mentions_period(normalized: str) -> bool:
+    """La pregunta habla de un periodo del calendario o de un intervalo."""
+    return any(_mentions(normalized, keyword) for keyword in ("periodo*", "intervalo*"))
+
+
+def _skips_period(normalized: str) -> bool:
+    """La pregunta no habla de un periodo concreto de la hoja."""
+    return not _mentions_period(normalized)
+
 
 # Un keyword con `*` admite sufijos («duplicad*» cubre «duplicadas»); sin él,
-# exige palabra completa para que «media» no absorba «mediana».
-_FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector], ...] = (
-    (("mediana",), lambda item: item.id.endswith(".median")),
-    (("media", "promedio"), lambda item: item.id.endswith(".mean")),
-    (("minimo", "minima"), lambda item: item.id.endswith(".min")),
-    (("maximo", "maxima"), lambda item: item.id.endswith(".max")),
-    (("desviacion*",), lambda item: item.id.endswith(".std")),
-    (("vacio*", "vacia*", "nulo*"), lambda item: item.id == "quality.empty-cell"),
-    (("duplicad*",), lambda item: item.id == "quality.duplicate-row"),
-    (("error*",), lambda item: item.id == "quality.excel-error"),
-    (("anomal*", "atip*"), lambda item: item.id == "anomalies.count"),
-    (("variacion*", "cambio*", "porcentaje"), lambda item: item.id.endswith(".percentage-change")),
-    (("unicos*", "unicas*", "distintos*"), lambda item: item.id.endswith(".unique-count")),
-    (("filas*",), lambda item: item.id == "profile.row-count"),
-    (("total", "suma", "facturacion"), lambda item: item.id.endswith(".current-value")),
+# exige palabra completa para que «media» no absorba «mediana». El guard, si
+# existe, descarta la regla cuando la pregunta no habla del tipo de dato.
+_FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | None], ...] = (
+    (
+        ("fecha maxima*", "fecha mas reciente", "fecha final", "ultima fecha"),
+        lambda item: item.id.endswith(".max-date"),
+        None,
+    ),
+    (
+        ("fecha minima*", "fecha mas antigua", "fecha inicial", "primera fecha"),
+        lambda item: item.id.endswith(".min-date"),
+        None,
+    ),
+    (("mediana",), lambda item: item.id.endswith(".median"), None),
+    (("media", "promedio"), lambda item: item.id.endswith(".mean"), None),
+    (("minimo", "minima"), lambda item: item.id.endswith(".min"), None),
+    (("maximo", "maxima"), lambda item: item.id.endswith(".max"), None),
+    (("desviacion*",), lambda item: item.id.endswith(".std"), None),
+    (("vacio*", "vacia*", "nulo*"), lambda item: item.id == "quality.empty-cell", None),
+    (("duplicad*",), lambda item: item.id == "quality.duplicate-row", None),
+    (("error*",), lambda item: item.id == "quality.excel-error", None),
+    (("anomal*", "atip*"), lambda item: item.id == "anomalies.count", None),
+    (
+        ("variacion*", "cambio*", "porcentaje"),
+        lambda item: item.id.endswith(".percentage-change"),
+        None,
+    ),
+    (
+        ("unicos*", "unicas*", "distintos*"),
+        lambda item: item.id.endswith(".unique-count"),
+        None,
+    ),
+    (("filas*",), lambda item: item.id.endswith("-rows"), _mentions_period),
+    (("filas*",), lambda item: item.id == "profile.row-count", _skips_period),
+    (
+        ("total", "suma", "facturacion"),
+        lambda item: item.id.endswith(".current-value"),
+        None,
+    ),
 )
 
 
@@ -156,8 +196,10 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
     la etiqueta. El resultado no depende del modelo.
     """
     normalized = normalize_text(question)
-    for keywords, selector in _FIGURE_RULES:
+    for keywords, selector, guard in _FIGURE_RULES:
         if not any(_mentions(normalized, keyword) for keyword in keywords):
+            continue
+        if guard is not None and not guard(normalized):
             continue
         candidates = [
             (position, evidence)
@@ -166,18 +208,33 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
         ]
         if not candidates:
             continue
-        words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
-        return max(
-            candidates,
-            key=lambda candidate: (
+        # El marcador solo cuenta las palabras de la pregunta que no son
+        # palabras clave de la regla: «máximo» está en todas las etiquetas de
+        # máximo y no sirve para elegir columna.
+        excluded = {
+            word
+            for keyword in keywords
+            for word in _WORD_PATTERN.findall(keyword[:-1] if keyword.endswith("*") else keyword)
+        }
+        words = {
+            word
+            for word in _WORD_PATTERN.findall(normalized)
+            if len(word) >= 3 and word not in excluded
+        }
+        def score(candidate: tuple[int, Evidence]) -> tuple[int, int]:
+            return (
                 sum(
                     1
                     for word in words
                     if word in normalize_text(candidate[1].label)
                 ),
                 -candidate[0],
-            ),
-        )[1]
+            )
+
+        best = max(candidates, key=score)
+        if score(best)[0] == 0 and len(candidates) > 1:
+            return None
+        return best[1]
     return None
 
 
@@ -222,14 +279,27 @@ def as_data_text(text: str) -> str:
 
 def _numbers_in(text: str) -> set[float]:
     numbers: set[float] = set()
-    for token in _NUMBER_PATTERN.findall(text):
+    for token in _number_tokens(text):
         number = _as_number(token)
         if number is not None:
             numbers.add(number)
     return numbers
 
 
+def _number_tokens(text: str) -> list[str]:
+    """Tokens de cifra del texto, con el formato español sin partirse.
+
+    «1.234,56» (miles con punto y decimal con coma) se extrae entero antes de
+    aplicar el patrón simple; así no se lee como «1.234» y «56».
+    """
+    spanish = _SPANISH_NUMBER_PATTERN.findall(text)
+    without = _SPANISH_NUMBER_PATTERN.sub(" ", text)
+    return [*spanish, *_NUMBER_PATTERN.findall(without)]
+
+
 def _as_number(token: str) -> float | None:
+    if _SPANISH_NUMBER_PATTERN.fullmatch(token):
+        token = token.replace(".", "").replace(",", ".")
     try:
         return float(token.replace(",", "."))
     except ValueError:
@@ -240,7 +310,7 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
     """La cifra de una evidencia aparece en el texto tal como la calculó Python."""
     shown = evidence_text(figure)
     figure_number = figure.number
-    for token in _NUMBER_PATTERN.findall(text):
+    for token in _number_tokens(text):
         number = _as_number(token)
         if figure_number is not None and number is not None and math.isclose(number, figure_number):
             return True

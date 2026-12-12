@@ -4,9 +4,9 @@ uvicorn>=0.32,<1
 pandas>=2.2,<3
 numpy>=2.1,<3
 
-# Explicaciones locales (LangGraph + Ollama)
-langgraph>=0.2,<1
-langchain-ollama>=0.2,<1
+# Explicaciones locales (LangGraph + Ollama); adaptador comprobado con 1.x
+langgraph>=1.0,<2
+langchain-ollama>=1.0,<2
 
 # Desarrollo
 pytest>=8.3,<9

@@ -17,15 +17,19 @@ from src.application.sheet_payload import SheetPayload
 from src.domain.period_comparison import (
     PERIOD_GRANULARITIES,
     PeriodGranularity,
+    PeriodIntervals,
 )
 from src.presentation.insight_evidence_response import EvidenceResponse, evidence_response
+from src.presentation.periods_router import IntervalRequest
 from src.presentation.sheet_payload_request import SheetPayloadRequest
 
 MAX_QUESTION_LENGTH = 500
 
 PeriodGranularityName = Literal[*PERIOD_GRANULARITIES]
 
-AnswerChat = Callable[[SheetPayload, str, PeriodGranularity], ChatAnswer]
+AnswerChat = Callable[
+    [SheetPayload, str, PeriodGranularity, PeriodIntervals | None], ChatAnswer
+]
 
 
 class ChatRequest(SheetPayloadRequest):
@@ -33,6 +37,7 @@ class ChatRequest(SheetPayloadRequest):
 
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     granularity: PeriodGranularityName = PeriodGranularity.MONTH.value
+    intervals: IntervalRequest | None = None
 
     @field_validator("question")
     @classmethod
@@ -43,12 +48,15 @@ class ChatRequest(SheetPayloadRequest):
             raise ValueError("question no puede estar vacía")
         return stripped
 
-    def to_domain(self) -> tuple[SheetPayload, str, PeriodGranularity]:
-        """Convierte la forma HTTP en payload, pregunta y granularidad."""
+    def to_domain(
+        self,
+    ) -> tuple[SheetPayload, str, PeriodGranularity, PeriodIntervals | None]:
+        """Convierte la forma HTTP en payload, pregunta y valores de periodos."""
         return (
             self.to_sheet_payload(),
             self.question,
             PeriodGranularity(self.granularity),
+            self.intervals.to_domain() if self.intervals is not None else None,
         )
 
 
@@ -69,8 +77,8 @@ def create_chat_router(answer: AnswerChat) -> APIRouter:
 
     @router.post("/chat", response_model=ChatAnswerResponse)
     def answer_chat_handler(request: ChatRequest) -> ChatAnswerResponse:
-        payload, question, granularity = request.to_domain()
-        return _answer_response(answer(payload, question, granularity))
+        payload, question, granularity, intervals = request.to_domain()
+        return _answer_response(answer(payload, question, granularity, intervals))
 
     return router
 

@@ -17,21 +17,30 @@ from src.application.sheet_payload import SheetPayload
 from src.domain.period_comparison import (
     PERIOD_GRANULARITIES,
     PeriodGranularity,
+    PeriodIntervals,
 )
 from src.presentation.insight_evidence_response import EvidenceResponse, evidence_response
+from src.presentation.periods_router import IntervalRequest
 from src.presentation.sheet_payload_request import SheetPayloadRequest
 
 PeriodGranularityName = Literal[*PERIOD_GRANULARITIES]
 
 
 class InsightsRequest(SheetPayloadRequest):
-    """Payload de la hoja más la granularidad de la comparación de periodos."""
+    """Payload de la hoja más la granularidad y los intervalos opcionales."""
 
     granularity: PeriodGranularityName = PeriodGranularity.MONTH.value
+    intervals: IntervalRequest | None = None
 
-    def to_domain(self) -> tuple[SheetPayload, PeriodGranularity]:
-        """Convierte la forma HTTP en el payload y la granularidad del dominio."""
-        return self.to_sheet_payload(), PeriodGranularity(self.granularity)
+    def to_domain(
+        self,
+    ) -> tuple[SheetPayload, PeriodGranularity, PeriodIntervals | None]:
+        """Convierte la forma HTTP en los valores del caso de uso."""
+        return (
+            self.to_sheet_payload(),
+            PeriodGranularity(self.granularity),
+            self.intervals.to_domain() if self.intervals is not None else None,
+        )
 
 
 class InsightResponse(BaseModel):
@@ -55,7 +64,7 @@ class InsightsReportResponse(BaseModel):
     source: str
 
 
-ExplainResults = Callable[[SheetPayload, PeriodGranularity], InsightsReport]
+ExplainResults = Callable[[SheetPayload, PeriodGranularity, PeriodIntervals | None], InsightsReport]
 
 
 def create_insights_router(explain: ExplainResults) -> APIRouter:
@@ -64,8 +73,8 @@ def create_insights_router(explain: ExplainResults) -> APIRouter:
 
     @router.post("/insights", response_model=InsightsReportResponse)
     def explain_insights_handler(request: InsightsRequest) -> InsightsReportResponse:
-        payload, granularity = request.to_domain()
-        return _report_response(explain(payload, granularity))
+        payload, granularity, intervals = request.to_domain()
+        return _report_response(explain(payload, granularity, intervals))
 
     return router
 
