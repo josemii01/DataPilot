@@ -299,6 +299,20 @@ def test_a_total_of_a_named_column_answers_the_whole_sheet_sum(
     )
 
 
+def test_a_column_total_naming_a_period_answers_the_period_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(
+        sales_summary, "¿Cuál es el total de unidades del último periodo?"
+    ).id == "periods.latest.current-value"
+    assert figure_for_question(
+        sales_summary, "¿Cuál es el total de unidades del periodo anterior?"
+    ).id == "periods.latest.previous-value"
+    assert figure_for_question(sales_summary, "¿Cuál es el total de unidades?").id == (
+        "profile.column-3.total"
+    )
+
+
 def test_the_previous_period_total_answers_a_previous_question(
     sales_summary: InsightSummary,
 ) -> None:

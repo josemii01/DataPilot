@@ -6,8 +6,8 @@ import type { ExplainInsightsRequest, InsightsReport } from "../shared/sheetInsi
 
 export const INSIGHTS_ENDPOINT = "https://localhost:8000/insights";
 
-// El panel corta antes que el plazo del motor (60 s por defecto) para no
-// quedarse esperando más que el backend.
+// El panel espera 90 s: 30 s más que el plazo por defecto del motor (60 s).
+// Si cambia DATAPILOT_OLLAMA_TIMEOUT, revisar este margen.
 const REQUEST_TIMEOUT_MS = 90_000;
 
 function _kindFor(status: number): "backend-unreachable" | "invalid-request" {

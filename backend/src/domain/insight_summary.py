@@ -120,7 +120,12 @@ def _permitted_numbers(evidence: Evidence) -> set[float]:
 
 
 def no_invented_figures(text: str, summary: InsightSummary) -> bool:
-    """El texto no contiene ninguna cifra ausente del resumen calculado."""
+    """Comprobación general de cifras frente al resumen calculado.
+
+    Los casos de uso validan contra las evidencias que citan con
+    `figures_match_evidence`; esta función no interviene en producción y se
+    conserva como comprobación de referencia y para las pruebas del dominio.
+    """
     allowed: set[float] = set()
     for evidence in summary.evidence:
         allowed.update(_permitted_numbers(evidence))
@@ -184,12 +189,14 @@ def _names_previous(normalized: str, summary: InsightSummary) -> bool:
 
 
 def _names_total_column(normalized: str, summary: InsightSummary) -> bool:
-    """La pregunta pide la suma de una columna que el resumen tiene totalizada.
+    """La pregunta pide la suma de una columna sin mirar a un periodo.
 
-    «¿Cuál es el total de unidades?» nombra una columna con suma calculada en
-    toda la hoja; un «total» sin más no nombra ninguna y se responde con los
+    «¿Cuál es el total de unidades del último periodo?» nombra la columna,
+    pero pide la cifra del periodo: esta regla no debe adelantarse a las de
     periodos.
     """
+    if _mentions(normalized, "periodo*") or _mentions(normalized, "intervalo*"):
+        return False
     words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
     return any(
         word in _WORD_PATTERN.findall(normalize_text(evidence.label))

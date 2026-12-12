@@ -125,7 +125,7 @@ def _profile_evidence(columns: Sequence[ColumnProfile]) -> list[Evidence]:
                 _number(
                     f"{prefix}.total",
                     "profile",
-                    f"Suma de {name}",
+                    f"Suma de {name} en toda la hoja",
                     float(column.numeric.total),
                 )
             )
