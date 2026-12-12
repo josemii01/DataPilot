@@ -80,6 +80,7 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
             settings.ollama_model,
             settings.ollama_base_url,
             json_format=settings.ollama_json_format,
+            num_predict=settings.ollama_num_predict,
         )
     )
 

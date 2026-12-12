@@ -58,6 +58,7 @@ Las variables de entorno fijan el modelo sin tocar código; cámbialas antes de 
 ```powershell
 $env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"          # el nombre de `ollama create` o `ollama pull`
 $env:DATAPILOT_OLLAMA_BASE_URL = "http://localhost:11434"  # otro servidor Ollama, si lo hay
+$env:DATAPILOT_OLLAMA_NUM_PREDICT = "1024"          # tope de tokens de la respuesta; 0 sin tope
 $env:DATAPILOT_OLLAMA_JSON_FORMAT = "0"             # solo si el modelo rinde peor con salida JSON forzada
 ```
 

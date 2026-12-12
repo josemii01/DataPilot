@@ -14,6 +14,7 @@ DEFAULT_PORT = 8000
 DEFAULT_CORS_ORIGINS = ("https://localhost:3000",)
 DEFAULT_OLLAMA_MODEL = "qwen3.5-9b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+DEFAULT_OLLAMA_NUM_PREDICT = 1024
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,7 @@ class Settings:
     ollama_model: str
     ollama_base_url: str
     ollama_json_format: bool
+    ollama_num_predict: int | None
 
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -48,4 +50,7 @@ def load_settings() -> Settings:
             "DATAPILOT_OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL
         ),
         ollama_json_format=_env_flag("DATAPILOT_OLLAMA_JSON_FORMAT", True),
+        ollama_num_predict=int(
+            os.environ.get("DATAPILOT_OLLAMA_NUM_PREDICT", DEFAULT_OLLAMA_NUM_PREDICT)
+        ),
     )
