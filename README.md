@@ -60,7 +60,10 @@ $env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"          # el nombre de `ollama creat
 $env:DATAPILOT_OLLAMA_BASE_URL = "http://localhost:11434"  # otro servidor Ollama, si lo hay
 $env:DATAPILOT_OLLAMA_NUM_PREDICT = "1024"          # tope de tokens de la respuesta; 0 sin tope
 $env:DATAPILOT_OLLAMA_JSON_FORMAT = "0"             # solo si el modelo rinde peor con salida JSON forzada
+$env:DATAPILOT_OLLAMA_THINK = "1"                   # activa el razonamiento de los modelos que piensan
 ```
+
+Los modelos que razonan (p. ej. Qwen 3.5) llegan con el razonamiento apagado: con él activado gastan el tope de tokens pensando y la respuesta llega vacía; si lo activas, sube también `DATAPILOT_OLLAMA_NUM_PREDICT`.
 
 El adaptador pide siempre JSON y lo valida; si un modelo no responde o su salida no cuadra, el informe y el chat vuelven a redactarse solo con el resumen calculado, sin cambiar nada más.
 

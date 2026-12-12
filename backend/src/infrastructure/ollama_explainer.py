@@ -72,15 +72,19 @@ class OllamaExplainer:
         base_url: str,
         json_format: bool = True,
         num_predict: int | None = None,
+        think: bool = False,
         generate: GenerateText | None = None,
     ) -> None:
         self.model = model
         self.base_url = base_url
         # Con format json, Ollama fuerza salida JSON con cualquier modelo
         # local; se puede desactivar para modelos que la soporten peor. El
-        # tope de tokens evita respuestas cortadas a mitad de un JSON.
+        # tope de tokens evita respuestas cortadas a mitad de un JSON y, con
+        # razonamiento apagado, los modelos que piensan no gastan el tope sin
+        # llegar al JSON.
         self.json_format = json_format
         self.num_predict = num_predict
+        self.think = think
         self._generate = generate if generate is not None else self._generate_with_langgraph
 
     def explain(self, request: ExplanationRequest) -> Explanation:
@@ -142,6 +146,7 @@ class OllamaExplainer:
             temperature=0,
             format="json" if self.json_format else None,
             num_predict=self.num_predict,
+            reasoning=self.think,
         )
 
         def call_model(state: ExplanationState) -> dict[str, str]:
