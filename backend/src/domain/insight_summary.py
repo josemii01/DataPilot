@@ -462,6 +462,73 @@ def _skips_intervals(normalized: str, summary: InsightSummary) -> bool:
     return not _mentions(normalized, "intervalo*")
 
 
+# Voces de venta de la pregunta. Con un periodo nombrado alcanzan la cifra del
+# periodo; con una columna nombrada, la suma de esa columna en toda la hoja.
+_VENDER_VERBS = (
+    "vendio*",
+    "vendido*",
+    "vendida*",
+    "vendidas*",
+    "vendieron*",
+    "vendimos*",
+    "vendiendo*",
+    "vendia*",
+)
+_FACTURACION_VERBS = (
+    "facturo*",
+    "facturado*",
+    "facturada*",
+    "facturaron*",
+    "facturamos*",
+    "facturando*",
+)
+_SALE_VERBS = (*_VENDER_VERBS, *_FACTURACION_VERBS)
+
+
+def _guard_sale_measure(evidence_id: str) -> _QuestionGuard:
+    """«Facturó» no se responde con la medida de unidades del periodo."""
+
+    def guard(normalized: str, summary: InsightSummary) -> bool:
+        if not _mentions(normalized, "factur*"):
+            return True
+        figure = find_evidence(summary, evidence_id)
+        return figure is not None and "factur" in normalize_text(figure.label)
+
+    return guard
+
+
+def _sale_period_rule(
+    evidence_id: str, preference: _QuestionGuard
+) -> tuple[tuple[str, ...], _FigureSelector, _QuestionGuard]:
+    """Regla de una cifra por periodo para una pregunta con voz de venta."""
+    return (
+        _SALE_VERBS,
+        lambda item: item.id == evidence_id,
+        _both(
+            _both(preference, _mentions_period),
+            _both(
+                _guard_period_column(evidence_id),
+                _both(_guard_sale_measure(evidence_id), _granularity_matches),
+            ),
+        ),
+    )
+
+
+_SALE_PERIOD_RULES = (
+    _sale_period_rule(
+        "periods.intervals.previous-value",
+        lambda normalized, summary: (
+            _names_previous(normalized, summary)
+            and _mentions(normalized, "intervalo*")
+            and _has_intervals(summary)
+        ),
+    ),
+    _sale_period_rule("periods.intervals.current-value", _prefers_intervals),
+    _sale_period_rule("periods.latest.previous-value", _names_previous),
+    _sale_period_rule("periods.latest.current-value", _prefers_latest),
+)
+
+
 # Un keyword con `*` admite sufijos («duplicad*» cubre «duplicadas»); sin él,
 # exige palabra completa para que «media» no absorba «mediana». El guard, si
 # existe, descarta la regla cuando la pregunta no habla del tipo de dato.
@@ -512,12 +579,20 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     (
         ("variacion absoluta", "absoluta", "cambio absoluto"),
         lambda item: item.id.endswith(".absolute-change"),
-        None,
+        _granularity_matches,
     ),
     (
-        ("variacion*", "cambio*", "porcentaje"),
+        (
+            "variacion*",
+            "varia*",
+            "vario",
+            "cambio*",
+            "cambia*",
+            "porcentaje",
+            "porcentual",
+        ),
         lambda item: item.id.endswith(".percentage-change"),
-        None,
+        _granularity_matches,
     ),
     (
         ("unicos*", "unicas*", "distintos*"),
@@ -535,7 +610,7 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         _skips_intervals,
     ),
     (
-        ("total", "suma"),
+        ("total", "suma", *_SALE_VERBS),
         lambda item: item.id.endswith(".total"),
         _names_total_column,
     ),
@@ -585,6 +660,14 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
             _both(_prefers_latest, _guard_period_column("periods.latest.current-value")),
             _granularity_matches,
         ),
+    ),
+    *_SALE_PERIOD_RULES,
+    (
+        # «Facturó» sin periodo pide la suma de facturación de toda la hoja.
+        _FACTURACION_VERBS,
+        lambda item: item.id.endswith(".total")
+        and "factur" in normalize_text(item.label),
+        lambda normalized, summary: not _mentions_period(normalized, summary),
     ),
 )
 

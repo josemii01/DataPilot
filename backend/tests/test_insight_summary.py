@@ -195,6 +195,76 @@ def test_common_question_variants_get_a_figure(
     assert figure.id == expected_id
 
 
+@pytest.mark.parametrize(
+    ("question", "expected_id"),
+    [
+        (
+            "¿Cuántas unidades se vendieron en el último mes?",
+            "periods.latest.current-value",
+        ),
+        ("¿Cuánto se vendió el último mes?", "periods.latest.current-value"),
+        ("¿Cuántas unidades se vendieron?", "profile.column-3.total"),
+        ("¿Cuánto facturó?", "profile.column-4.total"),
+        ("¿Cuánto varió el último mes?", "periods.latest.percentage-change"),
+        ("¿Cómo varió el último mes?", "periods.latest.percentage-change"),
+    ],
+)
+def test_sale_and_verb_questions_get_the_calculated_figure(
+    sales_summary: InsightSummary, question: str, expected_id: str
+) -> None:
+    figure = figure_for_question(sales_summary, question)
+
+    assert figure is not None
+    assert figure.id == expected_id
+
+
+def test_sale_questions_do_not_take_another_measure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figure_for_question(sales_summary, "¿Cuánto facturó en el último mes?") is None
+    assert figure_for_question(sales_summary, "¿Cuánto se vendió?") is None
+    assert figure_for_question(sales_summary, "¿Cuánto vendimos?") is None
+
+
+def test_variation_naming_a_missing_granularity_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert (
+        figure_for_question(sales_summary, "¿Cuál es la variación porcentual trimestral?")
+        is None
+    )
+    assert figure_for_question(sales_summary, "¿Cuánto cambió el último trimestre?") is None
+
+
+def test_sale_questions_reach_the_interval_figures() -> None:
+    latest_previous = Evidence(
+        "periods.latest.previous-value",
+        "periods",
+        "Suma de unidades del periodo anterior 2026-02",
+        6.0,
+        6.0,
+        motor_label="2026-02",
+    )
+    intervals_current = Evidence(
+        "periods.intervals.current-value",
+        "periods",
+        "Suma de unidades del intervalo actual 2026-01-01..2026-03-31",
+        32.0,
+        32.0,
+        motor_label="2026-01-01..2026-03-31",
+    )
+    summary = InsightSummary("Ventas", "A1:B2", (latest_previous, intervals_current))
+
+    assert (
+        figure_for_question(summary, "¿Cuánto se vendió en el intervalo actual?").id
+        == "periods.intervals.current-value"
+    )
+    assert (
+        figure_for_question(summary, "¿Cuánto se vendió en el periodo anterior?").id
+        == "periods.latest.previous-value"
+    )
+
+
 def test_totals_naming_an_unbacked_thing_get_no_figure(
     sales_summary: InsightSummary,
 ) -> None:

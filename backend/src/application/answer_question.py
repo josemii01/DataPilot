@@ -114,10 +114,7 @@ def _from_summary(
             f"{evidence.label} ({evidence_text(evidence)})"
             for evidence in headlines(summary)
         )
-        answer = (
-            f"El resumen calculado de {summary.sheet_name} "
-            f"no tiene una cifra para esa pregunta. Puedes preguntar por: {listing}."
-        )
+        answer = f"Sobre {summary.sheet_name} puedo responder con estas cifras: {listing}."
         figures = ()
     return ChatAnswer(
         question=question,

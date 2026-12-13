@@ -141,7 +141,7 @@ def test_a_question_without_a_figure_does_not_get_one(
     assert explainer.requests == []  # sin cifra no se llama al modelo
     assert answer.figures == ()
     assert answer.source == SOURCE_SUMMARY
-    assert "Puedes preguntar por:" in answer.answer
+    assert "puedo responder con estas cifras:" in answer.answer
 
 
 def test_a_model_text_with_any_figure_falls_back_without_a_deterministic_figure(
@@ -157,7 +157,7 @@ def test_a_model_text_with_any_figure_falls_back_without_a_deterministic_figure(
 
     assert answer.source == SOURCE_SUMMARY
     assert answer.figures == ()
-    assert "Puedes preguntar por:" in answer.answer
+    assert "puedo responder con estas cifras:" in answer.answer
 
 
 def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
@@ -169,9 +169,36 @@ def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
 
     assert answer.source == SOURCE_SUMMARY
     assert answer.figures == ()
-    assert "Puedes preguntar por:" in answer.answer
+    assert "puedo responder con estas cifras:" in answer.answer
+    assert "no tiene una cifra" not in answer.answer
     assert "Filas de datos de la hoja (6)" in answer.answer
     assert "Celdas vacías (0)" in answer.answer
+
+
+def test_a_natural_sale_question_answers_the_period_sum(
+    sales_summary: InsightSummary,
+) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿Cuántas unidades se vendieron en el último mes?",
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+
+    assert [figure.id for figure in answer.figures] == ["periods.latest.current-value"]
+    assert "Suma de unidades del último periodo 2026-03: 9." in answer.answer
+
+
+def test_a_verb_variation_question_answers_the_percentage_change(
+    sales_summary: InsightSummary,
+) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿Cuánto varió el último mes?",
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+
+    assert [figure.id for figure in answer.figures] == ["periods.latest.percentage-change"]
+    assert "Variación porcentual del último periodo: 50." in answer.answer
 
 
 def test_the_fallback_lists_the_absolute_variation(sales_summary: InsightSummary) -> None:
