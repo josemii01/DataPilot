@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.conftest import make_summary, sales_payload
+
 from src.domain.insight_summary import (
     DATA_INSTRUCTION,
     Evidence,
@@ -179,7 +181,7 @@ def test_totals_naming_an_unbacked_thing_get_no_figure(
         "¿Cuál es el total del libro?",
     ):
         assert figure_for_question(sales_summary, question) is None
-    assert figure_for_question(sales_summary, "¿Cuál es el total?") is not None
+    assert figure_for_question(sales_summary, "¿Cuál es el total?") is None
 
 
 def test_anomaly_method_questions_get_the_method_figure(
@@ -222,9 +224,8 @@ def test_a_period_question_gets_the_period_rows_and_not_the_sheet_rows(
     assert figure_for_question(
         sales_summary, "¿Cuántas filas hay en el último mes?"
     ).id == "periods.latest.current-rows"
-    assert figure_for_question(sales_summary, "¿Cuál es el total del año?").id == (
-        "periods.latest.current-value"
-    )
+    # El resumen está en mes: no hay cifra anual que responde esa pregunta.
+    assert figure_for_question(sales_summary, "¿Cuál es el total del año?") is None
 
 
 @pytest.mark.parametrize(
@@ -361,9 +362,9 @@ def test_a_total_of_a_named_column_answers_the_whole_sheet_sum(
     assert figure is not None
     assert figure.id == "profile.column-4.total"
     assert figure.number == 651.25
-    assert figure_for_question(sales_summary, "¿Cuál es el total?").id == (
-        "periods.latest.current-value"
-    )
+    # Sin columna ni periodo y con dos columnas sumadas, no se elige una: el
+    # respaldo lista los totales disponibles.
+    assert figure_for_question(sales_summary, "¿Cuál es el total?") is None
 
 
 def test_a_period_total_naming_another_column_gets_no_figure(
@@ -415,15 +416,78 @@ def test_a_column_total_naming_a_period_answers_the_period_figure(
     )
 
 
+def test_a_last_month_total_prefers_the_latest_period_over_the_interval() -> None:
+    column_total = Evidence(
+        "profile.column-3.total",
+        "profile",
+        "Suma de unidades en toda la hoja",
+        32.0,
+        32.0,
+    )
+    latest = Evidence(
+        "periods.latest.current-value",
+        "periods",
+        "Suma de unidades del último periodo 2026-03",
+        9.0,
+        9.0,
+        motor_label="2026-03",
+    )
+    intervals = Evidence(
+        "periods.intervals.current-value",
+        "periods",
+        "Suma de unidades del intervalo actual 2026-01-01..2026-03-31",
+        32.0,
+        32.0,
+        motor_label="2026-01-01..2026-03-31",
+    )
+    summary = InsightSummary("Ventas", "A1:B2", (column_total, latest, intervals))
+
+    assert figure_for_question(
+        summary, "¿Cuál es el total de unidades del último mes?"
+    ).id == "periods.latest.current-value"
+    assert figure_for_question(
+        summary, "¿Cuál es el total del intervalo actual?"
+    ).id == "periods.intervals.current-value"
+
+
+def test_a_bare_total_answers_the_only_column_total() -> None:
+    summary = InsightSummary(
+        "Ventas",
+        "A1:B2",
+        (
+            Evidence(
+                "profile.column-3.total",
+                "profile",
+                "Suma de unidades en toda la hoja",
+                32.0,
+                32.0,
+            ),
+        ),
+    )
+
+    assert figure_for_question(summary, "¿Cuál es el total?").id == (
+        "profile.column-3.total"
+    )
+
+
+def test_a_missing_granularity_gets_no_figure() -> None:
+    from src.domain.period_comparison import PeriodGranularity
+
+    quarter = make_summary(sales_payload(), PeriodGranularity.QUARTER)
+
+    assert figure_for_question(quarter, "¿Cuántas filas hay en el último mes?") is None
+    assert figure_for_question(
+        quarter, "¿Cuántas filas hay en el último trimestre?"
+    ).id == "periods.latest.current-rows"
+
+
 def test_the_previous_period_total_answers_a_previous_question(
     sales_summary: InsightSummary,
 ) -> None:
     assert figure_for_question(
         sales_summary, "¿Cuál es el total del periodo anterior?"
     ).id == "periods.latest.previous-value"
-    assert figure_for_question(sales_summary, "¿Cuál es el total?").id == (
-        "periods.latest.current-value"
-    )
+    assert figure_for_question(sales_summary, "¿Cuál es el total?") is None
 
 
 def test_the_motor_period_can_be_mentioned() -> None:

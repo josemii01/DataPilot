@@ -317,6 +317,50 @@ def _names_previous(normalized: str, summary: InsightSummary) -> bool:
     )
 
 
+_LAST_PERIOD_WORDS = (
+    "ultimo mes",
+    "ultimo trimestre",
+    "ultimo ano",
+    "mes actual",
+    "trimestre actual",
+    "ano actual",
+)
+
+
+def _names_last_period(normalized: str) -> bool:
+    """La pregunta nombra el último mes, trimestre o año del calendario."""
+    return any(_mentions(normalized, keyword) for keyword in _LAST_PERIOD_WORDS)
+
+
+def _granularity_available(summary: InsightSummary) -> set[str]:
+    """Granularidades que el resumen puede responder, según sus periodos."""
+    grains: set[str] = set()
+    for evidence in summary.evidence:
+        motor = evidence.motor_label or ""
+        if re.search(r"\d{4}-Q[1-4]", motor):
+            grains.add("trimestre")
+        elif re.search(r"\d{4}-\d{2}(?!-\d{2})", motor):
+            grains.add("mes")
+        elif re.fullmatch(r"\d{4}", motor):
+            grains.add("ano")
+    return grains
+
+
+def _granularity_matches(normalized: str, summary: InsightSummary) -> bool:
+    """La granularidad nombrada existe en el resumen; si no, no hay cifra."""
+    named = {grain for grain in ("mes", "trimestre", "ano") if _mentions(normalized, grain)}
+    if not named:
+        return True
+    return bool(named & _granularity_available(summary))
+
+
+def _bare_total(normalized: str, summary: InsightSummary) -> bool:
+    """«El total» sin columna ni periodo pide la suma de la hoja."""
+    if _mentions_period(normalized, summary) or _names_last_period(normalized):
+        return False
+    return not _named_column(normalized, summary)
+
+
 def _names_total_column(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta pide la suma de una columna sin mirar a un periodo.
 
@@ -345,6 +389,8 @@ def _prefers_intervals(normalized: str, summary: InsightSummary) -> bool:
     Con los intervalos a la vista en el panel, un «total» sin más responde con
     ellos; nombrar el último periodo o el anterior los deja fuera.
     """
+    if _names_last_period(normalized):
+        return False
     if _mentions(normalized, "ultimo periodo"):
         return False
     if _mentions(normalized, "periodo*"):
@@ -356,6 +402,8 @@ def _prefers_intervals(normalized: str, summary: InsightSummary) -> bool:
 
 def _prefers_latest(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta prefiere el último periodo del calendario."""
+    if _names_last_period(normalized):
+        return True
     if _names_previous(normalized, summary):
         return False
     return not _prefers_intervals(normalized, summary)
@@ -469,7 +517,11 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         lambda item: item.id.endswith(".unique-count"),
         None,
     ),
-    (("filas*",), lambda item: item.id.endswith("-rows"), _mentions_period),
+    (
+        ("filas*",),
+        lambda item: item.id.endswith("-rows"),
+        _both(_mentions_period, _granularity_matches),
+    ),
     (("filas*",), lambda item: item.id == "profile.row-count", _skips_intervals),
     (
         ("total", "suma"),
@@ -477,31 +529,51 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         _names_total_column,
     ),
     (
+        ("total",),
+        lambda item: item.id.endswith(".total"),
+        _bare_total,
+    ),
+    (
         ("total", "suma"),
         lambda item: item.id == "periods.intervals.previous-value",
         _both(
-            lambda normalized, summary: (
-                _names_previous(normalized, summary)
-                and _mentions(normalized, "intervalo*")
-                and _has_intervals(summary)
+            _both(
+                lambda normalized, summary: (
+                    _names_previous(normalized, summary)
+                    and _mentions(normalized, "intervalo*")
+                    and _has_intervals(summary)
+                ),
+                _guard_period_column("periods.intervals.previous-value"),
             ),
-            _guard_period_column("periods.intervals.previous-value"),
+            _granularity_matches,
         ),
     ),
     (
         ("total", "suma"),
         lambda item: item.id == "periods.intervals.current-value",
-        _both(_prefers_intervals, _guard_period_column("periods.intervals.current-value")),
+        _both(
+            _both(
+                _prefers_intervals,
+                _guard_period_column("periods.intervals.current-value"),
+            ),
+            _granularity_matches,
+        ),
     ),
     (
         ("total", "suma"),
         lambda item: item.id == "periods.latest.previous-value",
-        _both(_names_previous, _guard_period_column("periods.latest.previous-value")),
+        _both(
+            _both(_names_previous, _guard_period_column("periods.latest.previous-value")),
+            _granularity_matches,
+        ),
     ),
     (
         ("total", "suma"),
         lambda item: item.id == "periods.latest.current-value",
-        _both(_prefers_latest, _guard_period_column("periods.latest.current-value")),
+        _both(
+            _both(_prefers_latest, _guard_period_column("periods.latest.current-value")),
+            _granularity_matches,
+        ),
     ),
 )
 
