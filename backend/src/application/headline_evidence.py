@@ -1,7 +1,7 @@
 """Titulares del resumen para el informe y el chat de respaldo.
 
 El respaldo sin modelo no puede volcar las treinta y tantas evidencias: elige
-las dos primeras de cada origen, empezando por la estadística que mejor
+las tres primeras de cada origen, empezando por la estadística que mejor
 resume el origen (la media del perfil, la variación de los periodos, el
 recuento de anomalías).
 """

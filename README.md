@@ -104,4 +104,4 @@ Documentación del paquete: [delivery-workflow](https://github.com/venturars/del
 
 ## Licencia
 
-Pendiente de definir por el titular del repositorio.
+MIT; el texto está en [LICENSE](LICENSE) y coincide con la declaración de `add-in/package.json`.

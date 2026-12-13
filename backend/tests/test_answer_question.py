@@ -34,6 +34,18 @@ def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary)
     assert request.figure == find_evidence(sales_summary, "quality.empty-cell")
 
 
+def test_a_question_asking_for_two_statistics_gets_an_explicit_notice(
+    sales_summary: InsightSummary,
+) -> None:
+    explainer = RecordingExplain(Explanation(text="La media es 5,33 y la mediana es 4,50."))
+
+    answer = answer_question(sales_summary, "¿Cuál es la media de unidades y la mediana?", explainer)
+
+    assert explainer.requests == []
+    assert "Solo respondo a una cifra por pregunta" in answer.answer
+    assert answer.figures == ()
+
+
 def test_the_chat_rejects_a_variation_with_the_direction_inverted(
     sales_summary: InsightSummary,
 ) -> None:
@@ -126,7 +138,7 @@ def test_a_question_without_a_figure_does_not_get_one(
 
     answer = answer_question(sales_summary, "¿Qué contiene el resumen?", explainer)
 
-    assert explainer.requests[0].figure is None
+    assert explainer.requests == []  # sin cifra no se llama al modelo
     assert answer.figures == ()
     assert answer.source == SOURCE_SUMMARY
     assert "Puedes preguntar por:" in answer.answer
@@ -158,7 +170,7 @@ def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
     assert answer.source == SOURCE_SUMMARY
     assert answer.figures == ()
     assert "Puedes preguntar por:" in answer.answer
-    assert "Filas de la hoja (7)" in answer.answer
+    assert "Filas de datos de la hoja (6)" in answer.answer
     assert "Celdas vacías (0)" in answer.answer
 
 

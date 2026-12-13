@@ -8,6 +8,7 @@ con los datos del resumen: las cifras siguen siendo las que calculó Python.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Callable
 
@@ -30,6 +31,8 @@ from src.domain.insight_summary import (
     figures_match_evidence,
     has_causal_language,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -60,11 +63,19 @@ def explain_results(summary: InsightSummary, explain: Explain) -> InsightsReport
         explanation = explain.explain(
             ExplanationRequest(summary=summary, kind="report")
         )
-    except ExplanationUnavailable:
+    except ExplanationUnavailable as error:
+        logger.warning("modelo no disponible, respaldo del resumen: %s", error)
         return _from_summary(summary)
 
     proposed = explanation.insights
-    valid = tuple(item for item in proposed if _is_valid(item, summary))
+    reasons = [
+        (item, _validation_reason(item, summary))
+        for item in proposed
+    ]
+    valid = tuple(item for item, reason in reasons if reason is None)
+    for item, reason in reasons:
+        if reason is not None:
+            logger.info("conclusión del modelo rechazada (%s)", reason)
     if not valid:
         return _from_summary(summary)
 
@@ -80,20 +91,23 @@ def explain_results(summary: InsightSummary, explain: Explain) -> InsightsReport
     )
 
 
-def _is_valid(item: ProposedInsight, summary: InsightSummary) -> bool:
+def _validation_reason(item: ProposedInsight, summary: InsightSummary) -> str | None:
+    """Motivo por el que se descarta una conclusión del modelo, o nada si vale."""
     if item.text.strip() == "" or not item.evidence_ids:
-        return False
+        return "vacía"
     index = evidence_index(summary)
     if any(evidence_id not in index for evidence_id in item.evidence_ids):
-        return False
+        return "evidencia"
     if has_causal_language(item.text):
-        return False
+        return "causa"
     cited = tuple(index[evidence_id] for evidence_id in item.evidence_ids)
     if not any(figure_in_text(item.text, evidence) for evidence in cited):
-        return False
+        return "cifra"
     if not direction_matches(item.text, cited):
-        return False
-    return figures_match_evidence(item.text, item.evidence_ids, summary)
+        return "dirección"
+    if not figures_match_evidence(item.text, item.evidence_ids, summary):
+        return "cifra"
+    return None
 
 
 def _from_summary(summary: InsightSummary) -> InsightsReport:

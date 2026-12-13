@@ -53,6 +53,7 @@ COMPARISON_LABELS = {
 }
 
 NO_COLUMN_NAME = "sin encabezado"
+HEADER_ROW_COUNT = 1
 
 BuildSummary = Callable[
     [SheetProfile, SheetQuality, SheetPeriodComparison, SheetAnomalies, int],
@@ -70,7 +71,12 @@ def build_summary(
     """Compone las evidencias de los cuatro análisis en orden estable."""
     evidence: list[Evidence] = []
     evidence.append(
-        _number("profile.row-count", "profile", "Filas de la hoja", float(row_count))
+        _number(
+            "profile.row-count",
+            "profile",
+            "Filas de datos de la hoja",
+            float(max(row_count - HEADER_ROW_COUNT, 0)),
+        )
     )
     evidence.extend(_profile_evidence(profile.columns))
     evidence.extend(_quality_evidence(quality))

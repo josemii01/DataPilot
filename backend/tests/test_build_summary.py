@@ -56,7 +56,7 @@ def test_the_evidence_values_are_the_calculated_ones(sales_summary: InsightSumma
 def test_the_summary_has_the_row_count_and_spanish_period_labels(
     sales_summary: InsightSummary,
 ) -> None:
-    assert find_evidence(sales_summary, "profile.row-count").number == 7
+    assert find_evidence(sales_summary, "profile.row-count").number == 6
     labels = {evidence.id: evidence.label for evidence in sales_summary.evidence}
     assert labels["periods.latest.current-value"] == (
         "Suma de unidades del último periodo 2026-03"

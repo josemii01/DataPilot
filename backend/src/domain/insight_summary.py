@@ -195,7 +195,12 @@ def figures_match_evidence(
 
 
 def has_causal_language(text: str) -> bool:
-    """El texto afirma una causa, algo que el resumen calculado no establece."""
+    """Defensa en profundidad contra afirmaciones causales en el texto del modelo.
+
+    Es una heurística por palabras: reduce las causas habituales, no garantiza
+    que no aparezca ninguna. La respuesta se limita al resumen calculado, así
+    que una causa que no esté en él no aporta ninguna cifra.
+    """
     return _CAUSAL_PATTERN.search(normalize_text(text)) is not None
 
 
@@ -286,7 +291,9 @@ def _names_unbacked_word(words: set[str], summary: InsightSummary) -> bool:
     """La pregunta nombra algo que no aparece en ninguna etiqueta del resumen."""
     label_words: set[str] = set()
     for evidence in summary.evidence:
-        label_words.update(_WORD_PATTERN.findall(normalize_text(evidence.label)))
+        label_words.update(
+            _stem(word) for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+        )
     return any(word not in label_words for word in words)
 
 
@@ -490,10 +497,10 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     (("anomal*", "atip*"), lambda item: item.id == "anomalies.count", None),
     (("mediana",), lambda item: item.id.endswith(".median"), None),
     (("media", "promedio"), lambda item: item.id.endswith(".mean"), None),
-    (("minimo", "minima"), lambda item: item.id.endswith(".min"), None),
-    (("maximo", "maxima"), lambda item: item.id.endswith(".max"), None),
+    (("minimo", "minima", "menor"), lambda item: item.id.endswith(".min"), None),
+    (("maximo", "maxima", "mayor"), lambda item: item.id.endswith(".max"), None),
     (("desviacion*",), lambda item: item.id.endswith(".std"), None),
-    (("vacio*", "vacia*", "nulo*"), lambda item: item.id == "quality.empty-cell", None),
+    (("vacio*", "vacia*", "nulo*", "blanco*"), lambda item: item.id == "quality.empty-cell", None),
     (("duplicad*",), lambda item: item.id == "quality.duplicate-row", None),
     (("error*",), lambda item: item.id == "quality.excel-error", None),
     (("tipo*", "incorrect*"), lambda item: item.id == "quality.wrong-type", None),
@@ -518,11 +525,15 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         None,
     ),
     (
-        ("filas*",),
+        ("filas*", "registro*"),
         lambda item: item.id.endswith("-rows"),
         _both(_mentions_period, _granularity_matches),
     ),
-    (("filas*",), lambda item: item.id == "profile.row-count", _skips_intervals),
+    (
+        ("filas*", "registro*"),
+        lambda item: item.id == "profile.row-count",
+        _skips_intervals,
+    ),
     (
         ("total", "suma"),
         lambda item: item.id.endswith(".total"),
@@ -607,21 +618,26 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
             for word in _WORD_PATTERN.findall(keyword[:-1] if keyword.endswith("*") else keyword)
         }
         excluded.update(_GENERIC_LABEL_WORDS)
-        words = {
+        question_words = [
             word
             for word in _WORD_PATTERN.findall(normalized)
             if len(word) >= 3 and word not in excluded
-        }
+        ]
+        # La palabra completa que casó con el keyword tampoco sirve de marcador
+        # («duplicados» no está en «Filas duplicadas»).
+        excluded.update(
+            word
+            for word in question_words
+            if any(_word_matches(word, keyword) for keyword in keywords)
+        )
+        words = {_stem(word) for word in question_words if word not in excluded}
 
         def score(candidate: tuple[int, Evidence]) -> tuple[int, int]:
-            return (
-                sum(
-                    1
-                    for word in words
-                    if word in normalize_text(candidate[1].label)
-                ),
-                -candidate[0],
-            )
+            label_words = {
+                _stem(word)
+                for word in _WORD_PATTERN.findall(normalize_text(candidate[1].label))
+            }
+            return (sum(1 for word in words if word in label_words), -candidate[0])
 
         best = max(candidates, key=score)
         if score(best)[0] == 0:
@@ -652,7 +668,9 @@ def _names_other_evidence(
     for evidence in summary.evidence:
         if evidence.id in candidate_ids:
             continue
-        label_words = _WORD_PATTERN.findall(normalize_text(evidence.label))
+        label_words = {
+            _stem(word) for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+        }
         if any(word in label_words for word in words):
             return True
     return False
@@ -689,6 +707,49 @@ def _mentions(normalized: str, keyword: str) -> bool:
     else:
         pattern = rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])"
     return re.search(pattern, normalized) is not None
+
+
+def _word_matches(word: str, keyword: str) -> bool:
+    """Una palabra de la pregunta casó con un keyword de la regla."""
+    if keyword.endswith("*"):
+        return word.startswith(keyword[:-1]) and " " not in keyword
+    return word == keyword
+
+
+def _stem(word: str) -> str:
+    """Raíz mínima para tolerar singular y plural sin dependencias."""
+    for suffix in ("es", "s"):
+        if word.endswith(suffix) and len(word) > len(suffix) + 2:
+            return word[: -len(suffix)]
+    return word
+
+
+_FIGURE_WORD_GROUPS = (
+    ("media", "promedio"),
+    ("mediana",),
+    ("minimo", "minima", "menor"),
+    ("maximo", "maxima", "mayor"),
+    ("desviacion",),
+    ("variacion", "porcentaje"),
+    ("total", "suma"),
+    ("filas", "registro"),
+    ("unicos", "unicas", "distintos"),
+    ("vacio", "vacia", "nulo", "blanco"),
+    ("duplicad",),
+    ("error",),
+    ("anomal", "atip"),
+)
+
+
+def asks_multiple_figures(question: str) -> bool:
+    """La pregunta pide más de una estadística de golpe (media y mediana…)."""
+    normalized = normalize_text(question)
+    statistic_groups = _FIGURE_WORD_GROUPS[:7]
+    return sum(
+        1
+        for group in statistic_groups
+        if any(_mentions(normalized, keyword) for keyword in group)
+    ) > 1
 
 
 def as_data_text(text: str) -> str:

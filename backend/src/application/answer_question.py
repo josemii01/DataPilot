@@ -7,7 +7,10 @@ se compone con la cifra calculada y su fuente. El modelo nunca ve las filas.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
+
+logger = logging.getLogger(__name__)
 
 from src.application.headline_evidence import headlines
 from src.domain.explanation import ExplanationRequest, ExplanationUnavailable, Explain
@@ -16,6 +19,7 @@ from src.domain.insight_summary import (
     SOURCE_SUMMARY,
     Evidence,
     InsightSummary,
+    asks_multiple_figures,
     evidence_text,
     direction_matches,
     figure_for_question,
@@ -47,6 +51,21 @@ def answer_question(
 ) -> ChatAnswer:
     """Responde con una cifra del resumen y una explicación verificada."""
     figure = figure_for_question(summary, question)
+    if asks_multiple_figures(question):
+        return ChatAnswer(
+            question=question,
+            answer=(
+                "Solo respondo a una cifra por pregunta. Formula cada estadística "
+                "por separado; el resumen calculado tiene todas."
+            ),
+            figures=(),
+            source=SOURCE_SUMMARY,
+        )
+    if figure is None:
+        # Sin cifra determinista no se llama al modelo: solo se desperdiciaría
+        # una generación para descartar su salida.
+        logger.info("sin cifra determinista; respuesta desde el resumen, sin modelo")
+        return _from_summary(summary, question, None)
     try:
         explanation = explain.explain(
             ExplanationRequest(
@@ -56,29 +75,25 @@ def answer_question(
                 figure=figure,
             )
         )
-    except ExplanationUnavailable:
+    except ExplanationUnavailable as error:
+        logger.warning("modelo no disponible, respaldo del resumen: %s", error)
         return _from_summary(summary, question, figure)
 
     text = explanation.text.strip()
-    cited = (figure,) if figure is not None else ()
-    # Sin cifra determinista no se publica una opinión del modelo: la respuesta
-    # sale del resumen calculado, que orienta sobre qué se puede preguntar.
-    if figure is None:
-        return _from_summary(summary, question, None)
-    figures_ok = figures_match_evidence(text, (figure.id,), summary)
     if (
         text == ""
         or has_causal_language(text)
-        or not figures_ok
-        or not direction_matches(text, cited)
+        or not figures_match_evidence(text, (figure.id,), summary)
+        or not direction_matches(text, (figure,))
         or not figure_in_text(text, figure)
     ):
+        logger.info("salida del modelo rechazada, respaldo del resumen")
         return _from_summary(summary, question, figure)
 
     return ChatAnswer(
         question=question,
         answer=text,
-        figures=(figure,) if figure is not None else (),
+        figures=(figure,),
         source=SOURCE_MODEL,
     )
 

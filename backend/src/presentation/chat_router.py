@@ -1,8 +1,9 @@
 """Ruta HTTP del chat sobre el resumen calculado.
 
 Valida la pregunta y la forma del payload de siete campos, y traduce la
-respuesta a JSON. El resumen se construye en la capa de aplicación: la petición
-no se marcha a las filas de la hoja ni el modelo recibe el libro.
+respuesta a JSON. La capa de aplicación construye el resumen con la
+granularidad y los intervalos pedidos; ni el router ni el modelo reciben las
+filas de la hoja.
 """
 
 from __future__ import annotations

@@ -15,6 +15,8 @@ Sin esas rutas uvicorn sirve HTTP; ninguna clave vive en el repositorio.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -86,11 +88,13 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         )
     )
 
+    @lru_cache(maxsize=8)
     def summarize(
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
     ) -> InsightSummary:
+        """Resume una vez por hoja y configuración; el resumen no tiene filas."""
         return summarize_sheet(
             payload, granularity, intervals, profile, quality, compare, detect
         )

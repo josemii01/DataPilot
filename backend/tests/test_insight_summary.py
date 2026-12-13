@@ -172,6 +172,29 @@ def test_the_totals_cover_the_previous_period_and_the_previous_interval() -> Non
     )
 
 
+@pytest.mark.parametrize(
+    ("question", "expected_id"),
+    [
+        ("¿Cuántos duplicados hay?", "quality.duplicate-row"),
+        ("¿Cuántos nulos hay?", "quality.empty-cell"),
+        ("¿Cuántos vacíos hay?", "quality.empty-cell"),
+        ("¿Cuántos atípicos hay?", "anomalies.count"),
+        ("¿Cuántas celdas en blanco hay?", "quality.empty-cell"),
+        ("¿Cuántos productos distintos hay?", "profile.column-1.unique-count"),
+        ("¿Cuántos registros hay?", "profile.row-count"),
+        ("¿Cuál es la mayor facturación?", "profile.column-4.max"),
+        ("¿Cuál es la menor facturación?", "profile.column-4.min"),
+    ],
+)
+def test_common_question_variants_get_a_figure(
+    sales_summary: InsightSummary, question: str, expected_id: str
+) -> None:
+    figure = figure_for_question(sales_summary, question)
+
+    assert figure is not None
+    assert figure.id == expected_id
+
+
 def test_totals_naming_an_unbacked_thing_get_no_figure(
     sales_summary: InsightSummary,
 ) -> None:
