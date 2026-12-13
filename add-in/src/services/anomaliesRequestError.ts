@@ -1,4 +1,4 @@
-export type AnomaliesRequestErrorKind = "backend-unreachable";
+export type AnomaliesRequestErrorKind = "backend-unreachable" | "invalid-request";
 
 export class AnomaliesRequestError extends Error {
   readonly kind: AnomaliesRequestErrorKind;
