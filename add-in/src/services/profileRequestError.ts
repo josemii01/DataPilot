@@ -1,4 +1,4 @@
-export type ProfileRequestErrorKind = "backend-unreachable";
+export type ProfileRequestErrorKind = "backend-unreachable" | "invalid-request";
 
 export class ProfileRequestError extends Error {
   readonly kind: ProfileRequestErrorKind;

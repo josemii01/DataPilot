@@ -87,11 +87,14 @@ describe("httpDetectAnomalies", () => {
 
     expect(ANOMALIES_ENDPOINT).toBe("https://localhost:8000/anomalies");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(ANOMALIES_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      ANOMALIES_ENDPOINT,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      })
+    );
     expect(Object.keys(request).sort()).toEqual([
       "address",
       "columnCount",

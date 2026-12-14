@@ -1,32 +1,11 @@
 import type { ComparePeriods } from "../services/comparePeriods";
 import { PeriodsRequestError } from "../services/periodsRequestError";
 import type { ComparePeriodsRequest, SheetPeriodComparison } from "../shared/sheetPeriods";
+import { BACKEND_URL, postJson } from "./postJson";
 
-/* global fetch, Response */
-
-export const PERIODS_ENDPOINT = "https://localhost:8000/periods";
+export const PERIODS_ENDPOINT = `${BACKEND_URL}/periods`;
 
 export const httpComparePeriods: ComparePeriods = async (
   request: ComparePeriodsRequest
-): Promise<SheetPeriodComparison> => {
-  let response: Response;
-  try {
-    response = await fetch(PERIODS_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
-  } catch (error) {
-    throw new PeriodsRequestError("backend-unreachable", error);
-  }
-
-  if (!response.ok) {
-    throw new PeriodsRequestError("backend-unreachable");
-  }
-
-  try {
-    return (await response.json()) as SheetPeriodComparison;
-  } catch (error) {
-    throw new PeriodsRequestError("backend-unreachable", error);
-  }
-};
+): Promise<SheetPeriodComparison> =>
+  postJson("/periods", request, (kind, cause) => new PeriodsRequestError(kind, cause));

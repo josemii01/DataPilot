@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Callable
+
 from src.application.sheet_payload import SheetPayload
 from src.domain.column_type import (
     ColumnType,
@@ -58,6 +60,9 @@ class SheetQuality:
     address: str
     summary: Mapping[str, int]
     issues: tuple[QualityIssue, ...]
+
+
+DiagnoseQuality = Callable[[SheetPayload], SheetQuality]
 
 
 def diagnose_quality(payload: SheetPayload, date_text: DateTextParser) -> SheetQuality:

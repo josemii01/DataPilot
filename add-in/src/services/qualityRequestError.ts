@@ -1,4 +1,4 @@
-export type QualityRequestErrorKind = "backend-unreachable";
+export type QualityRequestErrorKind = "backend-unreachable" | "invalid-request";
 
 export class QualityRequestError extends Error {
   readonly kind: QualityRequestErrorKind;

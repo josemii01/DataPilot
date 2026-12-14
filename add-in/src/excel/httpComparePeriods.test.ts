@@ -97,11 +97,14 @@ describe("httpComparePeriods", () => {
 
     expect(PERIODS_ENDPOINT).toBe("https://localhost:8000/periods");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(PERIODS_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      PERIODS_ENDPOINT,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      })
+    );
     expect(Object.keys(request).sort()).toEqual([
       "address",
       "columnCount",
@@ -134,11 +137,14 @@ describe("httpComparePeriods", () => {
 
     await httpComparePeriods(request);
 
-    expect(fetchMock).toHaveBeenCalledWith(PERIODS_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(request),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      PERIODS_ENDPOINT,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      })
+    );
     expect(request.intervals).toBeNull();
   });
 

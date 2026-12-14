@@ -7,11 +7,15 @@ import { httpProfileSheet } from "../excel/httpProfileSheet";
 import { httpDiagnoseQuality } from "../excel/httpDiagnoseQuality";
 import { httpDetectAnomalies } from "../excel/httpDetectAnomalies";
 import { httpComparePeriods } from "../excel/httpComparePeriods";
+import { httpExplainInsights } from "../excel/httpExplainInsights";
+import { httpAskQuestion } from "../excel/httpAskQuestion";
 import { findActiveSheet } from "../services/findActiveSheet";
 import { profileSheet } from "../services/profileSheet";
 import { diagnoseQuality } from "../services/diagnoseQuality";
 import { detectAnomalies } from "../services/detectAnomalies";
 import { comparePeriods } from "../services/comparePeriods";
+import { explainInsights } from "../services/explainInsights";
+import { askQuestion } from "../services/askQuestion";
 import type { ComparePeriodsOptions } from "../services/comparePeriods";
 import type { SheetPayload } from "../shared/sheetPayload";
 
@@ -30,6 +34,12 @@ const requestAnomalies = (payload: SheetPayload) => detectAnomalies(httpDetectAn
 const requestPeriods = (payload: SheetPayload, options: ComparePeriodsOptions) =>
   comparePeriods(httpComparePeriods, payload, options);
 
+const requestInsights = (payload: SheetPayload, options?: ComparePeriodsOptions) =>
+  explainInsights(httpExplainInsights, payload, options?.granularity, options?.intervals ?? null);
+
+const requestChat = (payload: SheetPayload, question: string, options?: ComparePeriodsOptions) =>
+  askQuestion(httpAskQuestion, payload, question, options?.granularity, options?.intervals ?? null);
+
 const rootElement: HTMLElement | null = document.getElementById("container");
 const root = rootElement ? createRoot(rootElement) : undefined;
 
@@ -41,6 +51,8 @@ const render = (
     diagnoseQuality: typeof requestQuality;
     detectAnomalies: typeof requestAnomalies;
     comparePeriods: typeof requestPeriods;
+    explainInsights: typeof requestInsights;
+    askQuestion: typeof requestChat;
   }>
 ) => {
   root?.render(
@@ -52,6 +64,8 @@ const render = (
         diagnoseQuality={requestQuality}
         detectAnomalies={requestAnomalies}
         comparePeriods={requestPeriods}
+        explainInsights={requestInsights}
+        askQuestion={requestChat}
       />
     </FluentProvider>
   );

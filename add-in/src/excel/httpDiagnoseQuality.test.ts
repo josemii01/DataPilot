@@ -94,11 +94,14 @@ describe("httpDiagnoseQuality", () => {
 
     expect(QUALITY_ENDPOINT).toBe("https://localhost:8000/quality");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith(QUALITY_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      QUALITY_ENDPOINT,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+    );
     expect(Object.keys(payload).sort()).toEqual([
       "address",
       "columnCount",
