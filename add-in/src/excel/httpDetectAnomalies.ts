@@ -11,6 +11,6 @@ export const httpDetectAnomalies: DetectAnomalies = async (
 ): Promise<SheetAnomalies> =>
   postJson(
     "/anomalies",
-    { ...withoutFormulas(request), hasHeader: request.hasHeader },
+    { ...withoutFormulas(request) },
     (kind, cause) => new AnomaliesRequestError(kind, cause)
   );

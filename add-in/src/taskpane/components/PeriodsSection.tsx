@@ -34,6 +34,7 @@ export type PeriodsStatus = "idle" | "requesting" | "ready" | "backend-unreachab
 
 interface PeriodsSectionProps {
   payload: SheetPayload;
+  hasHeader?: boolean;
   comparison: SheetPeriodComparison | null;
   status: PeriodsStatus;
   onCompare: (options: ComparePeriodsOptions) => void;
@@ -102,7 +103,7 @@ function emptyReason(comparison: SheetPeriodComparison): string {
 
 const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProps) => {
   const styles = useStyles();
-  const { payload, comparison, status, onCompare, onRetry } = props;
+  const { payload, hasHeader, comparison, status, onCompare, onRetry } = props;
   const [granularity, setGranularity] = React.useState<PeriodGranularity>("month");
   const [currentStart, setCurrentStart] = React.useState("");
   const [currentEnd, setCurrentEnd] = React.useState("");
@@ -127,7 +128,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
 
   React.useEffect(() => {
     onCompareRef.current({ granularity, intervals: requestedIntervalsRef.current });
-  }, [granularity, payload]);
+  }, [granularity, payload, hasHeader]);
 
   const intervals: PeriodIntervals | null =
     currentStart !== "" && currentEnd !== "" && previousStart !== "" && previousEnd !== ""
@@ -156,9 +157,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           <Select
             id="periods-granularity"
             value={granularity}
-            onChange={(_, event) =>
-              setGranularity(event.value as PeriodGranularity)
-            }
+            onChange={(_, event) => setGranularity(event.value as PeriodGranularity)}
           >
             {PERIOD_GRANULARITIES.map((name) => (
               <option key={name} value={name}>

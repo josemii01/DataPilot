@@ -219,6 +219,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     () => (payload ? detectHeader(payload) : "none"),
     [payload]
   );
+  const headerPending = headerState === "ambiguous" && headerAnswer === null;
   const showsHeader = headerState === "certain" || headerAnswer === "header";
   const comparePeriodsWithHeader = React.useCallback(
     (requestPayload: SheetPayload, options: ComparePeriodsOptions) =>
@@ -336,10 +337,14 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     if (status !== "read" || payload === null) {
       return;
     }
-    if (headerState === "ambiguous" && headerAnswer === null) {
+    if (headerPending) {
       return;
     }
     const hasHeader = headerState === "certain" || headerAnswer === "header";
+    // Cambiar la decisión de encabezado invalida informe y chat calculados con
+    // el valor anterior.
+    clearInsights();
+    clearChat();
     void requestProfile(payload, hasHeader);
     void requestQuality(payload, hasHeader);
     void requestAnomalies(payload, hasHeader);
@@ -348,9 +353,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     payload,
     headerState,
     headerAnswer,
+    headerPending,
     requestProfile,
     requestQuality,
     requestAnomalies,
+    clearInsights,
+    clearChat,
   ]);
 
   const table = React.useMemo(() => (payload ? findSheetTable(payload) : null), [payload]);
@@ -546,6 +554,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             {payload ? (
               <PeriodsSection
                 payload={payload}
+                hasHeader={showsHeader}
                 comparison={periods.comparison}
                 status={periods.status}
                 onCompare={comparePeriodsSection}
@@ -569,6 +578,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               answer={chat.answer}
               status={chat.status}
               question={chat.question}
+              disabled={headerPending}
               onQuestionChange={chat.setQuestion}
               onAsk={() => {
                 const question = chat.question.trim();

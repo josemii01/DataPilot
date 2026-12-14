@@ -85,6 +85,55 @@ describe("PeriodsSection", () => {
     expect(onCompare).toHaveBeenLastCalledWith({ granularity: "year", intervals: null });
   });
 
+  // RF-01 / escenario 1: al confirmar «Sí, es encabezado», App pasa otro
+  // valor de `hasHeader` y la comparación se relanza con el valor nuevo.
+  it("relanza la comparación cuando cambia hasHeader", () => {
+    const onCompare = vi.fn();
+    const payload = makePayload();
+    const { rerender } = render(
+      <PeriodsSection
+        payload={payload}
+        hasHeader={false}
+        comparison={null}
+        status="idle"
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onCompare).toHaveBeenLastCalledWith({ granularity: "month", intervals: null });
+
+    rerender(
+      <PeriodsSection
+        payload={payload}
+        hasHeader={true}
+        comparison={null}
+        status="idle"
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).toHaveBeenCalledTimes(2);
+    expect(onCompare).toHaveBeenLastCalledWith({ granularity: "month", intervals: null });
+
+    // Con la misma hoja y el mismo `hasHeader`, un `onCompare` nuevo (por
+    // identidad) no vuelve a pedir la comparación.
+    rerender(
+      <PeriodsSection
+        payload={payload}
+        hasHeader={true}
+        comparison={null}
+        status="idle"
+        onCompare={(options) => onCompare(options)}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).toHaveBeenCalledTimes(2);
+  });
+
   it("vuelve a comparar cuando cambia la hoja", () => {
     const onCompare = vi.fn();
     const { rerender } = render(
