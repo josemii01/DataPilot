@@ -60,15 +60,19 @@ describe("generateChartData", () => {
       ],
     });
 
-    const pie = generateChartData(payload, { type: "pie", categoryColumn: 1 });
+    const pie = generateChartData(payload, {
+      type: "pie",
+      categoryColumn: 1,
+      measureColumn: 2,
+    });
     expect(pie).toEqual({
       type: "pie",
-      seriesName: "Filas",
+      seriesName: "unidades",
       shown: 2,
       total: 2,
       slices: [
-        { category: "Teclado", count: 2 },
-        { category: "Ratón", count: 2 },
+        { category: "Teclado", value: 5 },
+        { category: "Ratón", value: 12.5 },
       ],
     });
 
@@ -81,26 +85,25 @@ describe("generateChartData", () => {
       shown: 4,
       total: 4,
       points: [
-        { x: "2026-01-03", y: 0 },
-        { x: "2026-01-10", y: 2.5 },
-        { x: "2026-01-17", y: 5 },
-        { x: "2026-01-24", y: 10 },
+        { x: "2026-01-03", y: 0, time: Date.UTC(2026, 0, 3) },
+        { x: "2026-01-10", y: 2.5, time: Date.UTC(2026, 0, 10) },
+        { x: "2026-01-17", y: 5, time: Date.UTC(2026, 0, 17) },
+        { x: "2026-01-24", y: 10, time: Date.UTC(2026, 0, 24) },
       ],
     });
 
-    const histogramCounts = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     const histogram = generateChartData(payload, { type: "histogram", valueColumn: 2 });
     expect(histogram).toEqual({
       type: "histogram",
       xLabel: "unidades",
       yLabel: "Frecuencia",
       seriesName: "Frecuencia",
-      shown: HISTOGRAM_INTERVALS,
-      total: HISTOGRAM_INTERVALS,
-      intervals: histogramCounts.map((count, index) => ({
-        from: 0.5 * index,
-        to: index === histogramCounts.length - 1 ? 10 : 0.5 * (index + 1),
-        count,
+      shown: 4,
+      total: 4,
+      intervals: [0, 1, 2, 3].map((index) => ({
+        from: 2.5 * index,
+        to: index === 3 ? 10 : 2.5 * (index + 1),
+        count: 1,
       })),
     });
 
@@ -133,9 +136,12 @@ describe("generateChartData", () => {
     expect(HISTOGRAM_INTERVALS).toBe(20);
     expect(PIE_MAX_CATEGORIES).toBe(6);
 
+    const dates = Array.from({ length: 250 }, (_, index) =>
+      new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10)
+    );
     const wideValues: SheetCellValue[][] = [["fecha", "unidades", "precio"]];
     for (let row = 1; row <= 250; row += 1) {
-      wideValues.push([`d${row}`, row, row * 2]);
+      wideValues.push([dates[row - 1] ?? "", row, row * 2]);
     }
     const widePayload = makePayload(wideValues);
 
@@ -147,17 +153,26 @@ describe("generateChartData", () => {
       expect(line.shown).toBe(LINE_MAX_POINTS);
       expect(line.total).toBe(250);
       expect(line.points).toHaveLength(200);
-      expect(line.points[0]).toEqual({ x: "d1", y: 1 });
-      expect(line.points[199]).toEqual({ x: "d250", y: 250 });
+      expect(line.points[0]).toEqual({
+        x: dates[0],
+        y: 1,
+        time: Date.UTC(2026, 0, 1),
+      });
+      expect(line.points[199]).toEqual({
+        x: dates[249],
+        y: 250,
+        time: Date.UTC(2026, 0, 250),
+      });
       // Cada punto conservado mantiene su valor: el muestreo no inventa datos.
       for (const point of line.points) {
-        const position = Number(point.x.slice(1));
+        const position = dates.indexOf(point.x) + 1;
         expect(point.y).toBe(position);
+        expect(point.time).toBe(Date.UTC(2026, 0, position));
       }
       // Las posiciones se reparten a lo largo de la serie sin saltos hacia atrás.
-      const positions = line.points.map((point) => Number(point.x.slice(1)));
+      const positions = line.points.map((point) => dates.indexOf(point.x));
       expect([...positions].sort((left, right) => left - right)).toEqual(positions);
-      expect(line.window).toEqual({ from: "d1", to: "d250" });
+      expect(line.window).toEqual({ from: dates[0], to: dates[249] });
     }
 
     const scatter = generateChartData(widePayload, { type: "scatter", xColumn: 1, yColumn: 2 });
@@ -235,10 +250,10 @@ describe("generateChartData", () => {
     expect(data.type).toBe("line");
     if (data.type === "line") {
       expect(data.points).toEqual([
-        { x: "2026-01-05", y: 1 },
-        { x: "2026-01-20", y: 9 },
-        { x: "2026-02-14", y: 2 },
-        { x: "2026-03-27", y: 3 },
+        { x: "2026-01-05", y: 1, time: Date.UTC(2026, 0, 5) },
+        { x: "2026-01-20", y: 9, time: Date.UTC(2026, 0, 20) },
+        { x: "2026-02-14", y: 2, time: Date.UTC(2026, 1, 14) },
+        { x: "2026-03-27", y: 3, time: Date.UTC(2026, 2, 27) },
       ]);
       expect(data.window).toBeUndefined();
     }
@@ -257,9 +272,9 @@ describe("generateChartData", () => {
     expect(data.type).toBe("line");
     if (data.type === "line") {
       expect(data.points).toEqual([
-        { x: "05/01/2026", y: 1 },
-        { x: "14/02/2026", y: 2 },
-        { x: "27/03/2026", y: 3 },
+        { x: "05/01/2026", y: 1, time: Date.UTC(2026, 0, 5) },
+        { x: "14/02/2026", y: 2, time: Date.UTC(2026, 1, 14) },
+        { x: "27/03/2026", y: 3, time: Date.UTC(2026, 2, 27) },
       ]);
     }
   });
@@ -304,15 +319,19 @@ describe("generateChartData", () => {
       ],
     });
 
-    const pie = generateChartData(payload, { type: "pie", categoryColumn: 1 });
+    const pie = generateChartData(payload, {
+      type: "pie",
+      categoryColumn: 1,
+      measureColumn: 2,
+    });
     expect(pie).toEqual({
       type: "pie",
-      seriesName: "Filas",
+      seriesName: "unidades",
       shown: 2,
       total: 2,
       slices: [
-        { category: "Teclado", count: 2 },
-        { category: "Ratón", count: 2 },
+        { category: "Teclado", value: 3 },
+        { category: "Ratón", value: 2 },
       ],
     });
 
@@ -325,17 +344,17 @@ describe("generateChartData", () => {
       shown: 2,
       total: 2,
       points: [
-        { x: "2026-01-03", y: 3 },
-        { x: "2026-01-10", y: 5 },
+        { x: "2026-01-03", y: 3, time: Date.UTC(2026, 0, 3) },
+        { x: "2026-01-10", y: 5, time: Date.UTC(2026, 0, 10) },
       ],
     });
 
     const histogram = asHistogram(
       generateChartData(payload, { type: "histogram", valueColumn: 2 })
     );
-    expect(histogram.shown).toBe(HISTOGRAM_INTERVALS);
-    expect(histogram.total).toBe(HISTOGRAM_INTERVALS);
-    expect(histogram.intervals).toHaveLength(HISTOGRAM_INTERVALS);
+    expect(histogram.shown).toBe(3);
+    expect(histogram.total).toBe(3);
+    expect(histogram.intervals).toHaveLength(3);
     expect(histogram.intervals.reduce((sum, interval) => sum + interval.count, 0)).toBe(3);
 
     const sinCeldas = makePayload([
@@ -403,10 +422,14 @@ describe("generateChartData", () => {
       points: [],
     });
 
-    const pie = generateChartData(payload, { type: "pie", categoryColumn: 1 });
+    const pie = generateChartData(payload, {
+      type: "pie",
+      categoryColumn: 1,
+      measureColumn: 2,
+    });
     expect(pie).toEqual({
       type: "pie",
-      seriesName: "Filas",
+      seriesName: "unidades",
       shown: 0,
       total: 0,
       slices: [],
@@ -453,8 +476,16 @@ describe("generateChartData", () => {
     expect(data.type).toBe("line");
     if (data.type === "line") {
       expect(data.points).toEqual([
-        { x: "03/01/2026", y: 3 },
-        { x: "10/01/2026", y: 10 },
+        {
+          x: "03/01/2026",
+          y: 3,
+          time: Date.UTC(1899, 11, 30) + 46025 * 86_400_000,
+        },
+        {
+          x: "10/01/2026",
+          y: 10,
+          time: Date.UTC(1899, 11, 30) + 46032 * 86_400_000,
+        },
       ]);
     }
   });
@@ -484,12 +515,17 @@ describe("generateChartData", () => {
       ]);
     }
 
-    const pie = generateChartData(payload, { type: "pie", categoryColumn: 0 });
+    const pie = generateChartData(payload, {
+      type: "pie",
+      categoryColumn: 0,
+      measureColumn: 1,
+    });
     expect(pie.type).toBe("pie");
     if (pie.type === "pie") {
+      expect(pie.seriesName).toBe("valor");
       expect(pie.slices).toEqual([
-        { category: "VERDADERO", count: 2 },
-        { category: "FALSO", count: 1 },
+        { category: "VERDADERO", value: 4 },
+        { category: "FALSO", value: 2 },
       ]);
     }
   });
@@ -556,15 +592,20 @@ describe("generateChartData", () => {
       ],
     });
 
-    const pie = generateChartData(payload, { type: "pie", categoryColumn: 1 }, undefined, false);
+    const pie = generateChartData(
+      payload,
+      { type: "pie", categoryColumn: 1, measureColumn: 2 },
+      undefined,
+      false
+    );
     expect(pie).toEqual({
       type: "pie",
-      seriesName: "Filas",
+      seriesName: "Columna 3",
       shown: 2,
       total: 2,
       slices: [
-        { category: "Teclado", count: 2 },
-        { category: "Ratón", count: 1 },
+        { category: "Teclado", value: 5 },
+        { category: "Ratón", value: 5 },
       ],
     });
 
@@ -582,9 +623,9 @@ describe("generateChartData", () => {
       shown: 3,
       total: 3,
       points: [
-        { x: "2026-01-03", y: 3 },
-        { x: "2026-01-10", y: 5 },
-        { x: "2026-01-17", y: 2 },
+        { x: "2026-01-03", y: 3, time: Date.UTC(2026, 0, 3) },
+        { x: "2026-01-10", y: 5, time: Date.UTC(2026, 0, 10) },
+        { x: "2026-01-17", y: 2, time: Date.UTC(2026, 0, 17) },
       ],
     });
 
@@ -592,7 +633,7 @@ describe("generateChartData", () => {
       generateChartData(payload, { type: "histogram", valueColumn: 2 }, undefined, false)
     );
     expect(histogram.xLabel).toBe("Columna 3");
-    expect(histogram.total).toBe(HISTOGRAM_INTERVALS);
+    expect(histogram.total).toBe(3);
     expect(histogram.intervals.reduce((sum, interval) => sum + interval.count, 0)).toBe(3);
 
     const scatter = generateChartData(
@@ -635,13 +676,18 @@ describe("generateChartData", () => {
       points: [{ category: "Teclado", value: 4 }],
     });
 
-    const pie = generateChartData(payload, { type: "pie", categoryColumn: 0 }, undefined, false);
+    const pie = generateChartData(
+      payload,
+      { type: "pie", categoryColumn: 0, measureColumn: 1 },
+      undefined,
+      false
+    );
     expect(pie).toEqual({
       type: "pie",
-      seriesName: "Filas",
+      seriesName: "Columna 2",
       shown: 1,
       total: 1,
-      slices: [{ category: "Teclado", count: 1 }],
+      slices: [{ category: "Teclado", value: 4 }],
     });
 
     const histogram = generateChartData(
@@ -659,5 +705,126 @@ describe("generateChartData", () => {
       total: 1,
       intervals: [{ from: 4, to: 4, count: 1 }],
     });
+  });
+
+  it("agrega por dia sumando la medida", () => {
+    // Escenario 1: dos filas del mismo día con medidas 3 y 5 dan un único
+    // punto con la suma. CB-03: el día con todas las medidas nulas se omite.
+    const payload = makePayload([
+      ["fecha", "unidades"],
+      ["2026-01-03", 3],
+      ["2026-01-03", 5],
+      ["2026-01-04", null],
+      ["2026-01-05", 2],
+    ]);
+
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 });
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.points).toEqual([
+        { x: "2026-01-03", y: 8, time: Date.UTC(2026, 0, 3) },
+        { x: "2026-01-05", y: 2, time: Date.UTC(2026, 0, 5) },
+      ]);
+      expect(data.shown).toBe(2);
+      expect(data.total).toBe(2);
+    }
+  });
+
+  it("circular suma la medida por categoria", () => {
+    // Escenario 4: los valores son las sumas por categoría y la serie se
+    // llama como la columna de medida, no «Filas».
+    const payload = makePayload([
+      ["producto", "unidades"],
+      ["A", 10],
+      ["B", 20],
+      ["A", 5],
+    ]);
+
+    const pie = generateChartData(payload, { type: "pie", categoryColumn: 0, measureColumn: 1 });
+
+    expect(pie).toEqual({
+      type: "pie",
+      seriesName: "unidades",
+      shown: 2,
+      total: 2,
+      slices: [
+        { category: "A", value: 15 },
+        { category: "B", value: 20 },
+      ],
+    });
+  });
+
+  it("parsea 3/1/2026 como 3 de enero y descarta seriales menores que 61", () => {
+    // Escenario 5 y CB-01: el texto día-primero se interpreta como el motor
+    // (%d/%m/%Y) y los seriales menores que 61 no son fechas temporales.
+    const payload = makePayload([
+      ["fecha", "unidades"],
+      ["3/1/2026", 3],
+      ["31/12/2026", 5],
+      [40, 1],
+    ]);
+
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 });
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.points).toEqual([
+        { x: "3/1/2026", y: 3, time: Date.UTC(2026, 0, 3) },
+        { x: "31/12/2026", y: 5, time: Date.UTC(2026, 11, 31) },
+      ]);
+      expect(data.shown).toBe(2);
+      expect(data.total).toBe(2);
+    }
+  });
+
+  it("descarta fechas de calendario imposibles y sufijos ISO inválidos", () => {
+    // El motor rechaza 31/02/2026, 2026-13-01 y 2026-02-31; el panel no debe
+    // normalizarlas a marzo ni sumar sus medidas a otro día.
+    const payload = makePayload([
+      ["fecha", "unidades"],
+      ["2026-02-28", 1],
+      ["31/02/2026", 10],
+      ["2026-03-03", 2],
+      ["2026-13-01", 100],
+      ["2026-02-31", 40],
+      ["2026-02-31Txyz", 50],
+    ]);
+
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 });
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.points).toEqual([
+        { x: "2026-02-28", y: 1, time: Date.UTC(2026, 1, 28) },
+        { x: "2026-03-03", y: 2, time: Date.UTC(2026, 2, 3) },
+      ]);
+      expect(data.shown).toBe(2);
+      expect(data.total).toBe(2);
+    }
+  });
+
+  it("histograma adapta intervalos a valores distintos", () => {
+    // Escenario 6: con 3 valores distintos el número de intervalos es 3, no 20.
+    const payload = makePayload([["unidades"], [1], [2], [3], [1]]);
+
+    const histogram = asHistogram(
+      generateChartData(payload, { type: "histogram", valueColumn: 0 })
+    );
+
+    expect(histogram.shown).toBe(3);
+    expect(histogram.total).toBe(3);
+    expect(histogram.intervals).toHaveLength(3);
+    expect(histogram.intervals.reduce((sum, interval) => sum + interval.count, 0)).toBe(4);
+
+    // CB-04: un solo valor distinto produce un único intervalo.
+    const unValor = asHistogram(
+      generateChartData(makePayload([["unidades"], [5], [5]]), {
+        type: "histogram",
+        valueColumn: 0,
+      })
+    );
+    expect(unValor.shown).toBe(1);
+    expect(unValor.intervals).toEqual([{ from: 5, to: 5, count: 2 }]);
   });
 });

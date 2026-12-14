@@ -12,7 +12,7 @@ export const BAR_MODERATE_MAX = 50;
 export type ChartPlan =
   | { type: "line"; xColumn: number; yColumn: number }
   | { type: "bar"; categoryColumn: number; measureColumn: number }
-  | { type: "pie"; categoryColumn: number }
+  | { type: "pie"; categoryColumn: number; measureColumn: number }
   | { type: "histogram"; valueColumn: number }
   | { type: "scatter"; xColumn: number; yColumn: number };
 
@@ -63,15 +63,47 @@ function findModerateCategory(columns: ColumnProfile[]): number {
   return chosen;
 }
 
-function findSecondColumnOfType(columns: ColumnProfile[], type: ColumnType): number {
-  const first = findColumnOfType(columns, type);
-  return first === -1 ? -1 : findColumnOfType(columns, type, first + 1);
+// Medida: entre las numéricas de cardinalidad moderada, la de menos valores
+// únicos. Una columna de identificadores tiene casi tantos valores como filas
+// y no es una magnitud que sumar.
+function findMeasureColumn(columns: ColumnProfile[], exclude = -1): number {
+  let chosen = -1;
+  let chosenUnique = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < columns.length; index += 1) {
+    if (index === exclude) {
+      continue;
+    }
+    const column = columns[index];
+    if (column === undefined || column.type !== "numeric") {
+      continue;
+    }
+    const unique = column.uniqueCount;
+    if (unique < BAR_MODERATE_MIN || unique > BAR_MODERATE_MAX) {
+      continue;
+    }
+    if (unique < chosenUnique) {
+      chosen = index;
+      chosenUnique = unique;
+    }
+  }
+  if (chosen !== -1) {
+    return chosen;
+  }
+  for (let index = 0; index < columns.length; index += 1) {
+    if (index === exclude) {
+      continue;
+    }
+    if (columns[index]?.type === "numeric") {
+      return index;
+    }
+  }
+  return -1;
 }
 
 function planFor(type: ChartType, columns: ColumnProfile[]): ChartPlan | null {
   if (type === "line") {
     const xColumn = findColumnOfType(columns, "temporal");
-    const yColumn = findColumnOfType(columns, "numeric");
+    const yColumn = findMeasureColumn(columns);
     return xColumn === -1 || yColumn === -1 ? null : { type: "line", xColumn, yColumn };
   }
 
@@ -86,16 +118,17 @@ function planFor(type: ChartType, columns: ColumnProfile[]): ChartPlan | null {
 
   if (type === "pie") {
     const categoryColumn = findCategoryWithAtMost(columns, PIE_MAX_CATEGORIES);
-    return categoryColumn === -1 ? null : { type: "pie", categoryColumn };
+    const measureColumn = findMeasureColumn(columns);
+    return categoryColumn === -1 ? null : { type: "pie", categoryColumn, measureColumn };
   }
 
   if (type === "histogram") {
-    const valueColumn = findColumnOfType(columns, "numeric");
+    const valueColumn = findMeasureColumn(columns);
     return valueColumn === -1 ? null : { type: "histogram", valueColumn };
   }
 
   const xColumn = findColumnOfType(columns, "numeric");
-  const yColumn = findSecondColumnOfType(columns, "numeric");
+  const yColumn = findMeasureColumn(columns, xColumn);
   return xColumn === -1 || yColumn === -1 ? null : { type: "scatter", xColumn, yColumn };
 }
 
