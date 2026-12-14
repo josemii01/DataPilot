@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ColumnProfile, SheetProfile } from "../../src/shared/sheetProfile";
 import type { ChartRecommendation, ChartType } from "../../src/services/recommendCharts";
 import { CHART_PRIORITY, PIE_MAX_CATEGORIES, recommendCharts } from "../../src/services/recommendCharts";
+import { BAR_MODERATE_MAX, BAR_MODERATE_MIN } from "../../src/services/recommendCharts";
 
 function numericColumn(name: string): ColumnProfile {
   return {
@@ -144,11 +145,55 @@ describe("recommendCharts", () => {
 
     expect(recommendCharts(profile).applicable).toEqual([
       { type: "line", xColumn: 2, yColumn: 1 },
-      { type: "bar", categoryColumn: 0, measureColumn: 1 },
+      // RF-11: entre las categóricas de cardinalidad moderada gana la de menos
+      // valores únicos, «producto» (6), no la primera que aparece.
+      { type: "bar", categoryColumn: 3, measureColumn: 1 },
       { type: "pie", categoryColumn: 3 },
       { type: "histogram", valueColumn: 1 },
       { type: "scatter", xColumn: 1, yColumn: 4 },
     ]);
+  });
+
+  it("barras prefieren la categoría de cardinalidad moderada frente a la de identificadores", () => {
+    // Escenario 11: una columna de identificadores con tantas categorías como
+    // filas no compara nada; la de categorías moderadas sí.
+    const conIdentificadores = recommendCharts(
+      makeProfile([
+        categoricalColumn("identificador", 500),
+        categoricalColumn("categoria", 4),
+        numericColumn("unidades"),
+      ])
+    );
+    expect(typesOf(conIdentificadores)).toContain("bar");
+    expect(conIdentificadores.applicable).toContainEqual({
+      type: "bar",
+      categoryColumn: 1,
+      measureColumn: 2,
+    });
+
+    const sinCategoriasModeradas = recommendCharts(
+      makeProfile([categoricalColumn("identificador", 500), numericColumn("unidades")])
+    );
+    // Sin ninguna categórica moderada cae a la primera categórica disponible.
+    expect(sinCategoriasModeradas.applicable).toContainEqual({
+      type: "bar",
+      categoryColumn: 0,
+      measureColumn: 1,
+    });
+  });
+
+  it("barras eligen la categórica con menos valores únicos dentro del rango moderado", () => {
+    expect(BAR_MODERATE_MIN).toBe(2);
+    expect(BAR_MODERATE_MAX).toBe(50);
+
+    const profile = makeProfile([
+      categoricalColumn("zona", 30),
+      categoricalColumn("canal", 3),
+      numericColumn("unidades"),
+    ]);
+
+    const bar = recommendCharts(profile).applicable.find((plan) => plan.type === "bar");
+    expect(bar).toEqual({ type: "bar", categoryColumn: 1, measureColumn: 2 });
   });
 
   it("deja la recomendación vacía sin combinación válida", () => {

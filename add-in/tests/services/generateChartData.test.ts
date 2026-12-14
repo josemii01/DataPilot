@@ -140,26 +140,36 @@ describe("generateChartData", () => {
     const widePayload = makePayload(wideValues);
 
     const line = generateChartData(widePayload, { type: "line", xColumn: 0, yColumn: 1 });
-    expect(line).toEqual({
-      type: "line",
-      xLabel: "fecha",
-      yLabel: "unidades",
-      seriesName: "unidades",
-      shown: LINE_MAX_POINTS,
-      total: 250,
-      points: Array.from({ length: 200 }, (_, index) => ({ x: `d${index + 1}`, y: index + 1 })),
-    });
+    // RF-10: muestreo uniforme que conserva el primer y el último punto, con
+    // el intervalo visible en el aviso.
+    expect(line.type).toBe("line");
+    if (line.type === "line") {
+      expect(line.shown).toBe(LINE_MAX_POINTS);
+      expect(line.total).toBe(250);
+      expect(line.points).toHaveLength(200);
+      expect(line.points[0]).toEqual({ x: "d1", y: 1 });
+      expect(line.points[199]).toEqual({ x: "d250", y: 250 });
+      // Cada punto conservado mantiene su valor: el muestreo no inventa datos.
+      for (const point of line.points) {
+        const position = Number(point.x.slice(1));
+        expect(point.y).toBe(position);
+      }
+      // Las posiciones se reparten a lo largo de la serie sin saltos hacia atrás.
+      const positions = line.points.map((point) => Number(point.x.slice(1)));
+      expect([...positions].sort((left, right) => left - right)).toEqual(positions);
+      expect(line.window).toEqual({ from: "d1", to: "d250" });
+    }
 
     const scatter = generateChartData(widePayload, { type: "scatter", xColumn: 1, yColumn: 2 });
-    expect(scatter).toEqual({
-      type: "scatter",
-      xLabel: "unidades",
-      yLabel: "precio",
-      seriesName: "precio",
-      shown: SCATTER_MAX_POINTS,
-      total: 250,
-      points: Array.from({ length: 200 }, (_, index) => ({ x: index + 1, y: (index + 1) * 2 })),
-    });
+    expect(scatter.type).toBe("scatter");
+    if (scatter.type === "scatter") {
+      expect(scatter.shown).toBe(SCATTER_MAX_POINTS);
+      expect(scatter.total).toBe(250);
+      expect(scatter.points).toHaveLength(200);
+      expect(scatter.points[0]).toEqual({ x: 1, y: 2 });
+      expect(scatter.points[199]).toEqual({ x: 250, y: 500 });
+      expect(scatter.window).toEqual({ from: "1", to: "250" });
+    }
 
     const barValues: SheetCellValue[][] = [["producto", "unidades"]];
     for (let row = 1; row <= 15; row += 1) {
@@ -208,6 +218,50 @@ describe("generateChartData", () => {
         { category: "B", value: 5 },
       ],
     });
+  });
+
+  it("ordena los puntos de línea por su valor temporal aunque las filas lleguen desordenadas", () => {
+    // RF-09: el eje X refleja el orden cronológico, no el orden de filas.
+    const payload = makePayload([
+      ["fecha", "unidades"],
+      ["2026-03-27", 3],
+      ["2026-01-05", 1],
+      ["2026-02-14", 2],
+      ["2026-01-20", 9],
+    ]);
+
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 });
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.points).toEqual([
+        { x: "2026-01-05", y: 1 },
+        { x: "2026-01-20", y: 9 },
+        { x: "2026-02-14", y: 2 },
+        { x: "2026-03-27", y: 3 },
+      ]);
+      expect(data.window).toBeUndefined();
+    }
+  });
+
+  it("ordena por el texto de fecha cuando la columna temporal no es numérica", () => {
+    const payload = makePayload([
+      ["fecha", "unidades"],
+      ["27/03/2026", 3],
+      ["05/01/2026", 1],
+      ["14/02/2026", 2],
+    ]);
+
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 });
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.points).toEqual([
+        { x: "05/01/2026", y: 1 },
+        { x: "14/02/2026", y: 2 },
+        { x: "27/03/2026", y: 3 },
+      ]);
+    }
   });
 
   it("deja un intervalo único con mínimo y máximo iguales", () => {

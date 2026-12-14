@@ -4,6 +4,12 @@ import type { SheetCellValue, SheetPayload } from "../shared/sheetPayload";
 
 /* global Excel */
 
+/** Tope de filas que el panel lee y envía al motor. */
+export const MAX_SHEET_ROWS = 50_000;
+
+/** Tope de celdas que el panel lee y envía al motor. */
+export const MAX_SHEET_CELLS = 500_000;
+
 function asStringGrid(grid: unknown): string[][] {
   if (!Array.isArray(grid)) {
     return [];
@@ -32,28 +38,57 @@ function asValueGrid(grid: unknown): SheetCellValue[][] {
   );
 }
 
+/** Filas que caben en el tope sin pasar de filas ni de celdas. */
+function rowsWithinLimit(rowCount: number, columnCount: number): number {
+  if (rowCount <= MAX_SHEET_ROWS && rowCount * columnCount <= MAX_SHEET_CELLS) {
+    return rowCount;
+  }
+  const rowsByCells = Math.floor(MAX_SHEET_CELLS / columnCount);
+  return Math.max(1, Math.min(MAX_SHEET_ROWS, rowsByCells));
+}
+
 export const officeJsFindActiveSheet: FindActiveSheet = async (): Promise<SheetPayload> => {
   try {
     return await Excel.run(async (context) => {
       const sheet = context.workbook.worksheets.getActiveWorksheet();
       const usedRange = sheet.getUsedRangeOrNullObject(true);
       sheet.load("name");
-      usedRange.load(["values", "text", "formulas", "address", "rowCount", "columnCount"]);
+      usedRange.load(["address", "rowCount", "columnCount"]);
       await context.sync();
 
       if (usedRange.isNullObject) {
         throw new SheetReadError("empty-sheet");
       }
 
-      return {
+      const usedRowCount = usedRange.rowCount;
+      const columnCount = usedRange.columnCount;
+      const keptRowCount = rowsWithinLimit(usedRowCount, columnCount);
+      // Una hoja enorme no se carga entera: se lee la cabecera de la tabla y
+      // el panel avisa de que el análisis usa solo esa parte.
+      const source =
+        keptRowCount < usedRowCount
+          ? usedRange.getAbsoluteResizedRange(keptRowCount, columnCount)
+          : usedRange;
+      source.load(["values", "text", "formulas"]);
+      await context.sync();
+
+      const payload: SheetPayload = {
         sheetName: sheet.name,
         address: usedRange.address,
-        values: asValueGrid(usedRange.values),
-        formulas: asStringGrid(usedRange.formulas),
-        text: asStringGrid(usedRange.text),
-        rowCount: usedRange.rowCount,
-        columnCount: usedRange.columnCount,
+        values: asValueGrid(source.values),
+        formulas: asStringGrid(source.formulas),
+        text: asStringGrid(source.text),
+        rowCount: keptRowCount,
+        columnCount,
       };
+      if (keptRowCount < usedRowCount) {
+        payload.truncation = {
+          usedRowCount,
+          maxRows: MAX_SHEET_ROWS,
+          maxCells: MAX_SHEET_CELLS,
+        };
+      }
+      return payload;
     });
   } catch (error) {
     if (error instanceof SheetReadError) {

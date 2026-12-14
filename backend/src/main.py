@@ -15,7 +15,10 @@ Sin esas rutas uvicorn sirve HTTP; ninguna clave vive en el repositorio.
 
 from __future__ import annotations
 
-from functools import lru_cache
+from collections import OrderedDict
+from dataclasses import dataclass
+from threading import Lock
+from typing import Callable, TypeVar
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,6 +49,66 @@ from src.presentation.profile_router import create_profile_router
 from src.presentation.quality_router import create_quality_router
 from src.shared.config import load_settings
 
+# Resúmenes y análisis que se conservan de cada hoja: cuatro hojas activas
+# caben sin retener la rejilla.
+SUMMARY_CACHE_SIZE = 4
+
+Key = TypeVar("Key")
+Value = TypeVar("Value")
+
+# Las rutas síncronas corren en hilos distintos: comprobar y mover una entrada,
+# o insertar y desalojar, debe hacerse como una sola operación. El cálculo queda
+# fuera del bloqueo para no frenar los análisis largos.
+_CACHE_LOCK = Lock()
+
+
+@dataclass(frozen=True)
+class _CachedQuality:
+    """Diagnóstico de calidad guardado y si su cálculo leyó las fórmulas."""
+
+    quality: SheetQuality
+    reads_formulas: bool
+
+
+def _sheet_fingerprint(payload: SheetPayload) -> int:
+    """Huella de la rejilla: compara por hash y no guarda las filas en la caché.
+
+    Deja fuera las fórmulas porque solo `/quality` las recibe: la hoja es la
+    misma si coinciden nombre, dirección, valores, texto y dimensiones, y así
+    el informe reutiliza el análisis que pidió el panel.
+    """
+    return hash(
+        (
+            payload.sheet_name,
+            payload.address,
+            payload.values,
+            payload.text,
+            payload.row_count,
+            payload.column_count,
+        )
+    )
+
+
+def _keep(cache: OrderedDict[Key, Value], key: Key, value: Value) -> None:
+    """Guarda el valor y desaloja la entrada más antigua al pasar del tope."""
+    with _CACHE_LOCK:
+        cache[key] = value
+        if len(cache) > SUMMARY_CACHE_SIZE:
+            cache.popitem(last=False)
+
+
+def _reuse_or_compute(
+    cache: OrderedDict[Key, Value], key: Key, compute: Callable[[], Value]
+) -> Value:
+    """Devuelve lo guardado para la clave y, si no está, lo calcula y lo guarda."""
+    with _CACHE_LOCK:
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    value = compute()
+    _keep(cache, key, value)
+    return value
+
 
 def create_app(explainer: Explain | None = None) -> FastAPI:
     """Crea la aplicación y conecta configuración, adaptadores y rutas.
@@ -57,23 +120,62 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
     date_text = PandasDateText()
     column_statistics = PandasColumnStatistics()
 
+    # Análisis por huella de rejilla y configuración: las rutas del panel y el
+    # informe comparten lo ya calculado, y la caché guarda hallazgos, no hojas.
+    profiles: OrderedDict[int, SheetProfile] = OrderedDict()
+    qualities: OrderedDict[int, _CachedQuality] = OrderedDict()
+    comparisons: OrderedDict[
+        tuple[int, PeriodGranularity, PeriodIntervals | None], SheetPeriodComparison
+    ] = OrderedDict()
+    anomalies: OrderedDict[tuple[int, AnomalyThresholds], SheetAnomalies] = OrderedDict()
+    summaries: OrderedDict[
+        tuple[int, PeriodGranularity, PeriodIntervals | None], InsightSummary
+    ] = OrderedDict()
+
     def profile(payload: SheetPayload) -> SheetProfile:
-        return profile_sheet(payload, date_text, column_statistics)
+        return _reuse_or_compute(
+            profiles,
+            _sheet_fingerprint(payload),
+            lambda: profile_sheet(payload, date_text, column_statistics),
+        )
 
     def quality(payload: SheetPayload) -> SheetQuality:
-        return diagnose_quality(payload, date_text)
+        """Reutiliza la calidad ya diagnosticada si no aporta menos información.
+
+        El panel solo manda las fórmulas a `/quality`, así que una petición sin
+        ellas reutiliza el diagnóstico completo; con fórmulas y sin ese
+        diagnóstico previo se calcula de nuevo para no perder incidencias.
+        """
+        key = _sheet_fingerprint(payload)
+        reads_formulas = bool(payload.formulas)
+        with _CACHE_LOCK:
+            cached = qualities.get(key)
+            if cached is not None and (cached.reads_formulas or not reads_formulas):
+                qualities.move_to_end(key)
+                return cached.quality
+        diagnosed = diagnose_quality(payload, date_text)
+        _keep(qualities, key, _CachedQuality(diagnosed, reads_formulas))
+        return diagnosed
 
     def compare(
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
     ) -> SheetPeriodComparison:
-        return compare_periods(payload, granularity, intervals, date_text)
+        return _reuse_or_compute(
+            comparisons,
+            (_sheet_fingerprint(payload), granularity, intervals),
+            lambda: compare_periods(payload, granularity, intervals, date_text),
+        )
 
     def detect(
         payload: SheetPayload, thresholds: AnomalyThresholds
     ) -> SheetAnomalies:
-        return detect_anomalies(payload, thresholds, date_text)
+        return _reuse_or_compute(
+            anomalies,
+            (_sheet_fingerprint(payload), thresholds),
+            lambda: detect_anomalies(payload, thresholds, date_text),
+        )
 
     local_explainer = (
         explainer
@@ -88,15 +190,24 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         )
     )
 
-    @lru_cache(maxsize=8)
+    # Resumen por huella de rejilla y configuración: la caché guarda resúmenes,
+    # no hojas, y un acierto no compara la rejilla celda a celda.
     def summarize(
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
     ) -> InsightSummary:
-        """Resume una vez por hoja y configuración; el resumen no tiene filas."""
-        return summarize_sheet(
-            payload, granularity, intervals, profile, quality, compare, detect
+        """Resume una vez por huella de rejilla y configuración; el resumen no tiene filas.
+
+        Los cuatro análisis llegan conectados a la caché, así que el resumen
+        reutiliza lo que el panel ya pidió para la misma hoja.
+        """
+        return _reuse_or_compute(
+            summaries,
+            (_sheet_fingerprint(payload), granularity, intervals),
+            lambda: summarize_sheet(
+                payload, granularity, intervals, profile, quality, compare, detect
+            ),
         )
 
     def explain(

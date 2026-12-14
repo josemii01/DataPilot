@@ -50,5 +50,8 @@ export function usePeriods(comparePeriods: ComparePeriodsPort, onChanged: () => 
     [options, request]
   );
 
-  return { comparison, status, options, request, retry, clear };
+  return React.useMemo(
+    () => ({ comparison, status, options, request, retry, clear }),
+    [comparison, status, options, request, retry, clear]
+  );
 }

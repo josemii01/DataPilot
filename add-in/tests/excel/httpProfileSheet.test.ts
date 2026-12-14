@@ -3,6 +3,7 @@ import { ProfileRequestError } from "../../src/services/profileRequestError";
 import type { SheetPayload } from "../../src/shared/sheetPayload";
 import type { SheetProfile } from "../../src/shared/sheetProfile";
 import { httpProfileSheet, PROFILE_ENDPOINT } from "../../src/excel/httpProfileSheet";
+import { withoutFormulas } from "../../src/shared/sheetPayload";
 
 /* global Response */
 
@@ -94,7 +95,9 @@ describe("httpProfileSheet", () => {
   it("envía el payload de siete campos al endpoint por HTTPS", async () => {
     const payload = makePayload();
     const profile = makeProfile();
-    const fetchMock = vi.fn(async () => jsonResponse(profile));
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => jsonResponse(profile)
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpProfileSheet(payload);
@@ -106,8 +109,12 @@ describe("httpProfileSheet", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        // RF-13: solo /quality envía formulas; /profile las omite.
+        body: JSON.stringify(withoutFormulas(payload)),
       })
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
+      "formulas"
     );
     expect(Object.keys(payload).sort()).toEqual([
       "address",

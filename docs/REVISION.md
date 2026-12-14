@@ -190,3 +190,7 @@ Es el hueco más grave: no devuelve «no sé», devuelve una cifra equivocada co
 | 1.4 | `DATAPILOT_HOST`/`PORT` muertos | 🟡 baja | config |
 
 Los dos críticos (1.1 y 2.1) son los que mienten o rompen: 1.1 deja el panel colgado y 2.1 devuelve una cifra errónea sin avisar. El resto son falsos negativos o pulido.
+
+---
+
+> **Nota:** todos los hallazgos de este informe se corrigieron. El análisis original se conserva como referencia; para el estado actual, véase el código y `docs/ARCHITECTURE.md`.

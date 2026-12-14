@@ -112,3 +112,72 @@ def test_the_prompt_carries_only_the_summary_and_the_question(
     assert "id=quality.empty-cell" in prompt
     assert "Teclado" not in prompt
     assert "values" not in prompt
+
+
+class _FakeChatOllama:
+    """Sustituto de ChatOllama que cuenta sus instancias."""
+
+    instances = 0
+
+    def __init__(self, **kwargs: object) -> None:
+        type(self).instances += 1
+        self.kwargs = kwargs
+
+    def invoke(self, prompt: str) -> object:
+        class _Response:
+            content = '{"text":"Hay 0 celdas vacías."}'
+
+        return _Response()
+
+
+class _FakeStateGraph:
+    """Sustituto de StateGraph que cuenta sus compilaciones."""
+
+    compilations = 0
+
+    def __init__(self, state: object) -> None:
+        self.state = state
+
+    def add_node(self, *args: object) -> None:
+        return None
+
+    def add_edge(self, *args: object) -> None:
+        return None
+
+    def compile(self) -> "_FakeStateGraph":
+        type(self).compilations += 1
+        return self
+
+    def invoke(self, state: object) -> dict[str, str]:
+        assert isinstance(state, dict)
+        return {"text": state["prompt"] and '{"text":"Hay 0 celdas vacías."}'}
+
+
+def test_the_client_and_the_graph_are_built_once_per_explainer(
+    sales_summary: InsightSummary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # RF-16 / escenario 16: ChatOllama y el grafo se crean una sola vez y la
+    # segunda llamada los reutiliza.
+    import sys
+    import types
+
+    ollama_module = types.ModuleType("langchain_ollama")
+    ollama_module.ChatOllama = _FakeChatOllama  # type: ignore[attr-defined]
+    graph_module = types.ModuleType("langgraph.graph")
+    graph_module.START = object()  # type: ignore[attr-defined]
+    graph_module.END = object()  # type: ignore[attr-defined]
+    graph_module.StateGraph = _FakeStateGraph  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "langchain_ollama", ollama_module)
+    monkeypatch.setitem(sys.modules, "langgraph.graph", graph_module)
+
+    _FakeChatOllama.instances = 0
+    _FakeStateGraph.compilations = 0
+    explainer = OllamaExplainer(MODEL, BASE_URL)
+
+    for _ in range(2):
+        explanation = explainer.explain(ExplanationRequest(summary=sales_summary, kind="chat"))
+        assert explanation.text == "Hay 0 celdas vacías."
+
+    assert _FakeChatOllama.instances == 1
+    assert _FakeStateGraph.compilations == 1

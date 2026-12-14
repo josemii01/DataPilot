@@ -9,6 +9,7 @@ from src.domain.explanation import Explanation, ExplanationUnavailable
 from src.domain.insight_summary import (
     SOURCE_MODEL,
     SOURCE_SUMMARY,
+    SOURCE_SUMMARY_WITHOUT_FIGURE,
     InsightSummary,
     find_evidence,
 )
@@ -156,7 +157,7 @@ def test_a_question_without_a_figure_does_not_get_one(
 
     assert explainer.requests == []  # sin cifra no se llama al modelo
     assert answer.figures == ()
-    assert answer.source == SOURCE_SUMMARY
+    assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
     assert "puedo responder con estas cifras:" in answer.answer
 
 
@@ -183,7 +184,7 @@ def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
 
     answer = answer_question(sales_summary, "¿De qué color es la hoja?", explainer)
 
-    assert answer.source == SOURCE_SUMMARY
+    assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
     assert answer.figures == ()
     assert "puedo responder con estas cifras:" in answer.answer
     assert "no tiene una cifra" not in answer.answer
@@ -225,3 +226,88 @@ def test_the_fallback_lists_the_absolute_variation(sales_summary: InsightSummary
     )
 
     assert "Variación absoluta del último periodo (3)" in answer.answer
+
+
+def test_a_month_outside_the_summary_is_not_answered_with_the_sheet_total(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-05 / escenario 5: «abril» no está en el resumen (enero, febrero y
+    # marzo); la cifra de la hoja entera no responde por abril.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(
+        sales_summary, "¿Cuántas unidades se vendieron en abril?", explainer
+    )
+
+    assert explainer.requests == []
+    assert answer.figures == ()
+    assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+    assert not answer.answer.startswith("Suma de unidades en toda la hoja: 32.")
+
+
+def test_a_month_and_a_year_the_summary_lacks_get_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-02: el resumen solo tiene 2026; «marzo de 2027» no se inventa con el
+    # marzo de 2026 ni con el total de la hoja.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(
+        sales_summary, "¿Cuántas unidades se vendieron en marzo de 2027?", explainer
+    )
+
+    assert explainer.requests == []
+    assert answer.figures == ()
+    assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+
+
+def test_a_total_facturation_verb_answers_the_facturation_total(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-06 / escenario 6: «facturó en total» nombra «total», pero la cifra es
+    # la de la columna de facturación, no la genérica de la hoja.
+    answer = answer_question(
+        sales_summary,
+        "¿Cuánto facturó en total?",
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+
+    assert [figure.id for figure in answer.figures] == ["profile.column-4.total"]
+    assert "Suma de facturación en toda la hoja: 651.25." in answer.answer
+
+
+def test_a_sold_verb_answers_the_units_total(sales_summary: InsightSummary) -> None:
+    answer = answer_question(
+        sales_summary,
+        "¿Cuánto se vendió?",
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+
+    assert [figure.id for figure in answer.figures] == ["profile.column-3.total"]
+    assert "Suma de unidades en toda la hoja: 32." in answer.answer
+
+
+def test_the_fallback_source_is_not_the_calculated_figure_source(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-07 / escenario 7: el respaldo sin cifra determinista lleva una fuente
+    # distinta de la cifra calculada por el motor.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(sales_summary, "¿De qué color es la hoja?", explainer)
+
+    assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+    assert answer.source != SOURCE_SUMMARY
+    assert answer.figures == ()
+
+
+def test_the_fallback_without_headlines_avoids_the_empty_list() -> None:
+    # RF-17 / escenario 17: sin titulares no queda el listado vacío «: .».
+    empty = InsightSummary(sheet_name="Vacia", address="A1", evidence=())
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(empty, "¿De qué color es la hoja?", explainer)
+
+    assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+    assert ": ." not in answer.answer
+    assert "no tiene titulares" in answer.answer

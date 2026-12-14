@@ -3,6 +3,7 @@ import { AnomaliesRequestError } from "../../src/services/anomaliesRequestError"
 import type { SheetPayload } from "../../src/shared/sheetPayload";
 import type { DetectAnomaliesRequest, SheetAnomalies } from "../../src/shared/sheetAnomalies";
 import { ANOMALIES_ENDPOINT, httpDetectAnomalies } from "../../src/excel/httpDetectAnomalies";
+import { withoutFormulas } from "../../src/shared/sheetPayload";
 
 /* global Response */
 
@@ -80,7 +81,9 @@ describe("httpDetectAnomalies", () => {
   it("envía el request con los umbrales en un POST al endpoint", async () => {
     const request = makeRequest();
     const anomalies = makeAnomalies();
-    const fetchMock = vi.fn(async () => jsonResponse(anomalies));
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => jsonResponse(anomalies)
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpDetectAnomalies(request);
@@ -92,8 +95,12 @@ describe("httpDetectAnomalies", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
+        // RF-13: solo /quality envía formulas; /anomalies las omite.
+        body: JSON.stringify(withoutFormulas(request)),
       })
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
+      "formulas"
     );
     expect(Object.keys(request).sort()).toEqual([
       "address",

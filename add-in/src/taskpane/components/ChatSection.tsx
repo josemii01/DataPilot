@@ -26,6 +26,7 @@ interface ChatSectionProps {
 const SOURCE_LABELS: Record<string, string> = {
   "modelo-local": "Explicado por el modelo local",
   "resumen-calculado": "Cifra calculada por el motor",
+  "resumen-sin-cifra": "Respuesta sin cifra determinista",
 };
 
 const useStyles = makeStyles({

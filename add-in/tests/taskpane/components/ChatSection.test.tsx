@@ -141,4 +141,31 @@ describe("ChatSection", () => {
       intervals: null,
     } satisfies ComparePeriodsOptions);
   });
+
+  it("muestra la insignia de respuesta sin cifra determinista", async () => {
+    // RF-19 / escenario 19: la fuente resumen-sin-cifra se presenta como
+    // respuesta normal, con su insignia, no como error.
+    const sinCifra: ChatAnswer = {
+      question: "¿De qué color es la hoja?",
+      answer: "Sobre Ventas puedo responder con estas cifras: Filas de datos de la hoja (6).",
+      figures: [],
+      source: "resumen-sin-cifra",
+    };
+    const askQuestion = vi.fn<AskQuestionPort>().mockResolvedValue(sinCifra);
+
+    renderApp(askQuestion);
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+
+    fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
+      target: { value: sinCifra.question },
+    });
+    fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
+
+    await waitFor(() =>
+      expect(within(chat).getByText("Respuesta sin cifra determinista")).toBeTruthy()
+    );
+    expect(within(chat).getByText(sinCifra.answer)).toBeTruthy();
+    expect(within(chat).queryByText("Motor local no disponible")).toBeNull();
+  });
 });

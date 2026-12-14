@@ -1,22 +1,40 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SheetReadError } from "../../src/services/sheetReadError";
-import { officeJsFindActiveSheet } from "../../src/excel/officeJsFindActiveSheet";
+import {
+  MAX_SHEET_CELLS,
+  MAX_SHEET_ROWS,
+  officeJsFindActiveSheet,
+} from "../../src/excel/officeJsFindActiveSheet";
+import type { SheetCellValue, SheetPayload } from "../../src/shared/sheetPayload";
 
 type FakeExcelOptions = {
   isNull?: boolean;
   syncError?: Error;
+  rowCount?: number;
+  columnCount?: number;
 };
 
 function makeFakeExcel(options: FakeExcelOptions = {}) {
-  const usedRange = {
+  const values: SheetCellValue[][] = [
+    ["Nombre", "Edad"],
+    ["Ana", 30],
+    [null, true],
+  ];
+  const usedRange: {
+    load: ReturnType<typeof vi.fn>;
+    isNullObject: boolean;
+    address: string;
+    values: SheetCellValue[][];
+    text: string[][];
+    formulas: string[][];
+    rowCount: number;
+    columnCount: number;
+    getAbsoluteResizedRange?: (rows: number, columns: number) => unknown;
+  } = {
     load: vi.fn(),
     isNullObject: options.isNull ?? false,
     address: "'Datos'!A1:B3",
-    values: [
-      ["Nombre", "Edad"],
-      ["Ana", 30],
-      [null, true],
-    ],
+    values,
     text: [
       ["Nombre", "Edad"],
       ["Ana", "30"],
@@ -27,8 +45,15 @@ function makeFakeExcel(options: FakeExcelOptions = {}) {
       ["", ""],
       ["", ""],
     ],
-    rowCount: 3,
-    columnCount: 2,
+    rowCount: options.rowCount ?? 3,
+    columnCount: options.columnCount ?? 2,
+  };
+
+  const source = {
+    load: vi.fn(),
+    values,
+    text: usedRange.text,
+    formulas: usedRange.formulas,
   };
 
   const sheet = {
@@ -50,7 +75,7 @@ function makeFakeExcel(options: FakeExcelOptions = {}) {
     run: vi.fn((callback: (ctx: typeof context) => Promise<unknown>) => callback(context)),
   };
 
-  return { excel, sheet, usedRange, context };
+  return { excel, sheet, usedRange, source, context };
 }
 
 async function captureReadError(promise: Promise<unknown>): Promise<SheetReadError> {
@@ -68,7 +93,7 @@ describe("officeJsFindActiveSheet", () => {
     vi.unstubAllGlobals();
   });
 
-  it("lee solo celdas visibles y devuelve los siete campos del contrato", async () => {
+  it("lee la dirección de una pieza y la rejilla de otra, y devuelve los siete campos", async () => {
     const fake = makeFakeExcel();
     vi.stubGlobal("Excel", fake.excel);
 
@@ -76,16 +101,13 @@ describe("officeJsFindActiveSheet", () => {
 
     expect(fake.sheet.getUsedRangeOrNullObject).toHaveBeenCalledWith(true);
     expect(fake.sheet.load).toHaveBeenCalledWith("name");
-    expect(fake.usedRange.load).toHaveBeenCalledWith([
-      "values",
-      "text",
-      "formulas",
-      "address",
-      "rowCount",
-      "columnCount",
-    ]);
-    expect(fake.context.sync).toHaveBeenCalledTimes(1);
-    expect(payload).toEqual({
+    // Primera lectura: solo dirección y dimensiones para decidir el recorte.
+    expect(fake.usedRange.load).toHaveBeenNthCalledWith(1, ["address", "rowCount", "columnCount"]);
+    expect(fake.usedRange.getAbsoluteResizedRange).toBeUndefined();
+    // Segunda lectura: la rejilla completa, sin recorte porque la hoja cabe.
+    expect(fake.usedRange.load).toHaveBeenNthCalledWith(2, ["values", "text", "formulas"]);
+    expect(fake.context.sync).toHaveBeenCalledTimes(2);
+    const expected: SheetPayload = {
       sheetName: "Datos",
       address: "'Datos'!A1:B3",
       values: [
@@ -105,7 +127,57 @@ describe("officeJsFindActiveSheet", () => {
       ],
       rowCount: 3,
       columnCount: 2,
+    };
+    expect(payload).toEqual(expected);
+    expect(payload.truncation).toBeUndefined();
+  });
+
+  it("recorta una hoja por encima del tope de filas y avisa con la dimensión usada", async () => {
+    const fake = makeFakeExcel({ rowCount: MAX_SHEET_ROWS + 1, columnCount: 1 });
+    vi.stubGlobal("Excel", fake.excel);
+    const resized = vi.fn(() => fake.source);
+    fake.usedRange.getAbsoluteResizedRange = resized;
+
+    const payload = await officeJsFindActiveSheet();
+
+    expect(resized).toHaveBeenCalledWith(MAX_SHEET_ROWS, 1);
+    expect(payload.rowCount).toBe(MAX_SHEET_ROWS);
+    expect(payload.truncation).toEqual({
+      usedRowCount: MAX_SHEET_ROWS + 1,
+      maxRows: MAX_SHEET_ROWS,
+      maxCells: MAX_SHEET_CELLS,
     });
+  });
+
+  it("recorta por celdas cuando pocas columnas grandes superan el tope de celdas", async () => {
+    const fake = makeFakeExcel({ rowCount: MAX_SHEET_ROWS, columnCount: 100 });
+    vi.stubGlobal("Excel", fake.excel);
+    const resized = vi.fn(() => fake.source);
+    fake.usedRange.getAbsoluteResizedRange = resized;
+
+    const payload = await officeJsFindActiveSheet();
+
+    // 500.000 celdas / 100 columnas = 5.000 filas conservadas.
+    expect(resized).toHaveBeenCalledWith(5_000, 100);
+    expect(payload.rowCount).toBe(5_000);
+    expect(payload.truncation).toEqual({
+      usedRowCount: MAX_SHEET_ROWS,
+      maxRows: MAX_SHEET_ROWS,
+      maxCells: MAX_SHEET_CELLS,
+    });
+  });
+
+  it("no avisa de recorte con una hoja justo en el tope de filas", async () => {
+    const fake = makeFakeExcel({ rowCount: MAX_SHEET_ROWS, columnCount: 1 });
+    vi.stubGlobal("Excel", fake.excel);
+    const resized = vi.fn(() => fake.source);
+    fake.usedRange.getAbsoluteResizedRange = resized;
+
+    const payload = await officeJsFindActiveSheet();
+
+    expect(resized).not.toHaveBeenCalled();
+    expect(payload.rowCount).toBe(MAX_SHEET_ROWS);
+    expect(payload.truncation).toBeUndefined();
   });
 
   it("lanza empty-sheet cuando el rango usado es nulo", async () => {
