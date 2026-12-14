@@ -41,4 +41,5 @@ def summarize_sheet(
         compare(payload, granularity, intervals),
         detect(payload, DEFAULT_ANOMALY_THRESHOLDS),
         payload.row_count,
+        payload.has_header,
     )

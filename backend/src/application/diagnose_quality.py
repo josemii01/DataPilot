@@ -30,8 +30,6 @@ from src.domain.quality_rules import (
 )
 from src.domain.sheet_profile import cell_at, column_names
 
-HEADER_ROW = 0
-FIRST_DATA_ROW = 1
 NO_COLUMN_INDEX = -1
 
 _ISSUE_TYPE_ORDER = {
@@ -67,22 +65,26 @@ DiagnoseQuality = Callable[[SheetPayload], SheetQuality]
 
 def diagnose_quality(payload: SheetPayload, date_text: DateTextParser) -> SheetQuality:
     """Diagnostica la calidad de la hoja con las reglas de dominio."""
+    header_row = 0 if payload.has_header else None
+    first_data_row = 1 if payload.has_header else 0
     names = column_names(
-        _grid_row(payload.text, HEADER_ROW),
-        _grid_row(payload.values, HEADER_ROW),
+        _grid_row(payload.text, header_row),
+        _grid_row(payload.values, header_row),
         payload.column_count,
     )
-    column_types = _column_types(payload, date_text)
+    column_types = _column_types(payload, date_text, first_data_row)
     located: list[_LocatedIssue] = []
     seen_rows: dict[tuple[object, ...], int] = {}
-    for row_index in range(FIRST_DATA_ROW, payload.row_count):
+    for row_index in range(first_data_row, payload.row_count):
         located.extend(_cell_issues(payload, names, column_types, row_index))
         duplicate = _duplicate_issue(payload, row_index, seen_rows)
         if duplicate is not None:
             located.append(duplicate)
     for index, name in enumerate(names):
         if column_types[index] is ColumnType.CATEGORICAL:
-            located.extend(_category_issues(payload, name, index, date_text))
+            located.extend(
+                _category_issues(payload, name, index, date_text, first_data_row)
+            )
     located.sort(key=lambda located_issue: located_issue[0])
     issues = tuple(issue for _, issue in located)
     return SheetQuality(
@@ -93,7 +95,11 @@ def diagnose_quality(payload: SheetPayload, date_text: DateTextParser) -> SheetQ
     )
 
 
-def _column_types(payload: SheetPayload, date_text: DateTextParser) -> tuple[ColumnType, ...]:
+def _column_types(
+    payload: SheetPayload,
+    date_text: DateTextParser,
+    first_data_row: int,
+) -> tuple[ColumnType, ...]:
     """Tipo mayoritario de cada columna, con la regla del perfilado de la fase 3."""
     return tuple(
         column_type_of(
@@ -103,7 +109,7 @@ def _column_types(payload: SheetPayload, date_text: DateTextParser) -> tuple[Col
                     _text_cell(payload, row_index, index),
                     date_text,
                 )
-                for row_index in range(FIRST_DATA_ROW, payload.row_count)
+                for row_index in range(first_data_row, payload.row_count)
             ]
         )
         for index in range(payload.column_count)
@@ -190,10 +196,11 @@ def _category_issues(
     name: str,
     index: int,
     date_text: DateTextParser,
+    first_data_row: int,
 ) -> list[_LocatedIssue]:
     """Una incidencia por cada etiqueta posterior a la canónica de su categoría."""
     labels_by_category: dict[str, dict[str, int]] = {}
-    for row_index in range(FIRST_DATA_ROW, payload.row_count):
+    for row_index in range(first_data_row, payload.row_count):
         if _excel_error_literal(payload, row_index, index) is not None:
             continue
         value = cell_at(_grid_row(payload.values, row_index), index)
@@ -238,10 +245,14 @@ def _summary(issues: Sequence[QualityIssue]) -> dict[str, int]:
     return counts
 
 
-def _grid_row(grid: Sequence[Sequence[object]], index: int) -> Sequence[object] | None:
-    """Fila de una rejilla, o nada si la rejilla no llega tan lejos."""
-    if index >= len(grid):
+def _grid_row(
+    grid: Sequence[Sequence[object]], index: int | None
+) -> Sequence[object] | None:
+    """Fila de una rejilla, o nada si no hay encabezado o la rejilla no llega."""
+    if index is None:
         return None
+    if index >= len(grid):
+        return ()
     return grid[index]
 
 

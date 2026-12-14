@@ -26,7 +26,7 @@ function makeRequest(): ChatRequest {
     rowCount: 2,
     columnCount: 3,
   };
-  return { ...payload, question: "¿Cuántas celdas vacías hay?" };
+  return { ...payload, hasHeader: true, question: "¿Cuántas celdas vacías hay?" };
 }
 
 function makeAnswer(): ChatAnswer {
@@ -64,9 +64,7 @@ describe("httpAskQuestion", () => {
   it("envía la pregunta en un POST al endpoint del chat", async () => {
     const request = makeRequest();
     const answer = makeAnswer();
-    const fetchMock = vi.fn(
-      async (_url: string, _init?: RequestInit) => jsonResponse(answer)
-    );
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(answer));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpAskQuestion(request);
@@ -82,9 +80,7 @@ describe("httpAskQuestion", () => {
         body: JSON.stringify(withoutFormulas(request)),
       })
     );
-    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
-      "formulas"
-    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty("formulas");
     expect(result).toBe(answer);
   });
 

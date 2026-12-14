@@ -193,10 +193,10 @@ describe("profileSheet", () => {
     const profile = makeProfile();
     const port = vi.fn(async () => profile);
 
-    const result = await profileSheet(port, payload);
+    const result = await profileSheet(port, { payload, hasHeader: true });
 
     expect(port).toHaveBeenCalledTimes(1);
-    expect(port).toHaveBeenCalledWith(payload);
+    expect(port).toHaveBeenCalledWith({ payload, hasHeader: true });
     expect(result).toBe(profile);
     expect(result.columns).toHaveLength(3);
     expect(Object.keys(result).sort()).toEqual(["address", "columns", "sheetName"]);
@@ -206,7 +206,7 @@ describe("profileSheet", () => {
     const profile = makeProfile();
     const port = vi.fn(async () => profile);
 
-    const result = await profileSheet(port, makePayload());
+    const result = await profileSheet(port, { payload: makePayload(), hasHeader: true });
 
     expect(result.columns.map((column) => column.type)).toEqual([
       "temporal",
@@ -237,7 +237,9 @@ describe("profileSheet", () => {
     mutate(profile);
     const port = vi.fn(async () => profile);
 
-    const error = await captureProfileError(profileSheet(port, makePayload()));
+    const error = await captureProfileError(
+      profileSheet(port, { payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("ProfileRequestError");
@@ -250,7 +252,9 @@ describe("profileSheet", () => {
       throw cause;
     });
 
-    const error = await captureProfileError(profileSheet(port, makePayload()));
+    const error = await captureProfileError(
+      profileSheet(port, { payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.cause).toBe(cause);
@@ -262,6 +266,8 @@ describe("profileSheet", () => {
       throw original;
     });
 
-    await expect(profileSheet(port, makePayload())).rejects.toBe(original);
+    await expect(profileSheet(port, { payload: makePayload(), hasHeader: true })).rejects.toBe(
+      original
+    );
   });
 });

@@ -1,27 +1,16 @@
 import * as React from "react";
-import {
-  Badge,
-  Button,
-  Card,
-  makeStyles,
-  Spinner,
-  Text,
-  tokens,
-} from "@fluentui/react-components";
+import { Badge, Button, Card, makeStyles, Spinner, Text, tokens } from "@fluentui/react-components";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { InsightsReport } from "../../shared/sheetInsights";
 
 export type InsightsStatus =
-  | "idle"
-  | "requesting"
-  | "ready"
-  | "backend-unreachable"
-  | "invalid-request";
+  "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
 
 interface InsightsSectionProps {
   payload: SheetPayload;
   report: InsightsReport | null;
   status: InsightsStatus;
+  disabled?: boolean;
   onExplain: () => void;
   onRetry: () => void;
 }
@@ -60,7 +49,7 @@ const useStyles = makeStyles({
 
 const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionProps) => {
   const styles = useStyles();
-  const { payload, report, status, onExplain, onRetry } = props;
+  const { payload, report, status, disabled, onExplain, onRetry } = props;
   const evidenceById = React.useMemo(
     () => new Map((report?.evidence ?? []).map((item) => [item.id, item])),
     [report]
@@ -70,7 +59,7 @@ const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionP
     <section className={styles.root} aria-label="Insights de la hoja activa">
       <div className={styles.heading}>
         <Text weight="semibold">Insights con evidencias</Text>
-        <Button onClick={onExplain} disabled={status === "requesting"}>
+        <Button onClick={onExplain} disabled={status === "requesting" || disabled}>
           Explicar resultados
         </Button>
       </div>
@@ -83,8 +72,8 @@ const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionP
             Motor local no disponible
           </Badge>
           <Text>
-            El motor local no responde en {payload.sheetName}. La explicación no está disponible;
-            la lectura y los análisis siguen disponibles.
+            El motor local no responde en {payload.sheetName}. La explicación no está disponible; la
+            lectura y los análisis siguen disponibles.
           </Text>
           <Button appearance="primary" onClick={onRetry}>
             Reintentar

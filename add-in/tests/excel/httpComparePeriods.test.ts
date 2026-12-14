@@ -37,6 +37,7 @@ function makePayload(): SheetPayload {
 function makeRequest(): ComparePeriodsRequest {
   return {
     ...makePayload(),
+    hasHeader: true,
     granularity: "quarter",
     intervals: {
       currentStart: "2026-01-01",
@@ -91,9 +92,7 @@ describe("httpComparePeriods", () => {
   it("envía la granularidad y los intervalos en el POST al endpoint", async () => {
     const request = makeRequest();
     const comparison = makeComparison();
-    const fetchMock = vi.fn(
-      async (_url: string, _init?: RequestInit) => jsonResponse(comparison)
-    );
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(comparison));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpComparePeriods(request);
@@ -109,14 +108,13 @@ describe("httpComparePeriods", () => {
         body: JSON.stringify(withoutFormulas(request)),
       })
     );
-    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
-      "formulas"
-    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty("formulas");
     expect(Object.keys(request).sort()).toEqual([
       "address",
       "columnCount",
       "formulas",
       "granularity",
+      "hasHeader",
       "intervals",
       "rowCount",
       "sheetName",
@@ -136,11 +134,12 @@ describe("httpComparePeriods", () => {
   it("envía los intervalos a nulo cuando no se eligen", async () => {
     const request: ComparePeriodsRequest = {
       ...makePayload(),
+      hasHeader: true,
       granularity: "month",
       intervals: null,
     };
-    const fetchMock = vi.fn(
-      async (_url: string, _init?: RequestInit) => jsonResponse(makeComparison())
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse(makeComparison())
     );
     vi.stubGlobal("fetch", fetchMock);
 

@@ -90,7 +90,7 @@ describe("httpDiagnoseQuality", () => {
     const fetchMock = vi.fn(async () => jsonResponse(quality));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await httpDiagnoseQuality(payload);
+    const result = await httpDiagnoseQuality({ payload, hasHeader: true });
 
     expect(QUALITY_ENDPOINT).toBe("https://localhost:8000/quality");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -99,7 +99,7 @@ describe("httpDiagnoseQuality", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, hasHeader: true }),
       })
     );
     expect(Object.keys(payload).sort()).toEqual([
@@ -120,7 +120,9 @@ describe("httpDiagnoseQuality", () => {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureQualityError(httpDiagnoseQuality(makePayload()));
+    const error = await captureQualityError(
+      httpDiagnoseQuality({ payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("QualityRequestError");
@@ -135,7 +137,9 @@ describe("httpDiagnoseQuality", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureQualityError(httpDiagnoseQuality(makePayload()));
+    const error = await captureQualityError(
+      httpDiagnoseQuality({ payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("QualityRequestError");
@@ -154,7 +158,9 @@ describe("httpDiagnoseQuality", () => {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureQualityError(httpDiagnoseQuality(makePayload()));
+    const error = await captureQualityError(
+      httpDiagnoseQuality({ payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("QualityRequestError");

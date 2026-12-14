@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SheetPayload } from "../../src/shared/sheetPayload";
-import type { InsightsReport } from "../../src/shared/sheetInsights";
+import type { ExplainInsightsRequest, InsightsReport } from "../../src/shared/sheetInsights";
 import { InsightsRequestError } from "../../src/services/insightsRequestError";
 import { INSIGHTS_ENDPOINT, httpExplainInsights } from "../../src/excel/httpExplainInsights";
 import { withoutFormulas } from "../../src/shared/sheetPayload";
@@ -26,6 +26,10 @@ function makePayload(): SheetPayload {
     rowCount: 2,
     columnCount: 3,
   };
+}
+
+function makeRequest(): ExplainInsightsRequest {
+  return { ...makePayload(), hasHeader: true };
 }
 
 function makeReport(): InsightsReport {
@@ -62,11 +66,9 @@ describe("httpExplainInsights", () => {
   });
 
   it("envía el payload en un POST al endpoint de insights", async () => {
-    const payload = makePayload();
+    const payload = makeRequest();
     const report = makeReport();
-    const fetchMock = vi.fn(
-      async (_url: string, _init?: RequestInit) => jsonResponse(report)
-    );
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(report));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpExplainInsights(payload);
@@ -79,12 +81,10 @@ describe("httpExplainInsights", () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // RF-13: solo /quality envía formulas; /insights las omite.
-        body: JSON.stringify(withoutFormulas(payload)),
+        body: JSON.stringify({ ...withoutFormulas(payload), hasHeader: true }),
       })
     );
-    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
-      "formulas"
-    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty("formulas");
     expect(result).toBe(report);
   });
 
@@ -94,7 +94,7 @@ describe("httpExplainInsights", () => {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureError(httpExplainInsights(makePayload()));
+    const error = await captureError(httpExplainInsights(makeRequest()));
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("InsightsRequestError");
@@ -109,7 +109,7 @@ describe("httpExplainInsights", () => {
       vi.fn(async () => response)
     );
 
-    const error = await captureError(httpExplainInsights(makePayload()));
+    const error = await captureError(httpExplainInsights(makeRequest()));
 
     expect(error.kind).toBe("invalid-request");
     expect(error.name).toBe("InsightsRequestError");
@@ -129,7 +129,7 @@ describe("httpExplainInsights", () => {
       )
     );
 
-    const captured = captureError(httpExplainInsights(makePayload()));
+    const captured = captureError(httpExplainInsights(makeRequest()));
     await vi.advanceTimersByTimeAsync(90_000);
     const error = await captured;
 
@@ -145,7 +145,7 @@ describe("httpExplainInsights", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureError(httpExplainInsights(makePayload()));
+    const error = await captureError(httpExplainInsights(makeRequest()));
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.cause).toBe(cause);
@@ -165,7 +165,7 @@ describe("httpExplainInsights", () => {
       vi.fn(async () => response)
     );
 
-    const error = await captureError(httpExplainInsights(makePayload()));
+    const error = await captureError(httpExplainInsights(makeRequest()));
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.cause).toBe(cause);

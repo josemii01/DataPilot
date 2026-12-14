@@ -17,7 +17,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { BAR_MODERATE_MAX, BAR_MODERATE_MIN, recommendCharts } from "../../services/recommendCharts";
+import {
+  BAR_MODERATE_MAX,
+  BAR_MODERATE_MIN,
+  recommendCharts,
+} from "../../services/recommendCharts";
 import type { ChartPlan, ChartType } from "../../services/recommendCharts";
 import { generateChartData } from "../../services/generateChartData";
 import type { ChartData, HistogramInterval } from "../../services/generateChartData";
@@ -28,6 +32,7 @@ import { formatNumber } from "./formatNumber";
 interface ChartSectionProps {
   payload: SheetPayload;
   profile: SheetProfile;
+  hasHeader: boolean;
 }
 
 const CHART_TYPE_LABELS: Record<ChartType, string> = {
@@ -106,7 +111,9 @@ function categoryNotice(plan: ChartPlan, profile: SheetProfile): string | null {
   return `La columna «${column.name}» tiene ${column.uniqueCount} valores únicos; el gráfico de barras solo muestra las categorías mayores.`;
 }
 
-function renderBarChart(data: Extract<ChartData, { type: "bar" | "histogram" }>): React.ReactElement {
+function renderBarChart(
+  data: Extract<ChartData, { type: "bar" | "histogram" }>
+): React.ReactElement {
   const rows =
     data.type === "bar"
       ? data.points.map((point) => ({ label: point.category, value: point.value }))
@@ -209,7 +216,7 @@ function renderChart(data: ChartData): React.ReactElement {
 
 const ChartSection: React.FC<ChartSectionProps> = (props: ChartSectionProps) => {
   const styles = useStyles();
-  const { payload, profile } = props;
+  const { payload, profile, hasHeader } = props;
   const recommendation = React.useMemo(() => recommendCharts(profile), [profile]);
   const recommendedType = recommendation.recommended?.type ?? null;
   const [selectedType, setSelectedType] = React.useState<ChartType | null>(recommendedType);
@@ -223,8 +230,8 @@ const ChartSection: React.FC<ChartSectionProps> = (props: ChartSectionProps) => 
     recommendation.recommended;
 
   const data = React.useMemo(
-    () => (plan === null ? null : generateChartData(payload, plan, profile)),
-    [payload, plan, profile]
+    () => (plan === null ? null : generateChartData(payload, plan, profile, hasHeader)),
+    [payload, plan, profile, hasHeader]
   );
   const notice = data === null || isEmpty(data) ? null : trimmingNotice(data);
   const categoryWarning = React.useMemo(

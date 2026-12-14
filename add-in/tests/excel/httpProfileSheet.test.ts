@@ -95,12 +95,10 @@ describe("httpProfileSheet", () => {
   it("envía el payload de siete campos al endpoint por HTTPS", async () => {
     const payload = makePayload();
     const profile = makeProfile();
-    const fetchMock = vi.fn(
-      async (_url: string, _init?: RequestInit) => jsonResponse(profile)
-    );
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(profile));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await httpProfileSheet(payload);
+    const result = await httpProfileSheet({ payload, hasHeader: true });
 
     expect(PROFILE_ENDPOINT).toBe("https://localhost:8000/profile");
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -110,12 +108,10 @@ describe("httpProfileSheet", () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // RF-13: solo /quality envía formulas; /profile las omite.
-        body: JSON.stringify(withoutFormulas(payload)),
+        body: JSON.stringify({ ...withoutFormulas(payload), hasHeader: true }),
       })
     );
-    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
-      "formulas"
-    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty("formulas");
     expect(Object.keys(payload).sort()).toEqual([
       "address",
       "columnCount",
@@ -134,7 +130,9 @@ describe("httpProfileSheet", () => {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureProfileError(httpProfileSheet(makePayload()));
+    const error = await captureProfileError(
+      httpProfileSheet({ payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.cause).toBeUndefined();
@@ -148,7 +146,9 @@ describe("httpProfileSheet", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureProfileError(httpProfileSheet(makePayload()));
+    const error = await captureProfileError(
+      httpProfileSheet({ payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("ProfileRequestError");
@@ -167,7 +167,9 @@ describe("httpProfileSheet", () => {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureProfileError(httpProfileSheet(makePayload()));
+    const error = await captureProfileError(
+      httpProfileSheet({ payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.cause).toBe(cause);

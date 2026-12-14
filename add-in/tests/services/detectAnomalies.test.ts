@@ -143,7 +143,7 @@ async function captureAnomaliesError(promise: Promise<unknown>): Promise<Anomali
 }
 
 describe("detectAnomalies", () => {
-  it("compone el request solo con los siete campos del payload por defecto", async () => {
+  it("compone el request con los siete campos del payload y hasHeader", async () => {
     const payload = makePayload();
     const anomalies = makeAnomalies();
     const requests: DetectAnomaliesRequest[] = [];
@@ -152,14 +152,15 @@ describe("detectAnomalies", () => {
       return anomalies;
     });
 
-    const result = await detectAnomalies(port, payload);
+    const result = await detectAnomalies(port, { payload, hasHeader: true });
 
     expect(port).toHaveBeenCalledTimes(1);
-    expect(requests[0]).toEqual(payload);
+    expect(requests[0]).toEqual({ ...payload, hasHeader: true });
     expect(Object.keys(requests[0]).sort()).toEqual([
       "address",
       "columnCount",
       "formulas",
+      "hasHeader",
       "rowCount",
       "sheetName",
       "text",
@@ -176,12 +177,13 @@ describe("detectAnomalies", () => {
       return makeAnomalies();
     });
 
-    await detectAnomalies(port, makePayload(), overrides);
+    await detectAnomalies(port, { payload: makePayload(), hasHeader: true, overrides });
 
     expect(Object.keys(requests[0]).sort()).toEqual([
       "address",
       "columnCount",
       "formulas",
+      "hasHeader",
       "rowCount",
       "sheetName",
       "text",
@@ -195,7 +197,7 @@ describe("detectAnomalies", () => {
     const anomalies = makeAnomalies();
     const port = vi.fn(async () => anomalies);
 
-    const result = await detectAnomalies(port, makePayload());
+    const result = await detectAnomalies(port, { payload: makePayload(), hasHeader: true });
 
     expect(result).toBe(anomalies);
     expect(Object.keys(result).sort()).toEqual(["address", "anomalies", "sheetName"]);
@@ -219,7 +221,9 @@ describe("detectAnomalies", () => {
     };
     const port = vi.fn(async () => empty);
 
-    await expect(detectAnomalies(port, makePayload())).resolves.toBe(empty);
+    await expect(detectAnomalies(port, { payload: makePayload(), hasHeader: true })).resolves.toBe(
+      empty
+    );
   });
 
   it.each(invalidResponses)("lanza backend-unreachable con %s", async (_label, mutate) => {
@@ -227,7 +231,9 @@ describe("detectAnomalies", () => {
     mutate(anomalies);
     const port = vi.fn(async () => anomalies);
 
-    const error = await captureAnomaliesError(detectAnomalies(port, makePayload()));
+    const error = await captureAnomaliesError(
+      detectAnomalies(port, { payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("AnomaliesRequestError");
@@ -240,7 +246,9 @@ describe("detectAnomalies", () => {
       throw cause;
     });
 
-    const error = await captureAnomaliesError(detectAnomalies(port, makePayload()));
+    const error = await captureAnomaliesError(
+      detectAnomalies(port, { payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.cause).toBe(cause);
@@ -252,7 +260,9 @@ describe("detectAnomalies", () => {
       throw original;
     });
 
-    await expect(detectAnomalies(port, makePayload())).rejects.toBe(original);
+    await expect(detectAnomalies(port, { payload: makePayload(), hasHeader: true })).rejects.toBe(
+      original
+    );
   });
 });
 

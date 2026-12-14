@@ -2,7 +2,12 @@ import type { SheetPayload } from "../shared/sheetPayload";
 import type { ColumnProfile, ColumnType, SheetProfile } from "../shared/sheetProfile";
 import { ProfileRequestError } from "./profileRequestError";
 
-export type ProfileSheet = (payload: SheetPayload) => Promise<SheetProfile>;
+export type ProfileSheetRequest = {
+  payload: SheetPayload;
+  hasHeader: boolean;
+};
+
+export type ProfileSheet = (request: ProfileSheetRequest) => Promise<SheetProfile>;
 
 const COLUMN_TYPES: ColumnType[] = ["numeric", "categorical", "temporal"];
 
@@ -90,11 +95,11 @@ function isSheetProfile(value: unknown): value is SheetProfile {
 
 export async function profileSheet(
   port: ProfileSheet,
-  payload: SheetPayload
+  request: ProfileSheetRequest
 ): Promise<SheetProfile> {
   let profile: SheetProfile;
   try {
-    profile = await port(payload);
+    profile = await port(request);
   } catch (error) {
     if (error instanceof ProfileRequestError) {
       throw error;
