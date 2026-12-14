@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProfileRequestError } from "../services/profileRequestError";
-import type { SheetPayload } from "../shared/sheetPayload";
-import type { SheetProfile } from "../shared/sheetProfile";
-import { httpProfileSheet, PROFILE_ENDPOINT } from "./httpProfileSheet";
+import { QualityRequestError } from "../../src/services/qualityRequestError";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import type { SheetQuality } from "../../src/shared/sheetQuality";
+import { httpDiagnoseQuality, QUALITY_ENDPOINT } from "../../src/excel/httpDiagnoseQuality";
 
 /* global Response */
 
@@ -33,76 +33,69 @@ function makePayload(): SheetPayload {
   };
 }
 
-function makeProfile(): SheetProfile {
+function makeQuality(): SheetQuality {
   return {
     sheetName: "Ventas",
     address: "A1:E4",
-    columns: [
+    summary: {
+      "empty-cell": 1,
+      "duplicate-row": 1,
+      "excel-error": 0,
+      "wrong-type": 0,
+      "inconsistent-category": 0,
+    },
+    issues: [
       {
-        name: "fecha",
-        type: "temporal",
-        uniqueCount: 3,
-        uniqueSample: ["2026-01-03", "2026-01-10", "2026-01-17"],
-        statistics: { minDate: "2026-01-03", maxDate: "2026-01-17" },
+        type: "empty-cell",
+        column: "unidades",
+        row: 3,
+        reason: "Celda vacía en la columna unidades",
       },
       {
-        name: "producto",
-        type: "categorical",
-        uniqueCount: 2,
-        uniqueSample: ["Teclado", "Ratón"],
-        statistics: {
-          counts: [
-            { value: "Teclado", count: 2 },
-            { value: "Ratón", count: 1 },
-          ],
-        },
-      },
-      {
-        name: "unidades",
-        type: "numeric",
-        uniqueCount: 3,
-        uniqueSample: [3, 10, 4],
-        statistics: { mean: 5.5, median: 4, min: 3, max: 10, std: 3.5 },
+        type: "duplicate-row",
+        column: "",
+        row: 4,
+        reason: "La fila 4 repite la fila 2",
       },
     ],
   };
 }
 
-function jsonResponse(profile: SheetProfile): Response {
+function jsonResponse(quality: SheetQuality): Response {
   return {
     ok: true,
     status: 200,
-    json: vi.fn(async () => profile),
+    json: vi.fn(async () => quality),
   } as unknown as Response;
 }
 
-async function captureProfileError(promise: Promise<unknown>): Promise<ProfileRequestError> {
+async function captureQualityError(promise: Promise<unknown>): Promise<QualityRequestError> {
   try {
     await promise;
   } catch (error) {
-    expect(error).toBeInstanceOf(ProfileRequestError);
-    return error as ProfileRequestError;
+    expect(error).toBeInstanceOf(QualityRequestError);
+    return error as QualityRequestError;
   }
-  throw new Error("Se esperaba un ProfileRequestError y la petición terminó bien");
+  throw new Error("Se esperaba un QualityRequestError y la petición terminó bien");
 }
 
-describe("httpProfileSheet", () => {
+describe("httpDiagnoseQuality", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it("envía el payload de siete campos al endpoint por HTTPS", async () => {
     const payload = makePayload();
-    const profile = makeProfile();
-    const fetchMock = vi.fn(async () => jsonResponse(profile));
+    const quality = makeQuality();
+    const fetchMock = vi.fn(async () => jsonResponse(quality));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await httpProfileSheet(payload);
+    const result = await httpDiagnoseQuality(payload);
 
-    expect(PROFILE_ENDPOINT).toBe("https://localhost:8000/profile");
+    expect(QUALITY_ENDPOINT).toBe("https://localhost:8000/quality");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      PROFILE_ENDPOINT,
+      QUALITY_ENDPOINT,
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -118,7 +111,7 @@ describe("httpProfileSheet", () => {
       "text",
       "values",
     ]);
-    expect(result).toEqual(profile);
+    expect(result).toEqual(quality);
   });
 
   it("lanza backend-unreachable cuando la respuesta no es 2xx", async () => {
@@ -127,9 +120,10 @@ describe("httpProfileSheet", () => {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureProfileError(httpProfileSheet(makePayload()));
+    const error = await captureQualityError(httpDiagnoseQuality(makePayload()));
 
     expect(error.kind).toBe("backend-unreachable");
+    expect(error.name).toBe("QualityRequestError");
     expect(error.cause).toBeUndefined();
     expect(body.json).not.toHaveBeenCalled();
   });
@@ -141,10 +135,10 @@ describe("httpProfileSheet", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureProfileError(httpProfileSheet(makePayload()));
+    const error = await captureQualityError(httpDiagnoseQuality(makePayload()));
 
     expect(error.kind).toBe("backend-unreachable");
-    expect(error.name).toBe("ProfileRequestError");
+    expect(error.name).toBe("QualityRequestError");
     expect(error.cause).toBe(cause);
   });
 
@@ -160,9 +154,10 @@ describe("httpProfileSheet", () => {
     const fetchMock = vi.fn(async () => response);
     vi.stubGlobal("fetch", fetchMock);
 
-    const error = await captureProfileError(httpProfileSheet(makePayload()));
+    const error = await captureQualityError(httpDiagnoseQuality(makePayload()));
 
     expect(error.kind).toBe("backend-unreachable");
+    expect(error.name).toBe("QualityRequestError");
     expect(error.cause).toBe(cause);
   });
 });

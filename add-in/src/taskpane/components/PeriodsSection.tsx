@@ -109,6 +109,13 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   const [previousStart, setPreviousStart] = React.useState("");
   const [previousEnd, setPreviousEnd] = React.useState("");
   const requestedIntervalsRef = React.useRef<PeriodIntervals | null>(null);
+  // El callback puede llegar con identidad nueva en cada render del padre; la
+  // petición solo se repite cuando cambian la hoja o la granularidad.
+  const onCompareRef = React.useRef(onCompare);
+
+  React.useEffect(() => {
+    onCompareRef.current = onCompare;
+  });
 
   React.useEffect(() => {
     requestedIntervalsRef.current = null;
@@ -119,8 +126,8 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   }, [payload]);
 
   React.useEffect(() => {
-    onCompare({ granularity, intervals: requestedIntervalsRef.current });
-  }, [granularity, onCompare]);
+    onCompareRef.current({ granularity, intervals: requestedIntervalsRef.current });
+  }, [granularity, payload]);
 
   const intervals: PeriodIntervals | null =
     currentStart !== "" && currentEnd !== "" && previousStart !== "" && previousEnd !== ""

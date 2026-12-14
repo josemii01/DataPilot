@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
-import type { ExplainInsightsRequest, InsightsReport } from "../shared/sheetInsights";
-import { buildInsightsRequest, explainInsights, type ExplainInsights } from "./explainInsights";
-import { InsightsRequestError } from "./insightsRequestError";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import type { ExplainInsightsRequest, InsightsReport } from "../../src/shared/sheetInsights";
+import { buildInsightsRequest, explainInsights, type ExplainInsights } from "../../src/services/explainInsights";
+import { InsightsRequestError } from "../../src/services/insightsRequestError";
 
 function makePayload(): SheetPayload {
   return {

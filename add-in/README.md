@@ -65,6 +65,8 @@ npm run build
 
 ## Pruebas
 
+Las pruebas viven en `tests/`, con la misma organización que `src/`.
+
 ```bash
 npm test
 ```
@@ -76,6 +78,7 @@ npm test
 - `src/excel/` — adaptador Office.js (solo lectura) y clientes HTTP del backend (`httpProfileSheet.ts`, `httpDiagnoseQuality.ts`, `httpComparePeriods.ts`, `httpDetectAnomalies.ts`, `httpExplainInsights.ts`, `httpAskQuestion.ts`).
 - `src/shared/` — tipos del payload de la hoja (`sheetPayload.ts`), del perfil (`sheetProfile.ts`), del diagnóstico de calidad (`sheetQuality.ts`), de la comparación de periodos (`sheetPeriods.ts`), de las anomalías (`sheetAnomalies.ts`), del informe y sus evidencias (`sheetInsights.ts`) y del chat (`chat.ts`).
 - `src/taskpane/index.tsx` — raíz de composición.
+- `tests/` — pruebas de Vitest (`*.test.ts` y `*.test.tsx`), con la misma organización que `src/` (`services/`, `excel/`, `shared/`, `taskpane/components/`) y `scaffold.test.ts` en la raíz. No se empaquetan en el build.
 
 ## Alcance actual
 

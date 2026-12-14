@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ChatAnswer, ChatRequest } from "../shared/chat";
-import type { SheetPayload } from "../shared/sheetPayload";
-import { askQuestion, buildChatRequest, type AskQuestion } from "./askQuestion";
-import { ChatRequestError } from "./chatRequestError";
+import type { ChatAnswer, ChatRequest } from "../../src/shared/chat";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import { askQuestion, buildChatRequest, type AskQuestion } from "../../src/services/askQuestion";
+import { ChatRequestError } from "../../src/services/chatRequestError";
 
 function makePayload(): SheetPayload {
   return {

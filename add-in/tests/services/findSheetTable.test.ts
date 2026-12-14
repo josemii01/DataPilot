@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
-import { findSheetTable, SHEET_TABLE_MAX_COLUMNS, SHEET_TABLE_MAX_ROWS } from "./findSheetTable";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import { findSheetTable, SHEET_TABLE_MAX_COLUMNS, SHEET_TABLE_MAX_ROWS } from "../../src/services/findSheetTable";
 
 function makeTextGrid(rowCount: number, columnCount: number): string[][] {
   return Array.from({ length: rowCount }, (_, row) =>

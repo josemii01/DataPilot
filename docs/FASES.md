@@ -21,7 +21,7 @@ Excel (Add-in Task Pane)
        ↓ HTTPS + CORS
 FastAPI (Pydantic)
        ↓
-Pandas / NumPy / SciPy  → perfil, calidad, periodos, anomalías
+Pandas / NumPy  → perfil, calidad, periodos, anomalías
        ↓ resumen estructurado
 LangGraph + Ollama (Qwen 4B o 9B)
        ↓ JSON validado + evidencias

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
 import type {
   Anomaly,
   AnomalyThresholdOverrides,
   DetectAnomaliesRequest,
   SheetAnomalies,
-} from "../shared/sheetAnomalies";
-import { AnomaliesRequestError } from "./anomaliesRequestError";
-import { detectAnomalies } from "./detectAnomalies";
+} from "../../src/shared/sheetAnomalies";
+import { AnomaliesRequestError } from "../../src/services/anomaliesRequestError";
+import { detectAnomalies } from "../../src/services/detectAnomalies";
 
 function makePayload(): SheetPayload {
   return {

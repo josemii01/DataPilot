@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ColumnProfile, SheetProfile } from "../shared/sheetProfile";
-import type { ChartRecommendation, ChartType } from "./recommendCharts";
-import { CHART_PRIORITY, PIE_MAX_CATEGORIES, recommendCharts } from "./recommendCharts";
+import type { ColumnProfile, SheetProfile } from "../../src/shared/sheetProfile";
+import type { ChartRecommendation, ChartType } from "../../src/services/recommendCharts";
+import { CHART_PRIORITY, PIE_MAX_CATEGORIES, recommendCharts } from "../../src/services/recommendCharts";
 
 function numericColumn(name: string): ColumnProfile {
   return {

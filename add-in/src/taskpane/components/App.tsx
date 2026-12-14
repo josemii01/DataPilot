@@ -217,10 +217,16 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [anomaliesStatus, setAnomaliesStatus] = React.useState<AnomaliesStatus>("idle");
   const insights = useInsights(explainInsights);
   const chat = useChat(askQuestion);
-  const periods = usePeriods(comparePeriods, () => {
-    insights.clear();
-    chat.clear();
-  });
+  const { clear: clearInsights } = insights;
+  const { clear: clearChat } = chat;
+  // Identidad estable: `usePeriods` recibe este callback en cada render y una
+  // función nueva por render volvería a pedir la comparación sin fin.
+  const handlePeriodsChanged = React.useCallback(() => {
+    clearInsights();
+    clearChat();
+  }, [clearInsights, clearChat]);
+  const periods = usePeriods(comparePeriods, handlePeriodsChanged);
+  const { clear: clearPeriods, request: requestPeriods } = periods;
 
   const requestProfile = React.useCallback(
     async (nextPayload: SheetPayload) => {
@@ -273,16 +279,16 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
   const comparePeriodsSection = React.useCallback(
     (options: ComparePeriodsOptions) => {
-      if (payload !== null) void periods.request(payload, options);
+      if (payload !== null) void requestPeriods(payload, options);
     },
-    [payload, periods]
+    [payload, requestPeriods]
   );
 
   const readSheet = React.useCallback(async () => {
     // Invalida cualquier petición en vuelo antes de leer la hoja de nuevo.
-    insights.clear();
-    chat.clear();
-    periods.clear();
+    clearInsights();
+    clearChat();
+    clearPeriods();
     setStatus("reading");
     setPayload(null);
     setHeaderAnswer(null);
@@ -302,7 +308,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     } catch (error) {
       setStatus(error instanceof SheetReadError ? error.kind : "invalid-range");
     }
-  }, [loadSheet, requestAnomalies, requestProfile, requestQuality, insights, chat, periods]);
+  }, [
+    loadSheet,
+    requestAnomalies,
+    requestProfile,
+    requestQuality,
+    clearInsights,
+    clearChat,
+    clearPeriods,
+  ]);
 
   React.useEffect(() => {
     void readSheet();
@@ -515,7 +529,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   askChatSection(question);
                 }
               }}
-              onRetry={() => chat.retry(payload)}
+              onRetry={() => chat.retry(payload, periods.options ?? undefined)}
             />
 
             {isTrimmed ? (

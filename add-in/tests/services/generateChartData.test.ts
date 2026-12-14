@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { SheetCellValue, SheetPayload } from "../shared/sheetPayload";
-import type { SheetProfile } from "../shared/sheetProfile";
-import type { ChartData, HistogramChartData } from "./generateChartData";
+import type { SheetCellValue, SheetPayload } from "../../src/shared/sheetPayload";
+import type { SheetProfile } from "../../src/shared/sheetProfile";
+import type { ChartData, HistogramChartData } from "../../src/services/generateChartData";
 import {
   BAR_MAX_CATEGORIES,
   generateChartData,
   HISTOGRAM_INTERVALS,
   LINE_MAX_POINTS,
   SCATTER_MAX_POINTS,
-} from "./generateChartData";
-import type { ChartPlan } from "./recommendCharts";
-import { PIE_MAX_CATEGORIES } from "./recommendCharts";
+} from "../../src/services/generateChartData";
+import type { ChartPlan } from "../../src/services/recommendCharts";
+import { PIE_MAX_CATEGORIES } from "../../src/services/recommendCharts";
 
 function makePayload(values: SheetCellValue[][]): SheetPayload {
   return {

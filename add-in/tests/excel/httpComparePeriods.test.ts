@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PeriodsRequestError } from "../services/periodsRequestError";
-import type { SheetPayload } from "../shared/sheetPayload";
-import type { ComparePeriodsRequest, SheetPeriodComparison } from "../shared/sheetPeriods";
-import { httpComparePeriods, PERIODS_ENDPOINT } from "./httpComparePeriods";
+import { PeriodsRequestError } from "../../src/services/periodsRequestError";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import type { ComparePeriodsRequest, SheetPeriodComparison } from "../../src/shared/sheetPeriods";
+import { httpComparePeriods, PERIODS_ENDPOINT } from "../../src/excel/httpComparePeriods";
 
 /* global Response */
 

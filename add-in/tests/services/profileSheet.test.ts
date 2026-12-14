@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
-import type { SheetProfile } from "../shared/sheetProfile";
-import { ProfileRequestError } from "./profileRequestError";
-import { profileSheet } from "./profileSheet";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import type { SheetProfile } from "../../src/shared/sheetProfile";
+import { ProfileRequestError } from "../../src/services/profileRequestError";
+import { profileSheet } from "../../src/services/profileSheet";
 
 function makePayload(): SheetPayload {
   return {

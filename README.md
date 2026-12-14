@@ -83,7 +83,7 @@ cd backend
 .venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"
 ```
 
-El host y el puerto se pasan a uvicorn con `--host` y `--port`: las variables `DATAPILOT_HOST` y `DATAPILOT_PORT` no cambian el arranque. Si el panel no usa el puerto 3000, permite su origen antes de arrancar:
+El host y el puerto se pasan a uvicorn con `--host` y `--port`. Si el panel no usa el puerto 3000, permite su origen antes de arrancar:
 
 ```powershell
 $env:DATAPILOT_CORS_ORIGINS = "https://localhost:3000,https://localhost:3001"
