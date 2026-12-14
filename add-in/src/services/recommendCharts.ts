@@ -100,15 +100,6 @@ function findMeasureColumn(columns: ColumnProfile[], exclude = -1): number {
   return -1;
 }
 
-function firstOtherNumeric(columns: ColumnProfile[], exclude: number): number {
-  for (let index = 0; index < columns.length; index += 1) {
-    if (index !== exclude && columns[index]?.type === "numeric") {
-      return index;
-    }
-  }
-  return -1;
-}
-
 function planFor(type: ChartType, columns: ColumnProfile[]): ChartPlan | null {
   if (type === "line") {
     const xColumn = findColumnOfType(columns, "temporal");
@@ -137,10 +128,8 @@ function planFor(type: ChartType, columns: ColumnProfile[]): ChartPlan | null {
   }
 
   const xColumn = findColumnOfType(columns, "numeric");
-  const yColumn = firstOtherNumeric(columns, xColumn);
-  return xColumn === -1 || yColumn === -1
-    ? null
-    : { type: "scatter", xColumn, yColumn: findMeasureColumn(columns, xColumn) };
+  const yColumn = findMeasureColumn(columns, xColumn);
+  return xColumn === -1 || yColumn === -1 ? null : { type: "scatter", xColumn, yColumn };
 }
 
 export function recommendCharts(profile: SheetProfile): ChartRecommendation {

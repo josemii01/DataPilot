@@ -132,7 +132,7 @@ const MS_PER_DAY = 86_400_000;
 const EXCEL_EPOCH_TIME = Date.UTC(1899, 11, 30);
 const FIRST_TEMPORAL_SERIAL = 61;
 const SMALL_HISTOGRAM_DISTINCT = 10;
-const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/;
+const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?: (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)?$/;
 const DAY_FIRST_DATE = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/;
 
 function dataRows(payload: SheetPayload, hasHeader: boolean): number {
@@ -140,16 +140,31 @@ function dataRows(payload: SheetPayload, hasHeader: boolean): number {
   return Math.max(0, available - (hasHeader ? 1 : 0));
 }
 
+// El motor rechaza fechas imposibles; Date.UTC las normaliza, así que se
+// compara el resultado con los componentes del texto.
+function utcCalendarTime(year: number, month: number, day: number): number | null {
+  const time = Date.UTC(year, month - 1, day);
+  const date = new Date(time);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return time;
+}
+
 function dateTextTime(text: string): number | null {
   const iso = ISO_DATE.exec(text);
   if (iso !== null) {
     const [, year = "", month = "", day = ""] = iso;
-    return Date.UTC(Number(year), Number(month) - 1, Number(day));
+    return utcCalendarTime(Number(year), Number(month), Number(day));
   }
   const dayFirst = DAY_FIRST_DATE.exec(text);
   if (dayFirst !== null) {
     const [, day = "", month = "", year = ""] = dayFirst;
-    return Date.UTC(Number(year), Number(month) - 1, Number(day));
+    return utcCalendarTime(Number(year), Number(month), Number(day));
   }
   return null;
 }

@@ -778,6 +778,32 @@ describe("generateChartData", () => {
     }
   });
 
+  it("descarta fechas de calendario imposibles y sufijos ISO inválidos", () => {
+    // El motor rechaza 31/02/2026, 2026-13-01 y 2026-02-31; el panel no debe
+    // normalizarlas a marzo ni sumar sus medidas a otro día.
+    const payload = makePayload([
+      ["fecha", "unidades"],
+      ["2026-02-28", 1],
+      ["31/02/2026", 10],
+      ["2026-03-03", 2],
+      ["2026-13-01", 100],
+      ["2026-02-31", 40],
+      ["2026-02-31Txyz", 50],
+    ]);
+
+    const data = generateChartData(payload, { type: "line", xColumn: 0, yColumn: 1 });
+
+    expect(data.type).toBe("line");
+    if (data.type === "line") {
+      expect(data.points).toEqual([
+        { x: "2026-02-28", y: 1, time: Date.UTC(2026, 1, 28) },
+        { x: "2026-03-03", y: 2, time: Date.UTC(2026, 2, 3) },
+      ]);
+      expect(data.shown).toBe(2);
+      expect(data.total).toBe(2);
+    }
+  });
+
   it("histograma adapta intervalos a valores distintos", () => {
     // Escenario 6: con 3 valores distintos el número de intervalos es 3, no 20.
     const payload = makePayload([["unidades"], [1], [2], [3], [1]]);
