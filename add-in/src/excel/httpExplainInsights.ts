@@ -11,6 +11,6 @@ export const httpExplainInsights: ExplainInsights = async (
 ): Promise<InsightsReport> =>
   postJson(
     "/insights",
-    { ...withoutFormulas(payload) },
+    withoutFormulas(payload),
     (kind, cause) => new InsightsRequestError(kind, cause)
   );

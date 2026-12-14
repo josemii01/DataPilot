@@ -11,6 +11,6 @@ export const httpComparePeriods: ComparePeriods = async (
 ): Promise<SheetPeriodComparison> =>
   postJson(
     "/periods",
-    { ...withoutFormulas(request) },
+    withoutFormulas(request),
     (kind, cause) => new PeriodsRequestError(kind, cause)
   );

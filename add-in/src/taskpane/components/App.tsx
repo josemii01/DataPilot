@@ -570,6 +570,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               payload={payload}
               report={insights.report}
               status={insights.status}
+              disabled={headerPending}
               onExplain={() => void insights.request(payload, periodsOptions ?? undefined)}
               onRetry={() => void insights.request(payload, periodsOptions ?? undefined)}
             />

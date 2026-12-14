@@ -174,24 +174,51 @@ describe("App", () => {
     );
   });
 
-  // RF-02 / escenario 2: el informe generado con un `hasHeader` se limpia en
-  // cuanto el usuario cambia la respuesta de encabezado.
-  it("limpia el informe de insights cuando cambia headerAnswer", async () => {
+  // RF-01 / RF-02 / escenario 2: el botón de explicar queda deshabilitado
+  // hasta que el encabezado queda resuelto, y el informe generado con un
+  // `hasHeader` se limpia en cuanto la respuesta de encabezado cambia.
+  it("bloquea el botón de insights hasta resolver el encabezado y limpia el informe al cambiar headerAnswer", async () => {
     const explainInsights = vi.fn(async () => report);
     renderApp({ explainInsights });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Explicar resultados" }));
+    const explainButton = () =>
+      within(screen.getByRole("region", { name: "Insights de la hoja activa" })).getByRole(
+        "button",
+        { name: "Explicar resultados" }
+      );
 
+    // Con el encabezado ambiguo y sin responder, el botón está deshabilitado.
+    await screen.findByRole("region", { name: "Insights de la hoja activa" });
+    expect(explainButton()).toBeDisabled();
+
+    // Al responder «No, es dato», el encabezado queda resuelto y el botón se
+    // habilita; la explicación se pide con `hasHeader=false`.
+    fireEvent.click(screen.getByRole("button", { name: "No, es dato" }));
+    await waitFor(() => expect(explainButton()).toBeEnabled());
+
+    fireEvent.click(explainButton());
     await waitFor(() => expect(explainInsights).toHaveBeenCalledTimes(1));
     expect(explainInsights).toHaveBeenLastCalledWith(makeAmbiguousPayload(), periodsOptions, false);
     expect(await screen.findByText(report.insights[0]!.text)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sí, es encabezado" }));
-
+    // Reanalizar devuelve el encabezado a pendiente: el botón se bloquea otra
+    // vez y el informe calculado con la respuesta anterior desaparece.
+    fireEvent.click(await screen.findByRole("button", { name: "Reanalizar" }));
     await waitFor(() => expect(screen.queryByText(report.insights[0]!.text)).toBeNull());
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Insights de la hoja activa" })).getByRole(
+          "button",
+          { name: "Explicar resultados" }
+        )
+      ).toBeDisabled()
+    );
 
-    // Tras el cambio, la explicación nueva se pide con el encabezado resuelto.
-    fireEvent.click(screen.getByRole("button", { name: "Explicar resultados" }));
+    // Tras responder «Sí, es encabezado», la explicación nueva se pide con el
+    // encabezado resuelto.
+    fireEvent.click(await screen.findByRole("button", { name: "Sí, es encabezado" }));
+    await waitFor(() => expect(explainButton()).toBeEnabled());
+    fireEvent.click(explainButton());
     await waitFor(() => expect(explainInsights).toHaveBeenCalledTimes(2));
     expect(explainInsights).toHaveBeenLastCalledWith(makeAmbiguousPayload(), periodsOptions, true);
   });
