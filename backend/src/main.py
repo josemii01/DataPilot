@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
+from threading import Lock
 from typing import Callable, TypeVar
 
 from fastapi import FastAPI
@@ -55,6 +56,11 @@ SUMMARY_CACHE_SIZE = 4
 Key = TypeVar("Key")
 Value = TypeVar("Value")
 
+# Las rutas síncronas corren en hilos distintos: comprobar y mover una entrada,
+# o insertar y desalojar, debe hacerse como una sola operación. El cálculo queda
+# fuera del bloqueo para no frenar los análisis largos.
+_CACHE_LOCK = Lock()
+
 
 @dataclass(frozen=True)
 class _CachedQuality:
@@ -85,18 +91,20 @@ def _sheet_fingerprint(payload: SheetPayload) -> int:
 
 def _keep(cache: OrderedDict[Key, Value], key: Key, value: Value) -> None:
     """Guarda el valor y desaloja la entrada más antigua al pasar del tope."""
-    cache[key] = value
-    if len(cache) > SUMMARY_CACHE_SIZE:
-        cache.popitem(last=False)
+    with _CACHE_LOCK:
+        cache[key] = value
+        if len(cache) > SUMMARY_CACHE_SIZE:
+            cache.popitem(last=False)
 
 
 def _reuse_or_compute(
     cache: OrderedDict[Key, Value], key: Key, compute: Callable[[], Value]
 ) -> Value:
     """Devuelve lo guardado para la clave y, si no está, lo calcula y lo guarda."""
-    if key in cache:
-        cache.move_to_end(key)
-        return cache[key]
+    with _CACHE_LOCK:
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
     value = compute()
     _keep(cache, key, value)
     return value
@@ -140,10 +148,11 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         """
         key = _sheet_fingerprint(payload)
         reads_formulas = bool(payload.formulas)
-        cached = qualities.get(key)
-        if cached is not None and (cached.reads_formulas or not reads_formulas):
-            qualities.move_to_end(key)
-            return cached.quality
+        with _CACHE_LOCK:
+            cached = qualities.get(key)
+            if cached is not None and (cached.reads_formulas or not reads_formulas):
+                qualities.move_to_end(key)
+                return cached.quality
         diagnosed = diagnose_quality(payload, date_text)
         _keep(qualities, key, _CachedQuality(diagnosed, reads_formulas))
         return diagnosed

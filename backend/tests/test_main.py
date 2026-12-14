@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -192,6 +193,26 @@ def test_a_full_cache_evicts_the_oldest_entry_without_error(
         assert report["sheetName"] == f"Hoja {index}"
 
     assert len(counting_summarize) == SUMMARY_CACHE_SIZE + 1
+
+
+def test_concurrent_requests_do_not_fail_when_the_cache_is_full() -> None:
+    # Una petición que acierta la caché y otra que desaloja una entrada pueden
+    # correr en hilos distintos: ninguna debe devolver un error por la carrera.
+    client = TestClient(create_app())
+    base = sales_payload()
+
+    def request(index: int) -> int:
+        payload = {
+            **base,
+            "sheetName": f"Concurrente {index}",
+            "address": f"A{index + 1}:E7",
+        }
+        return client.post("/insights", json=payload).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        statuses = list(pool.map(request, range(8)))
+
+    assert statuses == [200] * 8
 
 
 def test_the_cache_key_uses_the_grid_fingerprint(counting_summarize: list[Any]) -> None:
