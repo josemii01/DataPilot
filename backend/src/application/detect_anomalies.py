@@ -35,9 +35,6 @@ from src.domain.column_type import (
 )
 from src.domain.sheet_profile import cell_at, column_names
 
-HEADER_ROW = 0
-FIRST_DATA_ROW = 1
-
 _MAX_DECIMALS = 15
 
 _METHOD_ORDER = {
@@ -85,14 +82,15 @@ def detect_anomalies(
     date_text: DateTextParser,
 ) -> SheetAnomalies:
     """Detecta las anomalías potenciales de las columnas numéricas."""
+    first_data_row = 1 if payload.has_header else 0
     names = _column_names(payload)
-    classified_rows = _classified_rows(payload, date_text)
+    classified_rows = _classified_rows(payload, date_text, first_data_row)
     column_types = _column_types(classified_rows, payload.column_count)
     located: list[_LocatedAnomaly] = []
     for index in range(payload.column_count):
         if column_types[index] is not ColumnType.NUMERIC:
             continue
-        numbers, rows = _numeric_sequence(classified_rows, index)
+        numbers, rows = _numeric_sequence(classified_rows, index, first_data_row)
         if not numbers:
             continue
         located.extend(
@@ -107,9 +105,10 @@ def detect_anomalies(
 
 
 def _column_names(payload: SheetPayload) -> tuple[str, ...]:
+    header_row = 0 if payload.has_header else None
     return column_names(
-        _grid_row(payload.text, HEADER_ROW),
-        _grid_row(payload.values, HEADER_ROW),
+        _grid_row(payload.text, header_row),
+        _grid_row(payload.values, header_row),
         payload.column_count,
     )
 
@@ -117,6 +116,7 @@ def _column_names(payload: SheetPayload) -> tuple[str, ...]:
 def _classified_rows(
     payload: SheetPayload,
     date_text: DateTextParser,
+    first_data_row: int,
 ) -> tuple[_ClassifiedRow, ...]:
     """Clasifica una sola vez las filas de datos de la hoja."""
     return tuple(
@@ -128,7 +128,7 @@ def _classified_rows(
             )
             for index in range(payload.column_count)
         )
-        for row_index in range(FIRST_DATA_ROW, payload.row_count)
+        for row_index in range(first_data_row, payload.row_count)
     )
 
 
@@ -143,7 +143,7 @@ def _column_types(
 
 
 def _numeric_sequence(
-    classified_rows: Sequence[_ClassifiedRow], index: int
+    classified_rows: Sequence[_ClassifiedRow], index: int, first_data_row: int
 ) -> tuple[list[float], list[int]]:
     """Valores numéricos de la columna y su fila 1-based, en orden de fila."""
     numbers: list[float] = []
@@ -157,7 +157,7 @@ def _numeric_sequence(
         ):
             continue
         numbers.append(cell.number)
-        rows.append(FIRST_DATA_ROW + offset + 1)
+        rows.append(first_data_row + offset + 1)
     return numbers, rows
 
 
@@ -316,10 +316,14 @@ def _number_text(value: float) -> str:
     return f"{value:.{_MAX_DECIMALS}f}"
 
 
-def _grid_row(grid: Sequence[Sequence[object]], index: int) -> Sequence[object] | None:
-    """Fila de una rejilla, o nada si la rejilla no llega tan lejos."""
-    if index >= len(grid):
+def _grid_row(
+    grid: Sequence[Sequence[object]], index: int | None
+) -> Sequence[object] | None:
+    """Fila de una rejilla, o nada si no hay encabezado o la rejilla no llega."""
+    if index is None:
         return None
+    if index >= len(grid):
+        return ()
     return grid[index]
 
 

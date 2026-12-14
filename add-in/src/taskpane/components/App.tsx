@@ -25,8 +25,9 @@ import type { QualityIssueType, SheetQuality } from "../../shared/sheetQuality";
 import { detectHeader } from "../../services/detectHeader";
 import type { HeaderState } from "../../services/detectHeader";
 import { findSheetTable } from "../../services/findSheetTable";
-import type { ComparePeriodsOptions } from "../../services/comparePeriods";
+import type { ComparePeriodsInput, ComparePeriodsOptions } from "../../services/comparePeriods";
 import type { DiagnoseQuality } from "../../services/diagnoseQuality";
+import type { DetectAnomaliesInput } from "../../services/detectAnomalies";
 import type { ProfileSheet } from "../../services/profileSheet";
 import { SheetReadError } from "../../services/sheetReadError";
 import PeriodsSection from "./PeriodsSection";
@@ -50,19 +51,18 @@ interface AppProps {
   loadSheet: () => Promise<SheetPayload>;
   profileSheet: ProfileSheet;
   diagnoseQuality: DiagnoseQuality;
-  detectAnomalies: (payload: SheetPayload) => Promise<SheetAnomalies>;
-  comparePeriods: (
-    payload: SheetPayload,
-    options: ComparePeriodsOptions
-  ) => Promise<SheetPeriodComparison>;
+  detectAnomalies: (input: DetectAnomaliesInput) => Promise<SheetAnomalies>;
+  comparePeriods: (input: ComparePeriodsInput) => Promise<SheetPeriodComparison>;
   explainInsights: (
     payload: SheetPayload,
-    options?: ComparePeriodsOptions
+    options?: ComparePeriodsOptions,
+    hasHeader?: boolean
   ) => Promise<InsightsReport>;
   askQuestion: (
     payload: SheetPayload,
     question: string,
-    options?: ComparePeriodsOptions
+    options?: ComparePeriodsOptions,
+    hasHeader?: boolean
   ) => Promise<ChatAnswer>;
 }
 
@@ -215,8 +215,28 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [qualityStatus, setQualityStatus] = React.useState<QualityStatus>("idle");
   const [anomalies, setAnomalies] = React.useState<SheetAnomalies | null>(null);
   const [anomaliesStatus, setAnomaliesStatus] = React.useState<AnomaliesStatus>("idle");
-  const insights = useInsights(explainInsights);
-  const chat = useChat(askQuestion);
+  const headerState = React.useMemo<HeaderState>(
+    () => (payload ? detectHeader(payload) : "none"),
+    [payload]
+  );
+  const showsHeader = headerState === "certain" || headerAnswer === "header";
+  const comparePeriodsWithHeader = React.useCallback(
+    (requestPayload: SheetPayload, options: ComparePeriodsOptions) =>
+      comparePeriods({ payload: requestPayload, hasHeader: showsHeader, options }),
+    [comparePeriods, showsHeader]
+  );
+  const explainInsightsWithHeader = React.useCallback(
+    (requestPayload: SheetPayload, options?: ComparePeriodsOptions) =>
+      explainInsights(requestPayload, options, showsHeader),
+    [explainInsights, showsHeader]
+  );
+  const askQuestionWithHeader = React.useCallback(
+    (requestPayload: SheetPayload, question: string, options?: ComparePeriodsOptions) =>
+      askQuestion(requestPayload, question, options, showsHeader),
+    [askQuestion, showsHeader]
+  );
+  const insights = useInsights(explainInsightsWithHeader);
+  const chat = useChat(askQuestionWithHeader);
   const { clear: clearInsights } = insights;
   const { clear: clearChat, ask: askChat } = chat;
   // Identidad estable: `usePeriods` recibe este callback en cada render y una
@@ -225,16 +245,16 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     clearInsights();
     clearChat();
   }, [clearInsights, clearChat]);
-  const periods = usePeriods(comparePeriods, handlePeriodsChanged);
+  const periods = usePeriods(comparePeriodsWithHeader, handlePeriodsChanged);
   const { clear: clearPeriods, request: requestPeriods } = periods;
   const periodsOptions = periods.options;
 
   const requestProfile = React.useCallback(
-    async (nextPayload: SheetPayload) => {
+    async (nextPayload: SheetPayload, hasHeader: boolean) => {
       setProfileStatus("requesting");
       setProfile(null);
       try {
-        setProfile(await profileSheet(nextPayload));
+        setProfile(await profileSheet({ payload: nextPayload, hasHeader }));
         setProfileStatus("ready");
       } catch {
         setProfileStatus("backend-unreachable");
@@ -244,11 +264,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   );
 
   const requestQuality = React.useCallback(
-    async (nextPayload: SheetPayload) => {
+    async (nextPayload: SheetPayload, hasHeader: boolean) => {
       setQualityStatus("requesting");
       setQuality(null);
       try {
-        setQuality(await diagnoseQuality(nextPayload));
+        setQuality(await diagnoseQuality({ payload: nextPayload, hasHeader }));
         setQualityStatus("ready");
       } catch {
         setQualityStatus("backend-unreachable");
@@ -258,11 +278,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   );
 
   const requestAnomalies = React.useCallback(
-    async (nextPayload: SheetPayload) => {
+    async (nextPayload: SheetPayload, hasHeader: boolean) => {
       setAnomaliesStatus("requesting");
       setAnomalies(null);
       try {
-        setAnomalies(await detectAnomalies(nextPayload));
+        setAnomalies(await detectAnomalies({ payload: nextPayload, hasHeader }));
         setAnomaliesStatus("ready");
       } catch {
         setAnomaliesStatus("backend-unreachable");
@@ -303,31 +323,36 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
       setStatus("read");
-      void requestProfile(nextPayload);
-      void requestQuality(nextPayload);
-      void requestAnomalies(nextPayload);
     } catch (error) {
       setStatus(error instanceof SheetReadError ? error.kind : "invalid-range");
     }
-  }, [
-    loadSheet,
-    requestAnomalies,
-    requestProfile,
-    requestQuality,
-    clearInsights,
-    clearChat,
-    clearPeriods,
-  ]);
+  }, [loadSheet, clearInsights, clearChat, clearPeriods]);
 
   React.useEffect(() => {
     void readSheet();
   }, [readSheet]);
 
-  const headerState = React.useMemo<HeaderState>(
-    () => (payload ? detectHeader(payload) : "none"),
-    [payload]
-  );
-  const showsHeader = headerState === "certain" || headerAnswer === "header";
+  React.useEffect(() => {
+    if (status !== "read" || payload === null) {
+      return;
+    }
+    if (headerState === "ambiguous" && headerAnswer === null) {
+      return;
+    }
+    const hasHeader = headerState === "certain" || headerAnswer === "header";
+    void requestProfile(payload, hasHeader);
+    void requestQuality(payload, hasHeader);
+    void requestAnomalies(payload, hasHeader);
+  }, [
+    status,
+    payload,
+    headerState,
+    headerAnswer,
+    requestProfile,
+    requestQuality,
+    requestAnomalies,
+  ]);
+
   const table = React.useMemo(() => (payload ? findSheetTable(payload) : null), [payload]);
   const isTrimmed =
     payload !== null &&
@@ -379,9 +404,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   Hoja recortada
                 </Badge>
                 <Text>
-                  La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel
-                  ha leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos
-                  y el chat usan solo esa parte, por el tope de{" "}
+                  La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel ha
+                  leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos y
+                  el chat usan solo esa parte, por el tope de{" "}
                   {formatNumber(payload.truncation.maxRows)} filas y{" "}
                   {formatNumber(payload.truncation.maxCells)} celdas.
                 </Text>
@@ -411,7 +436,10 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
                   disponibles.
                 </Text>
-                <Button appearance="primary" onClick={() => void requestProfile(payload)}>
+                <Button
+                  appearance="primary"
+                  onClick={() => void requestProfile(payload, showsHeader)}
+                >
                   Reintentar
                 </Button>
               </Card>
@@ -451,7 +479,10 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   El motor local no responde en {payload.sheetName}. El diagnóstico no está
                   disponible; la lectura, la tabla y el perfil siguen disponibles.
                 </Text>
-                <Button appearance="primary" onClick={() => void requestQuality(payload)}>
+                <Button
+                  appearance="primary"
+                  onClick={() => void requestQuality(payload, showsHeader)}
+                >
                   Reintentar
                 </Button>
               </Card>
@@ -509,7 +540,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               payload={payload}
               anomalies={anomalies}
               status={anomaliesStatus}
-              onRetry={() => void requestAnomalies(payload)}
+              onRetry={() => void requestAnomalies(payload, showsHeader)}
             />
 
             {payload ? (
@@ -523,7 +554,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             ) : null}
 
             {profileStatus === "ready" && profile ? (
-              <ChartSection payload={payload} profile={profile} />
+              <ChartSection payload={payload} profile={profile} hasHeader={showsHeader} />
             ) : null}
 
             <InsightsSection

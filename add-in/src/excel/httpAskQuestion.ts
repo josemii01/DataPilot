@@ -7,4 +7,8 @@ import { BACKEND_URL, postJson } from "./postJson";
 export const CHAT_ENDPOINT = `${BACKEND_URL}/chat`;
 
 export const httpAskQuestion: AskQuestion = async (request: ChatRequest): Promise<ChatAnswer> =>
-  postJson("/chat", withoutFormulas(request), (kind, cause) => new ChatRequestError(kind, cause));
+  postJson(
+    "/chat",
+    { ...withoutFormulas(request), hasHeader: request.hasHeader },
+    (kind, cause) => new ChatRequestError(kind, cause)
+  );

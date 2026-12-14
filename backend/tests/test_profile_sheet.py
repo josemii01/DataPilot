@@ -41,7 +41,11 @@ class RecordingStatistics:
         return TemporalSpan(min_date=date(2026, 1, 3), max_date=date(2026, 1, 3))
 
 
-def make_payload(values: list[list[object]], text: list[list[object]]) -> SheetPayload:
+def make_payload(
+    values: list[list[object]],
+    text: list[list[object]],
+    has_header: bool = True,
+) -> SheetPayload:
     return SheetPayload(
         sheet_name="Hoja",
         address="A1:B4",
@@ -50,6 +54,7 @@ def make_payload(values: list[list[object]], text: list[list[object]]) -> SheetP
         text=tuple(tuple("" if cell is None else str(cell) for cell in row) for row in text),
         row_count=len(values),
         column_count=len(values[0]),
+        has_header=has_header,
     )
 
 
@@ -125,3 +130,19 @@ def test_a_numeric_column_sends_one_value_to_the_statistics() -> None:
 
     assert column.column_type == "numeric"
     assert statistics.numeric_calls == [(7.0,)]
+
+
+def test_without_header_names_columns_by_position_and_profiles_the_first_row() -> None:
+    payload = make_payload(
+        values=[[10, 20], [30, 40]],
+        text=[["10", "20"], ["30", "40"]],
+        has_header=False,
+    )
+    statistics = RecordingStatistics()
+
+    profile = profile_sheet(payload, StubDateText(), statistics)
+    first, second = profile.columns
+
+    assert (first.name, second.name) == ("Columna 1", "Columna 2")
+    assert statistics.numeric_calls == [(10.0, 30.0), (20.0, 40.0)]
+    assert first.unique_sample == (10.0, 30.0)

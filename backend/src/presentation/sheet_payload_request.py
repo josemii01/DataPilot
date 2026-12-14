@@ -1,9 +1,10 @@
-"""Forma HTTP del payload de siete campos que envía el add-in.
+"""Forma HTTP del payload de la hoja que envía el add-in.
 
 Valida que las tres rejillas cuadran con `rowCount` y `columnCount` y traduce
 la forma HTTP al modelo pasivo que comparten los casos de uso. La rejilla de
 fórmulas es opcional porque solo el diagnóstico de calidad la usa: las demás
-rutas la aceptan sin ella y no la echan de menos.
+rutas la aceptan sin ella y no la echan de menos. `hasHeader` es obligatorio:
+dice si la primera fila nombra las columnas o es un dato más.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ class SheetPayloadRequest(BaseModel):
     text: list[list[str]]
     row_count: int = Field(alias="rowCount", ge=0)
     column_count: int = Field(alias="columnCount", ge=0)
+    has_header: bool = Field(alias="hasHeader")
 
     @model_validator(mode="after")
     def grids_match_counts(self) -> "SheetPayloadRequest":
@@ -59,4 +61,5 @@ class SheetPayloadRequest(BaseModel):
             text=tuple(tuple(row) for row in self.text),
             row_count=self.row_count,
             column_count=self.column_count,
+            has_header=self.has_header,
         )

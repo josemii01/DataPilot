@@ -26,6 +26,7 @@ def grid_payload(
         "text": text,
         "rowCount": len(values),
         "columnCount": len(values[0]) if values else 0,
+        "hasHeader": True,
     }
 
 

@@ -102,6 +102,7 @@ describe("buildChatRequest", () => {
       "address",
       "columnCount",
       "formulas",
+      "hasHeader",
       "question",
       "rowCount",
       "sheetName",
@@ -139,7 +140,8 @@ describe("buildChatRequest", () => {
 });
 
 describe("askQuestion", () => {
-  it("envía la pregunta al puerto y devuelve la respuesta", async () => {    const answer = makeAnswer();
+  it("envía la pregunta al puerto y devuelve la respuesta", async () => {
+    const answer = makeAnswer();
     const requests: ChatRequest[] = [];
     const port: AskQuestion = vi.fn(async (request) => {
       requests.push(request);

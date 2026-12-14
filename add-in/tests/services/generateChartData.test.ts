@@ -529,4 +529,135 @@ describe("generateChartData", () => {
       expect(data.yLabel).toBe("Unidades reales");
     }
   });
+
+  it("trata la primera fila como dato y nombra por posición cuando hasHeader es false", () => {
+    const payload = makePayload([
+      ["2026-01-03", "Teclado", 3, 20],
+      ["2026-01-10", "Ratón", 5, 15],
+      ["2026-01-17", "Teclado", 2, 20],
+    ]);
+
+    const bar = generateChartData(
+      payload,
+      { type: "bar", categoryColumn: 1, measureColumn: 2 },
+      undefined,
+      false
+    );
+    expect(bar).toEqual({
+      type: "bar",
+      xLabel: "Columna 2",
+      yLabel: "Columna 3",
+      seriesName: "Columna 3",
+      shown: 2,
+      total: 2,
+      points: [
+        { category: "Teclado", value: 5 },
+        { category: "Ratón", value: 5 },
+      ],
+    });
+
+    const pie = generateChartData(payload, { type: "pie", categoryColumn: 1 }, undefined, false);
+    expect(pie).toEqual({
+      type: "pie",
+      seriesName: "Filas",
+      shown: 2,
+      total: 2,
+      slices: [
+        { category: "Teclado", count: 2 },
+        { category: "Ratón", count: 1 },
+      ],
+    });
+
+    const line = generateChartData(
+      payload,
+      { type: "line", xColumn: 0, yColumn: 2 },
+      undefined,
+      false
+    );
+    expect(line).toEqual({
+      type: "line",
+      xLabel: "Columna 1",
+      yLabel: "Columna 3",
+      seriesName: "Columna 3",
+      shown: 3,
+      total: 3,
+      points: [
+        { x: "2026-01-03", y: 3 },
+        { x: "2026-01-10", y: 5 },
+        { x: "2026-01-17", y: 2 },
+      ],
+    });
+
+    const histogram = asHistogram(
+      generateChartData(payload, { type: "histogram", valueColumn: 2 }, undefined, false)
+    );
+    expect(histogram.xLabel).toBe("Columna 3");
+    expect(histogram.total).toBe(HISTOGRAM_INTERVALS);
+    expect(histogram.intervals.reduce((sum, interval) => sum + interval.count, 0)).toBe(3);
+
+    const scatter = generateChartData(
+      payload,
+      { type: "scatter", xColumn: 2, yColumn: 3 },
+      undefined,
+      false
+    );
+    expect(scatter).toEqual({
+      type: "scatter",
+      xLabel: "Columna 3",
+      yLabel: "Columna 4",
+      seriesName: "Columna 4",
+      shown: 3,
+      total: 3,
+      points: [
+        { x: 3, y: 20 },
+        { x: 5, y: 15 },
+        { x: 2, y: 20 },
+      ],
+    });
+  });
+
+  it("trata una hoja de una sola fila como dato cuando hasHeader es false", () => {
+    const payload = makePayload([["Teclado", 4]]);
+
+    const bar = generateChartData(
+      payload,
+      { type: "bar", categoryColumn: 0, measureColumn: 1 },
+      undefined,
+      false
+    );
+    expect(bar).toEqual({
+      type: "bar",
+      xLabel: "Columna 1",
+      yLabel: "Columna 2",
+      seriesName: "Columna 2",
+      shown: 1,
+      total: 1,
+      points: [{ category: "Teclado", value: 4 }],
+    });
+
+    const pie = generateChartData(payload, { type: "pie", categoryColumn: 0 }, undefined, false);
+    expect(pie).toEqual({
+      type: "pie",
+      seriesName: "Filas",
+      shown: 1,
+      total: 1,
+      slices: [{ category: "Teclado", count: 1 }],
+    });
+
+    const histogram = generateChartData(
+      payload,
+      { type: "histogram", valueColumn: 1 },
+      undefined,
+      false
+    );
+    expect(histogram).toEqual({
+      type: "histogram",
+      xLabel: "Columna 2",
+      yLabel: "Frecuencia",
+      seriesName: "Frecuencia",
+      shown: 1,
+      total: 1,
+      intervals: [{ from: 4, to: 4, count: 1 }],
+    });
+  });
 });

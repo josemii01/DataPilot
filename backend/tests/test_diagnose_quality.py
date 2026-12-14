@@ -16,7 +16,11 @@ class StubDateText:
         return PARSED_TEXTS.get(text)
 
 
-def make_payload(values: list[list[object]], text: list[list[object]] | None = None) -> SheetPayload:
+def make_payload(
+    values: list[list[object]],
+    text: list[list[object]] | None = None,
+    has_header: bool = True,
+) -> SheetPayload:
     if text is None:
         text = [["" if cell is None else str(cell) for cell in row] for row in values]
     return SheetPayload(
@@ -27,11 +31,16 @@ def make_payload(values: list[list[object]], text: list[list[object]] | None = N
         text=tuple(tuple("" if cell is None else str(cell) for cell in row) for row in text),
         row_count=len(values),
         column_count=len(values[0]) if values else 0,
+        has_header=has_header,
     )
 
 
-def diagnose(values: list[list[object]], text: list[list[object]] | None = None) -> SheetQuality:
-    return diagnose_quality(make_payload(values, text), StubDateText())
+def diagnose(
+    values: list[list[object]],
+    text: list[list[object]] | None = None,
+    has_header: bool = True,
+) -> SheetQuality:
+    return diagnose_quality(make_payload(values, text, has_header), StubDateText())
 
 
 def test_summary_always_has_the_five_types_at_zero() -> None:
@@ -223,3 +232,14 @@ def test_the_same_payload_produces_the_same_diagnosis() -> None:
     values = [["producto", "provincia"], ["Teclado", None], ["Teclado", None]]
 
     assert diagnose(values) == diagnose(values)
+
+
+def test_without_header_uses_generated_names_and_diagnoses_the_first_row() -> None:
+    quality = diagnose(
+        [["Teclado", None], ["Ratón", "Madrid"], ["Monitor", "Barcelona"]],
+        has_header=False,
+    )
+
+    assert [(issue.type, issue.column, issue.row) for issue in quality.issues] == [
+        ("empty-cell", "Columna 2", 1),
+    ]

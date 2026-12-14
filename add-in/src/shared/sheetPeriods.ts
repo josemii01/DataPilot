@@ -22,6 +22,7 @@ export type PeriodIntervals = {
 };
 
 export type ComparePeriodsRequest = SheetPayload & {
+  hasHeader: boolean;
   granularity: PeriodGranularity;
   intervals: PeriodIntervals | null;
 };

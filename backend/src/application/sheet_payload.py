@@ -21,3 +21,4 @@ class SheetPayload:
     text: tuple[tuple[str, ...], ...]
     row_count: int
     column_count: int
+    has_header: bool

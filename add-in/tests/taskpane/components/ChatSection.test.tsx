@@ -118,9 +118,7 @@ describe("ChatSection", () => {
     fireEvent.change(await screen.findByLabelText("Granularidad"), {
       target: { value: "year" },
     });
-    await waitFor(() =>
-      expect(screen.getByLabelText("Granularidad")).toHaveValue("year")
-    );
+    await waitFor(() => expect(screen.getByLabelText("Granularidad")).toHaveValue("year"));
 
     fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
       target: { value: question },
@@ -128,18 +126,28 @@ describe("ChatSection", () => {
     fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
 
     await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(1));
-    expect(askQuestion).toHaveBeenLastCalledWith(payload, question, {
-      granularity: "year",
-      intervals: null,
-    } satisfies ComparePeriodsOptions);
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      payload,
+      question,
+      {
+        granularity: "year",
+        intervals: null,
+      } satisfies ComparePeriodsOptions,
+      true
+    );
 
     fireEvent.click(await within(chat).findByRole("button", { name: "Reintentar" }));
 
     await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(2));
-    expect(askQuestion).toHaveBeenLastCalledWith(payload, question, {
-      granularity: "year",
-      intervals: null,
-    } satisfies ComparePeriodsOptions);
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      payload,
+      question,
+      {
+        granularity: "year",
+        intervals: null,
+      } satisfies ComparePeriodsOptions,
+      true
+    );
   });
 
   it("muestra la insignia de respuesta sin cifra determinista", async () => {

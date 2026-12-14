@@ -182,10 +182,10 @@ describe("diagnoseQuality", () => {
     const quality = makeQuality();
     const port = vi.fn(async () => quality);
 
-    const result = await diagnoseQuality(port, payload);
+    const result = await diagnoseQuality(port, { payload, hasHeader: true });
 
     expect(port).toHaveBeenCalledTimes(1);
-    expect(port).toHaveBeenCalledWith(payload);
+    expect(port).toHaveBeenCalledWith({ payload, hasHeader: true });
     expect(result).toBe(quality);
     expect(Object.keys(result).sort()).toEqual(["address", "issues", "sheetName", "summary"]);
     expect(Object.keys(result.summary).sort()).toEqual([
@@ -211,7 +211,7 @@ describe("diagnoseQuality", () => {
     const quality = makeQuality();
     const port = vi.fn(async () => quality);
 
-    const result = await diagnoseQuality(port, makePayload());
+    const result = await diagnoseQuality(port, { payload: makePayload(), hasHeader: true });
 
     const duplicate = result.issues.find((issue) => issue.type === "duplicate-row");
     expect(duplicate).toBeDefined();
@@ -225,7 +225,9 @@ describe("diagnoseQuality", () => {
     mutate(quality);
     const port = vi.fn(async () => quality);
 
-    const error = await captureQualityError(diagnoseQuality(port, makePayload()));
+    const error = await captureQualityError(
+      diagnoseQuality(port, { payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.name).toBe("QualityRequestError");
@@ -238,7 +240,9 @@ describe("diagnoseQuality", () => {
       throw cause;
     });
 
-    const error = await captureQualityError(diagnoseQuality(port, makePayload()));
+    const error = await captureQualityError(
+      diagnoseQuality(port, { payload: makePayload(), hasHeader: true })
+    );
 
     expect(error.kind).toBe("backend-unreachable");
     expect(error.cause).toBe(cause);
@@ -250,7 +254,9 @@ describe("diagnoseQuality", () => {
       throw original;
     });
 
-    await expect(diagnoseQuality(port, makePayload())).rejects.toBe(original);
+    await expect(diagnoseQuality(port, { payload: makePayload(), hasHeader: true })).rejects.toBe(
+      original
+    );
   });
 });
 
