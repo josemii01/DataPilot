@@ -373,6 +373,7 @@ def test_a_header_number_is_not_a_permitted_figure() -> None:
             "text": [["Total 999999", "unidades"], ["Teclado", "3"], ["Ratón", "10"]],
             "rowCount": 3,
             "columnCount": 2,
+            "hasHeader": True,
         }
     )
 

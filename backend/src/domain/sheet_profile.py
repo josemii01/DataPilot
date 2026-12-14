@@ -1,7 +1,9 @@
 """Nombres de columna, recuento de únicos y muestra del perfil.
 
-La primera fila del payload nombra las columnas y el resto son datos. La
-muestra de únicos guarda hasta 20 valores en orden de primera aparición.
+La primera fila del payload nombra las columnas cuando la hoja tiene
+encabezado; sin encabezado las columnas se nombran por su posición («Columna
+1», «Columna 2»...). La muestra de únicos guarda hasta 20 valores en orden de
+primera aparición.
 """
 
 from __future__ import annotations
@@ -26,7 +28,13 @@ def column_names(
     values_row: Sequence[object] | None,
     column_count: int,
 ) -> tuple[str, ...]:
-    """Nombre de cada columna a partir de la primera fila."""
+    """Nombre de cada columna a partir de la primera fila.
+
+    Sin fila de encabezado (ambas filas nulas) cada columna se nombra por su
+    posición; una fila de encabezado vacía deja los nombres vacíos.
+    """
+    if text_row is None and values_row is None:
+        return tuple(f"Columna {index + 1}" for index in range(column_count))
     return tuple(_column_name(text_row, values_row, index) for index in range(column_count))
 
 

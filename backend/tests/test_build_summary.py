@@ -9,7 +9,7 @@ from tests.conftest import make_summary
 from src.domain.insight_summary import Evidence, InsightSummary, find_evidence
 
 
-def _grid_payload(values: list[list[Any]]) -> dict[str, Any]:
+def _grid_payload(values: list[list[Any]], has_header: bool = True) -> dict[str, Any]:
     return {
         "sheetName": "Hoja",
         "address": "A1:B3",
@@ -18,6 +18,7 @@ def _grid_payload(values: list[list[Any]]) -> dict[str, Any]:
         "text": [["" if cell is None else str(cell) for cell in row] for row in values],
         "rowCount": len(values),
         "columnCount": len(values[0]),
+        "hasHeader": has_header,
     }
 
 
@@ -89,3 +90,13 @@ def test_the_same_sheet_produces_the_same_summary(
     sales_sheet_payload: dict[str, Any],
 ) -> None:
     assert make_summary(sales_sheet_payload) == make_summary(sales_sheet_payload)
+
+
+def test_without_header_counts_every_row_as_data() -> None:
+    summary = make_summary(
+        _grid_payload([["Teclado", 3], ["Ratón", 10], ["Monitor", 5]], has_header=False)
+    )
+
+    assert find_evidence(summary, "profile.row-count").number == 3
+    labels = {evidence.id: evidence.label for evidence in summary.evidence}
+    assert labels["profile.column-1.mean"] == "Media de Columna 2"

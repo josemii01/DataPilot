@@ -33,6 +33,7 @@ export type InsightsReport = {
 };
 
 export type ExplainInsightsRequest = SheetPayload & {
+  hasHeader: boolean;
   granularity?: PeriodGranularity;
   intervals?: PeriodIntervals | null;
 };

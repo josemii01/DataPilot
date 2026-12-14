@@ -16,7 +16,10 @@ import { detectAnomalies } from "../services/detectAnomalies";
 import { comparePeriods } from "../services/comparePeriods";
 import { explainInsights } from "../services/explainInsights";
 import { askQuestion } from "../services/askQuestion";
-import type { ComparePeriodsOptions } from "../services/comparePeriods";
+import type { ComparePeriodsInput, ComparePeriodsOptions } from "../services/comparePeriods";
+import type { DetectAnomaliesInput } from "../services/detectAnomalies";
+import type { DiagnoseQualityRequest } from "../services/diagnoseQuality";
+import type { ProfileSheetRequest } from "../services/profileSheet";
 import type { SheetPayload } from "../shared/sheetPayload";
 
 /* global document, Office, module, require, HTMLElement */
@@ -25,20 +28,43 @@ const title = "DataPilot";
 
 const loadSheet = () => findActiveSheet(officeJsFindActiveSheet);
 
-const requestProfile = (payload: SheetPayload) => profileSheet(httpProfileSheet, payload);
+const requestProfile = (request: ProfileSheetRequest) => profileSheet(httpProfileSheet, request);
 
-const requestQuality = (payload: SheetPayload) => diagnoseQuality(httpDiagnoseQuality, payload);
+const requestQuality = (request: DiagnoseQualityRequest) =>
+  diagnoseQuality(httpDiagnoseQuality, request);
 
-const requestAnomalies = (payload: SheetPayload) => detectAnomalies(httpDetectAnomalies, payload);
+const requestAnomalies = (input: DetectAnomaliesInput) =>
+  detectAnomalies(httpDetectAnomalies, input);
 
-const requestPeriods = (payload: SheetPayload, options: ComparePeriodsOptions) =>
-  comparePeriods(httpComparePeriods, payload, options);
+const requestPeriods = (input: ComparePeriodsInput) => comparePeriods(httpComparePeriods, input);
 
-const requestInsights = (payload: SheetPayload, options?: ComparePeriodsOptions) =>
-  explainInsights(httpExplainInsights, payload, options?.granularity, options?.intervals ?? null);
+const requestInsights = (
+  payload: SheetPayload,
+  options?: ComparePeriodsOptions,
+  hasHeader = true
+) =>
+  explainInsights(
+    httpExplainInsights,
+    payload,
+    options?.granularity,
+    options?.intervals ?? null,
+    hasHeader
+  );
 
-const requestChat = (payload: SheetPayload, question: string, options?: ComparePeriodsOptions) =>
-  askQuestion(httpAskQuestion, payload, question, options?.granularity, options?.intervals ?? null);
+const requestChat = (
+  payload: SheetPayload,
+  question: string,
+  options?: ComparePeriodsOptions,
+  hasHeader = true
+) =>
+  askQuestion(
+    httpAskQuestion,
+    payload,
+    question,
+    options?.granularity,
+    options?.intervals ?? null,
+    hasHeader
+  );
 
 const rootElement: HTMLElement | null = document.getElementById("container");
 const root = rootElement ? createRoot(rootElement) : undefined;

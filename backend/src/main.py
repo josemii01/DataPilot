@@ -74,8 +74,10 @@ def _sheet_fingerprint(payload: SheetPayload) -> int:
     """Huella de la rejilla: compara por hash y no guarda las filas en la caché.
 
     Deja fuera las fórmulas porque solo `/quality` las recibe: la hoja es la
-    misma si coinciden nombre, dirección, valores, texto y dimensiones, y así
-    el informe reutiliza el análisis que pidió el panel.
+    misma si coinciden nombre, dirección, valores, texto, dimensiones y la
+    decisión de encabezado, y así el informe reutiliza el análisis que pidió
+    el panel. `has_header` entra en la huella porque cambia los nombres de
+    columna y el rango de filas de datos.
     """
     return hash(
         (
@@ -85,6 +87,7 @@ def _sheet_fingerprint(payload: SheetPayload) -> int:
             payload.text,
             payload.row_count,
             payload.column_count,
+            payload.has_header,
         )
     )
 

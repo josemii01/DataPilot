@@ -15,9 +15,10 @@ export type ExplainInsights = (request: ExplainInsightsRequest) => Promise<Insig
 export function buildInsightsRequest(
   payload: SheetPayload,
   granularity?: PeriodGranularity,
-  intervals?: PeriodIntervals | null
+  intervals?: PeriodIntervals | null,
+  hasHeader = true
 ): ExplainInsightsRequest {
-  const request: ExplainInsightsRequest = { ...payload };
+  const request: ExplainInsightsRequest = { ...payload, hasHeader };
   if (granularity !== undefined) {
     request.granularity = granularity;
   }
@@ -61,11 +62,12 @@ export async function explainInsights(
   port: ExplainInsights,
   payload: SheetPayload,
   granularity?: PeriodGranularity,
-  intervals?: PeriodIntervals | null
+  intervals?: PeriodIntervals | null,
+  hasHeader = true
 ): Promise<InsightsReport> {
   let report: InsightsReport;
   try {
-    report = await port(buildInsightsRequest(payload, granularity, intervals));
+    report = await port(buildInsightsRequest(payload, granularity, intervals, hasHeader));
   } catch (error) {
     if (error instanceof InsightsRequestError) {
       throw error;

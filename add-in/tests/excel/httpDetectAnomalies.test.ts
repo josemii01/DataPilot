@@ -35,7 +35,7 @@ function makePayload(): SheetPayload {
 }
 
 function makeRequest(): DetectAnomaliesRequest {
-  return { ...makePayload(), zScoreThreshold: 5 };
+  return { ...makePayload(), hasHeader: true, zScoreThreshold: 5 };
 }
 
 function makeAnomalies(): SheetAnomalies {
@@ -81,9 +81,7 @@ describe("httpDetectAnomalies", () => {
   it("envía el request con los umbrales en un POST al endpoint", async () => {
     const request = makeRequest();
     const anomalies = makeAnomalies();
-    const fetchMock = vi.fn(
-      async (_url: string, _init?: RequestInit) => jsonResponse(anomalies)
-    );
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(anomalies));
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpDetectAnomalies(request);
@@ -99,13 +97,12 @@ describe("httpDetectAnomalies", () => {
         body: JSON.stringify(withoutFormulas(request)),
       })
     );
-    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
-      "formulas"
-    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty("formulas");
     expect(Object.keys(request).sort()).toEqual([
       "address",
       "columnCount",
       "formulas",
+      "hasHeader",
       "rowCount",
       "sheetName",
       "text",

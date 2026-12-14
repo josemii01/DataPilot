@@ -20,7 +20,10 @@ export type AnomalyThresholdOverrides = {
   movingAverageThreshold?: number;
 };
 
-export type DetectAnomaliesRequest = SheetPayload & AnomalyThresholdOverrides;
+export type DetectAnomaliesRequest = SheetPayload &
+  AnomalyThresholdOverrides & {
+    hasHeader: boolean;
+  };
 
 export type Anomaly = {
   column: string;
