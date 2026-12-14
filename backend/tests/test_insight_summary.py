@@ -617,6 +617,28 @@ def test_a_month_name_answers_the_period_figure(sales_summary: InsightSummary) -
     assert previous.number == 6.0
 
 
+def test_a_month_and_year_name_only_answers_the_matching_period(
+    sales_summary: InsightSummary,
+) -> None:
+    figure = figure_for_question(
+        sales_summary, "¿Cuántas unidades se vendieron en marzo de 2026?"
+    )
+
+    assert figure is not None
+    assert figure.id == "periods.latest.current-value"
+    assert figure.number == 9.0
+
+
+def test_a_month_in_a_different_year_does_not_match(
+    sales_summary: InsightSummary,
+) -> None:
+    figure = figure_for_question(
+        sales_summary, "¿Cuántas unidades se vendieron en marzo de 2025?"
+    )
+
+    assert figure is None
+
+
 @pytest.mark.parametrize(
     "question",
     [

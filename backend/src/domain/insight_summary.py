@@ -332,8 +332,9 @@ _MONTH_NUMBERS = {
     "diciembre": "12",
 }
 _YEAR_WORD_PATTERN = re.compile(r"(?<![a-z0-9])\d{4}(?![a-z0-9])")
-# Etiqueta de periodo mensual del motor: «2026-03».
-_MONTH_LABEL_PATTERN = re.compile(r"\d{4}-(\d{2})")
+# Etiqueta de periodo mensual del motor: «2026-03». El año y el mes se leen
+# del mismo patrón: la pregunta puede nombrar los dos.
+_MONTH_LABEL_PATTERN = re.compile(r"(\d{4})-(\d{2})")
 # Etiqueta de un periodo concreto: mes, trimestre o año. Los rangos de los
 # intervalos y las etiquetas de columna no entran.
 _SINGLE_PERIOD_PATTERN = re.compile(r"\d{4}(?:-\d{2}|-Q[1-4])?")
@@ -361,16 +362,28 @@ def _period_reference(normalized: str) -> tuple[str | None, str | None]:
 def _month_from_label(label: str) -> str | None:
     """Mes `MM` de una etiqueta de periodo mensual del motor (`YYYY-MM`)."""
     match = _MONTH_LABEL_PATTERN.fullmatch(label.strip())
+    return match.group(2) if match else None
+
+
+def _year_from_label(label: str) -> str | None:
+    """Año `YYYY` de una etiqueta de periodo mensual del motor (`YYYY-MM`)."""
+    match = _MONTH_LABEL_PATTERN.fullmatch(label.strip())
     return match.group(1) if match else None
 
 
 def _named_period_matches(
     evidence: Evidence, month: str | None, year: str | None
 ) -> bool:
-    """La etiqueta de un periodo del motor es el mes o el año nombrado."""
+    """La etiqueta de un periodo del motor es el mes y el año nombrados.
+
+    Si la pregunta nombra mes y año, los dos tienen que coincidir: un mes del
+    mismo nombre en otro año no responde por el periodo pedido.
+    """
     label = (evidence.motor_label or "").strip()
     if month is not None:
-        return _month_from_label(label) == month
+        if _month_from_label(label) != month:
+            return False
+        return year is None or _year_from_label(label) == year
     if year is not None:
         return label == year
     return False
