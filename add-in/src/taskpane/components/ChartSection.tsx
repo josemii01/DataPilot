@@ -72,6 +72,16 @@ function formatInterval(interval: HistogramInterval): string {
   return `${formatNumber(interval.from)} – ${formatNumber(interval.to)}`;
 }
 
+function formatDateTick(time: number): string {
+  const date = new Date(time);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  return `${day}/${month}/${date.getUTCFullYear()}`;
+}
+
 function isEmpty(data: ChartData): boolean {
   if (data.type === "pie") {
     return data.slices.length === 0;
@@ -146,20 +156,18 @@ function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.Reac
       <LineChart data={data.points} margin={{ top: 8, right: 8, bottom: 24, left: 8 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
-          dataKey="x"
+          type="number"
+          dataKey="time"
+          scale="time"
+          domain={["dataMin", "dataMax"]}
+          tickFormatter={formatDateTick}
           minTickGap={24}
           label={{ value: data.xLabel, position: "insideBottom", offset: -12 }}
         />
         <YAxis label={{ value: data.yLabel, position: "insideLeft", offset: -8 }} />
-        <Tooltip />
+        <Tooltip labelFormatter={(value) => formatDateTick(Number(value))} />
         <Legend />
-        <Line
-          type="monotone"
-          dataKey="y"
-          name={data.seriesName}
-          stroke={SERIES_COLOR}
-          dot={false}
-        />
+        <Line type="linear" dataKey="y" name={data.seriesName} stroke={SERIES_COLOR} dot={false} />
       </LineChart>
     </ResponsiveContainer>
   );
@@ -191,7 +199,7 @@ function renderPieChart(data: Extract<ChartData, { type: "pie" }>): React.ReactE
       <PieChart>
         <Tooltip />
         <Legend />
-        <Pie data={data.slices} dataKey="count" nameKey="category" outerRadius="80%">
+        <Pie data={data.slices} dataKey="value" nameKey="category" outerRadius="80%">
           {data.slices.map((slice, index) => (
             <Cell key={slice.category} fill={PIE_COLORS[index % PIE_COLORS.length]} />
           ))}

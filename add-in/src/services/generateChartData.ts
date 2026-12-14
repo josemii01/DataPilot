@@ -15,6 +15,7 @@ export type BarPoint = {
 export type LinePoint = {
   x: string;
   y: number;
+  time: number;
 };
 
 export type ScatterPoint = {
@@ -24,7 +25,7 @@ export type ScatterPoint = {
 
 export type PieSlice = {
   category: string;
-  count: number;
+  value: number;
 };
 
 export type HistogramInterval = {
@@ -129,7 +130,9 @@ function displayText(payload: SheetPayload, row: number, column: number): string
 
 const MS_PER_DAY = 86_400_000;
 const EXCEL_EPOCH_TIME = Date.UTC(1899, 11, 30);
-const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/;
+const FIRST_TEMPORAL_SERIAL = 61;
+const SMALL_HISTOGRAM_DISTINCT = 10;
+const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?: (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)?$/;
 const DAY_FIRST_DATE = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/;
 
 function dataRows(payload: SheetPayload, hasHeader: boolean): number {
@@ -137,16 +140,31 @@ function dataRows(payload: SheetPayload, hasHeader: boolean): number {
   return Math.max(0, available - (hasHeader ? 1 : 0));
 }
 
+// El motor rechaza fechas imposibles; Date.UTC las normaliza, así que se
+// compara el resultado con los componentes del texto.
+function utcCalendarTime(year: number, month: number, day: number): number | null {
+  const time = Date.UTC(year, month - 1, day);
+  const date = new Date(time);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return time;
+}
+
 function dateTextTime(text: string): number | null {
   const iso = ISO_DATE.exec(text);
   if (iso !== null) {
     const [, year = "", month = "", day = ""] = iso;
-    return Date.UTC(Number(year), Number(month) - 1, Number(day));
+    return utcCalendarTime(Number(year), Number(month), Number(day));
   }
   const dayFirst = DAY_FIRST_DATE.exec(text);
   if (dayFirst !== null) {
     const [, day = "", month = "", year = ""] = dayFirst;
-    return Date.UTC(Number(year), Number(month) - 1, Number(day));
+    return utcCalendarTime(Number(year), Number(month), Number(day));
   }
   return null;
 }
@@ -155,7 +173,11 @@ function dateTextTime(text: string): number | null {
 function temporalTime(payload: SheetPayload, row: number, column: number): number | null {
   const value = payload.values[row]?.[column];
   if (typeof value === "number" && Number.isFinite(value)) {
-    return EXCEL_EPOCH_TIME + Math.floor(value) * MS_PER_DAY;
+    const wholeDays = Math.floor(value);
+    if (wholeDays < FIRST_TEMPORAL_SERIAL) {
+      return null;
+    }
+    return EXCEL_EPOCH_TIME + wholeDays * MS_PER_DAY;
   }
   const text = payload.text[row]?.[column];
   return typeof text === "string" ? dateTextTime(text.trim()) : null;
@@ -240,33 +262,34 @@ function buildLineData(
   xColumn: number,
   yColumn: number
 ): LineChartData {
-  const candidates: Array<LinePoint & { time: number | null }> = [];
+  const pointsByTime = new Map<number, LinePoint>();
   const firstRow = hasHeader ? 1 : 0;
   const rowLimit = firstRow + dataRows(payload, hasHeader);
 
   for (let row = firstRow; row < rowLimit; row += 1) {
-    const values = payload.values[row];
-    const x = displayText(payload, row, xColumn);
-    const y = numericCell(values?.[yColumn]);
-    if (x === null || y === null) {
+    const time = temporalTime(payload, row, xColumn);
+    if (time === null) {
       continue;
     }
-    candidates.push({ x, y, time: temporalTime(payload, row, xColumn) });
+    const y = numericCell(payload.values[row]?.[yColumn]);
+    if (y === null) {
+      continue;
+    }
+    const existing = pointsByTime.get(time);
+    if (existing === undefined) {
+      const x = displayText(payload, row, xColumn);
+      if (x === null) {
+        continue;
+      }
+      pointsByTime.set(time, { x, y, time });
+    } else {
+      existing.y += y;
+    }
   }
 
-  candidates.sort((left, right) => {
-    if (left.time === null && right.time === null) {
-      return 0;
-    }
-    if (left.time === null) {
-      return 1;
-    }
-    if (right.time === null) {
-      return -1;
-    }
-    return left.time - right.time;
-  });
-
+  const candidates = Array.from(pointsByTime.values()).sort(
+    (left, right) => left.time - right.time
+  );
   const shown = sampleEvenly(candidates, LINE_MAX_POINTS);
   const window =
     shown.length < candidates.length
@@ -280,40 +303,45 @@ function buildLineData(
     seriesName: headerName(payload, yColumn, profile, hasHeader),
     shown: shown.length,
     total: candidates.length,
-    points: shown.map((point) => ({ x: point.x, y: point.y })),
+    points: shown,
     ...(window === undefined ? {} : { window }),
   };
 }
 
 function buildPieData(
   payload: SheetPayload,
+  profile: SheetProfile | undefined,
   hasHeader: boolean,
-  categoryColumn: number
+  categoryColumn: number,
+  measureColumn: number
 ): PieChartData {
-  const counts = new Map<string, number>();
+  const sums = new Map<string, number>();
   const order: string[] = [];
   const firstRow = hasHeader ? 1 : 0;
   const rowLimit = firstRow + dataRows(payload, hasHeader);
 
-  for (let row = firstRow; row < rowLimit; row += 1) {
-    const category = displayText(payload, row, categoryColumn);
-    if (category === null) {
-      continue;
+  if (measureColumn >= 0) {
+    for (let row = firstRow; row < rowLimit; row += 1) {
+      const category = displayText(payload, row, categoryColumn);
+      const measure = numericCell(payload.values[row]?.[measureColumn]);
+      if (category === null || measure === null) {
+        continue;
+      }
+      if (!sums.has(category)) {
+        order.push(category);
+      }
+      sums.set(category, (sums.get(category) ?? 0) + measure);
     }
-    if (!counts.has(category)) {
-      order.push(category);
-    }
-    counts.set(category, (counts.get(category) ?? 0) + 1);
   }
 
   const slices = order.map((category) => ({
     category,
-    count: counts.get(category) ?? 0,
+    value: sums.get(category) ?? 0,
   }));
 
   return {
     type: "pie",
-    seriesName: "Filas",
+    seriesName: measureColumn >= 0 ? headerName(payload, measureColumn, profile, hasHeader) : "",
     shown: slices.length,
     total: slices.length,
     slices,
@@ -352,19 +380,22 @@ function buildHistogramData(
     if (min === max) {
       intervals.push({ from: min, to: max, count: values.length });
     } else {
-      const width = (max - min) / HISTOGRAM_INTERVALS;
+      const distinctValues = new Set(values).size;
+      const intervalCount =
+        distinctValues <= SMALL_HISTOGRAM_DISTINCT ? distinctValues : HISTOGRAM_INTERVALS;
+      const width = (max - min) / intervalCount;
       const counts: number[] = [];
-      for (let index = 0; index < HISTOGRAM_INTERVALS; index += 1) {
+      for (let index = 0; index < intervalCount; index += 1) {
         counts.push(0);
       }
       for (const value of values) {
-        const position = Math.min(HISTOGRAM_INTERVALS - 1, Math.floor((value - min) / width));
+        const position = Math.min(intervalCount - 1, Math.floor((value - min) / width));
         counts[position] = (counts[position] ?? 0) + 1;
       }
-      for (let index = 0; index < HISTOGRAM_INTERVALS; index += 1) {
+      for (let index = 0; index < intervalCount; index += 1) {
         intervals.push({
           from: min + width * index,
-          to: index === HISTOGRAM_INTERVALS - 1 ? max : min + width * (index + 1),
+          to: index === intervalCount - 1 ? max : min + width * (index + 1),
           count: counts[index] ?? 0,
         });
       }
@@ -437,7 +468,7 @@ export function generateChartData(
     return buildLineData(payload, profile, hasHeader, plan.xColumn, plan.yColumn);
   }
   if (plan.type === "pie") {
-    return buildPieData(payload, hasHeader, plan.categoryColumn);
+    return buildPieData(payload, profile, hasHeader, plan.categoryColumn, plan.measureColumn);
   }
   if (plan.type === "histogram") {
     return buildHistogramData(payload, profile, hasHeader, plan.valueColumn);
