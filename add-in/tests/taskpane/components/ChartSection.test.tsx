@@ -1,16 +1,37 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import ChartSection from "../../../src/taskpane/components/ChartSection";
 import type { SheetPayload } from "../../../src/shared/sheetPayload";
 import type { SheetProfile } from "../../../src/shared/sheetProfile";
 
+type CapturedLinePoint = { x: string; y: number; time: number };
+type CapturedPieSlice = { category: string; value: number };
+
 const captured = vi.hoisted(() => ({
   barData: [] as Array<{ label: string; value: number }>,
+  lineData: [] as CapturedLinePoint[],
+  pieData: [] as CapturedPieSlice[],
   xLabel: "",
   yLabel: "",
   seriesName: "",
+  xAxis: {
+    type: undefined as string | undefined,
+    dataKey: undefined as string | undefined,
+    scale: undefined as string | undefined,
+    domain: undefined as unknown,
+    tickFormatter: undefined as ((value: number) => string) | undefined,
+  },
+  line: {
+    type: undefined as string | undefined,
+    dataKey: undefined as string | undefined,
+    name: undefined as string | undefined,
+  },
+  pie: {
+    dataKey: undefined as string | undefined,
+    nameKey: undefined as string | undefined,
+  },
 }));
 
 vi.mock("recharts", async () => {
@@ -29,15 +50,33 @@ vi.mock("recharts", async () => {
       captured.barData = data ?? [];
       return ReactModule.createElement("div", null, children);
     },
-    LineChart: Container,
+    LineChart: ({ data, children }: { data?: CapturedLinePoint[]; children?: React.ReactNode }) => {
+      captured.lineData = data ?? [];
+      return ReactModule.createElement("div", null, children);
+    },
     ScatterChart: Container,
     PieChart: Container,
     CartesianGrid: () => null,
     Tooltip: () => null,
     Legend: () => null,
     Cell: () => null,
-    XAxis: ({ label }: { label?: { value?: string } }) => {
+    XAxis: ({
+      type,
+      dataKey,
+      scale,
+      domain,
+      tickFormatter,
+      label,
+    }: {
+      type?: string;
+      dataKey?: string;
+      scale?: string;
+      domain?: unknown;
+      tickFormatter?: (value: number) => string;
+      label?: { value?: string };
+    }) => {
       captured.xLabel = label?.value ?? "";
+      captured.xAxis = { type, dataKey, scale, domain, tickFormatter };
       return null;
     },
     YAxis: ({ label }: { label?: { value?: string } }) => {
@@ -48,27 +87,45 @@ vi.mock("recharts", async () => {
       captured.seriesName = name ?? "";
       return null;
     },
-    Line: () => null,
+    Line: ({ type, dataKey, name }: { type?: string; dataKey?: string; name?: string }) => {
+      captured.line = { type, dataKey, name };
+      return null;
+    },
     Scatter: () => null,
-    Pie: () => null,
+    Pie: ({
+      data,
+      dataKey,
+      nameKey,
+    }: {
+      data?: CapturedPieSlice[];
+      dataKey?: string;
+      nameKey?: string;
+    }) => {
+      captured.pieData = data ?? [];
+      captured.pie = { dataKey, nameKey };
+      return null;
+    },
   };
 });
 
-function makePayload(): SheetPayload {
-  const values: SheetPayload["values"] = [
-    ["Teclado", 4],
-    ["Ratón", 6],
-    ["Teclado", 1],
-  ];
+function makePayloadFrom(values: SheetPayload["values"]): SheetPayload {
   return {
     sheetName: "Ventas",
-    address: "A1:B3",
+    address: "'Ventas'!A1",
     values,
     formulas: values.map((row) => row.map(() => "")),
     text: values.map((row) => row.map((cell) => String(cell))),
     rowCount: values.length,
-    columnCount: 2,
+    columnCount: values[0]?.length ?? 0,
   };
+}
+
+function makePayload(): SheetPayload {
+  return makePayloadFrom([
+    ["Teclado", 4],
+    ["Ratón", 6],
+    ["Teclado", 1],
+  ]);
 }
 
 const profile: SheetProfile = {
@@ -97,11 +154,69 @@ const profile: SheetProfile = {
   ],
 };
 
+const lineProfile: SheetProfile = {
+  sheetName: "Ventas",
+  address: "A1:B3",
+  columns: [
+    {
+      name: "Fecha",
+      type: "temporal",
+      uniqueCount: 2,
+      uniqueSample: ["3/1/2026", "5/1/2026"],
+      statistics: { minDate: "2026-01-03", maxDate: "2026-01-05" },
+    },
+    {
+      name: "Unidades",
+      type: "numeric",
+      uniqueCount: 2,
+      uniqueSample: [8, 2],
+      statistics: { mean: 5, median: 5, min: 2, max: 8, std: null },
+    },
+  ],
+};
+
+const pieProfile: SheetProfile = {
+  sheetName: "Ventas",
+  address: "A1:B2",
+  columns: [
+    {
+      name: "Categoría",
+      type: "categorical",
+      uniqueCount: 2,
+      uniqueSample: ["A", "B"],
+      statistics: {
+        counts: [
+          { value: "A", count: 1 },
+          { value: "B", count: 1 },
+        ],
+      },
+    },
+    {
+      name: "Medida",
+      type: "numeric",
+      uniqueCount: 2,
+      uniqueSample: [10, 20],
+      statistics: { mean: 15, median: 15, min: 10, max: 20, std: null },
+    },
+  ],
+};
+
 beforeEach(() => {
   captured.barData = [];
+  captured.lineData = [];
+  captured.pieData = [];
   captured.xLabel = "";
   captured.yLabel = "";
   captured.seriesName = "";
+  captured.xAxis = {
+    type: undefined,
+    dataKey: undefined,
+    scale: undefined,
+    domain: undefined,
+    tickFormatter: undefined,
+  };
+  captured.line = { type: undefined, dataKey: undefined, name: undefined };
+  captured.pie = { dataKey: undefined, nameKey: undefined };
 });
 
 afterEach(cleanup);
@@ -125,6 +240,43 @@ describe("ChartSection", () => {
     expect(captured.barData).toEqual([
       { label: "Ratón", value: 6 },
       { label: "Teclado", value: 1 },
+    ]);
+  });
+
+  it("dibuja la línea con eje temporal proporcional y un punto por día sumado", () => {
+    const payload = makePayloadFrom([
+      ["3/1/2026", 3],
+      ["3/1/2026", 5],
+      ["5/1/2026", 2],
+    ]);
+
+    render(<ChartSection payload={payload} profile={lineProfile} hasHeader={false} />);
+
+    expect(captured.lineData).toEqual([
+      { x: "3/1/2026", y: 8, time: Date.UTC(2026, 0, 3) },
+      { x: "5/1/2026", y: 2, time: Date.UTC(2026, 0, 5) },
+    ]);
+    expect(captured.xAxis.type).toBe("number");
+    expect(captured.xAxis.dataKey).toBe("time");
+    expect(captured.xAxis.scale).toBe("time");
+    expect(captured.xAxis.domain).toEqual(["dataMin", "dataMax"]);
+    expect(captured.xAxis.tickFormatter?.(Date.UTC(2026, 0, 3))).toBe("03/01/2026");
+    expect(captured.line).toEqual({ type: "linear", dataKey: "y", name: "Unidades" });
+  });
+
+  it("dibuja el circular con dataKey value y las sumas de la medida", () => {
+    const payload = makePayloadFrom([
+      ["A", 10],
+      ["B", 20],
+    ]);
+
+    render(<ChartSection payload={payload} profile={pieProfile} hasHeader={false} />);
+    fireEvent.change(screen.getByLabelText("Tipo de gráfico"), { target: { value: "pie" } });
+
+    expect(captured.pie).toEqual({ dataKey: "value", nameKey: "category" });
+    expect(captured.pieData).toEqual([
+      { category: "A", value: 10 },
+      { category: "B", value: 20 },
     ]);
   });
 });
