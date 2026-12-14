@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from src.shared.config import load_settings
+from dataclasses import fields
+
+from src.shared.config import Settings, load_settings
+
+
+def test_settings_does_not_read_host_or_port() -> None:
+    names = {field.name for field in fields(Settings)}
+
+    assert "host" not in names
+    assert "port" not in names
 
 
 def test_a_zero_num_predict_means_no_cap(monkeypatch) -> None:

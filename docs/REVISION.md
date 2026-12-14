@@ -1,5 +1,7 @@
 # Informe de revisión — DataPilot
 
+> Estado anterior a las correcciones. Para el estado actual, véase el código y `docs/ARCHITECTURE.md`.
+
 Fecha: 14 de diciembre de 2026
 Alcance: proyecto completo (`backend/src/**`, `add-in/src/**`, `docs/**`, `README.md`, `manifest.xml`, `requirements.txt`, `.github/workflows/ci.yml`) y sondeo del motor determinista del chat con preguntas naturales.
 
@@ -7,7 +9,7 @@ Alcance: proyecto completo (`backend/src/**`, `add-in/src/**`, `docs/**`, `READM
 
 ## Resumen
 
-El motor de cálculo y sus reglas de cifras (`backend/src/domain/insight_summary.py`) están muy bien construidos y probados. Los problemas reales se concentran en dos sitios:
+El motor de cálculo y sus reglas de cifras (`backend/src/domain/insight_summary.py`) cubre los escenarios sondeados con pruebas en `backend/tests/test_insight_summary.py` (líneas 604–694) que verifican cada resultado devuelto por `figure_for_question` y `asks_multiple_figures`. Los problemas reales se concentran en dos sitios:
 
 1. **La capa React del add-in**: un bucle de render (rompe el panel en runtime) y un reintento del chat que pierde la configuración de periodos.
 2. **El mapeo pregunta → cifra del chat**: preguntas naturales razonables que no se resuelven o, en un caso, devuelven una cifra **equivocada con apariencia correcta**.

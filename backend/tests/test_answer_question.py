@@ -46,6 +46,22 @@ def test_a_question_asking_for_two_statistics_gets_an_explicit_notice(
     assert answer.figures == ()
 
 
+def test_a_statistic_over_two_columns_gets_the_same_notice(
+    sales_summary: InsightSummary,
+) -> None:
+    explainer = RecordingExplain(Explanation(text="La media de unidades es 5,33."))
+
+    answer = answer_question(
+        sales_summary,
+        "¿Cuál es la media de unidades y de facturación?",
+        explainer,
+    )
+
+    assert explainer.requests == []
+    assert "Solo respondo a una cifra por pregunta" in answer.answer
+    assert answer.figures == ()
+
+
 def test_the_chat_rejects_a_variation_with_the_direction_inverted(
     sales_summary: InsightSummary,
 ) -> None:
@@ -144,7 +160,7 @@ def test_a_question_without_a_figure_does_not_get_one(
     assert "puedo responder con estas cifras:" in answer.answer
 
 
-def test_a_model_text_with_any_figure_falls_back_without_a_deterministic_figure(
+def test_a_model_text_with_a_figure_from_another_evidence_falls_back(
     sales_summary: InsightSummary,
 ) -> None:
     answer = answer_question(
@@ -156,8 +172,8 @@ def test_a_model_text_with_any_figure_falls_back_without_a_deterministic_figure(
     )
 
     assert answer.source == SOURCE_SUMMARY
-    assert answer.figures == ()
-    assert "puedo responder con estas cifras:" in answer.answer
+    assert [figure.id for figure in answer.figures] == ["profile.column-3.total"]
+    assert "Suma de unidades en toda la hoja: 32." in answer.answer
 
 
 def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(

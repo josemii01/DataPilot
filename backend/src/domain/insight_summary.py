@@ -283,6 +283,20 @@ _GENERIC_LABEL_WORDS = frozenset(
         "que",
         "por",
         "solo",
+        "fue",
+        "fueron",
+        "era",
+        "eran",
+        "hubo",
+        "habia",
+        "sera",
+        "seria",
+        "dio",
+        "dieron",
+        "resulto",
+        "resultaron",
+        "sale",
+        "salen",
     }
 )
 
@@ -300,13 +314,106 @@ def _names_unbacked_word(words: set[str], summary: InsightSummary) -> bool:
 _FigureSelector = Callable[[Evidence], bool]
 _QuestionGuard = Callable[[str, InsightSummary], bool]
 
+# Periodos del calendario que la pregunta nombra sin decir «mes» ni «año»: los
+# doce meses y el año en número («marzo», «2026»). Cuentan como periodo, así que
+# nunca se responden con la suma de toda la hoja.
+_MONTH_NUMBERS = {
+    "enero": "01",
+    "febrero": "02",
+    "marzo": "03",
+    "abril": "04",
+    "mayo": "05",
+    "junio": "06",
+    "julio": "07",
+    "agosto": "08",
+    "septiembre": "09",
+    "octubre": "10",
+    "noviembre": "11",
+    "diciembre": "12",
+}
+_YEAR_WORD_PATTERN = re.compile(r"(?<![a-z0-9])\d{4}(?![a-z0-9])")
+# Etiqueta de periodo mensual del motor: «2026-03».
+_MONTH_LABEL_PATTERN = re.compile(r"\d{4}-(\d{2})")
+# Etiqueta de un periodo concreto: mes, trimestre o año. Los rangos de los
+# intervalos y las etiquetas de columna no entran.
+_SINGLE_PERIOD_PATTERN = re.compile(r"\d{4}(?:-\d{2}|-Q[1-4])?")
+
+
+def _named_month(normalized: str) -> str | None:
+    """Mes que nombra la pregunta, en número `MM`, o nada si no nombra ninguno."""
+    for name, number in _MONTH_NUMBERS.items():
+        if _mentions(normalized, name):
+            return number
+    return None
+
+
+def _named_year(normalized: str) -> str | None:
+    """Año en número que nombra la pregunta («2026»), o nada."""
+    match = _YEAR_WORD_PATTERN.search(normalized)
+    return match.group(0) if match else None
+
+
+def _period_reference(normalized: str) -> tuple[str | None, str | None]:
+    """Mes y año que nombra la pregunta; los dos a `None` si no nombra ninguno."""
+    return _named_month(normalized), _named_year(normalized)
+
+
+def _month_from_label(label: str) -> str | None:
+    """Mes `MM` de una etiqueta de periodo mensual del motor (`YYYY-MM`)."""
+    match = _MONTH_LABEL_PATTERN.fullmatch(label.strip())
+    return match.group(1) if match else None
+
+
+def _named_period_matches(
+    evidence: Evidence, month: str | None, year: str | None
+) -> bool:
+    """La etiqueta de un periodo del motor es el mes o el año nombrado."""
+    label = (evidence.motor_label or "").strip()
+    if month is not None:
+        return _month_from_label(label) == month
+    if year is not None:
+        return label == year
+    return False
+
+
+def _is_single_period(evidence: Evidence) -> bool:
+    """La evidencia es de un periodo concreto, no de un rango ni de una columna."""
+    return _SINGLE_PERIOD_PATTERN.fullmatch((evidence.motor_label or "").strip()) is not None
+
+
+def _keeps_named_period(
+    evidence: Evidence, month: str | None, year: str | None
+) -> bool:
+    """La evidencia no responde por otro periodo que el que nombra la pregunta."""
+    if month is None and year is None:
+        return True
+    if not _is_single_period(evidence):
+        return True
+    return _named_period_matches(evidence, month, year)
+
+
+def _has_named_period(
+    summary: InsightSummary, month: str | None, year: str | None
+) -> bool:
+    """El resumen tiene el mes o el año concreto que nombra la pregunta."""
+    if month is None and year is None:
+        return True
+    return any(
+        _is_single_period(evidence)
+        and _named_period_matches(evidence, month, year)
+        for evidence in summary.evidence
+    )
+
 
 def _mentions_period(normalized: str, summary: InsightSummary) -> bool:
     """La pregunta habla de un periodo del calendario o de un intervalo."""
-    return any(
+    if any(
         _mentions(normalized, keyword)
         for keyword in ("periodo*", "intervalo*", "mes", "trimestre*", "ano")
-    )
+    ):
+        return True
+    month, year = _period_reference(normalized)
+    return month is not None or year is not None
 
 
 def _has_intervals(summary: InsightSummary) -> bool:
@@ -317,11 +424,20 @@ def _has_intervals(summary: InsightSummary) -> bool:
 
 
 def _names_previous(normalized: str, summary: InsightSummary) -> bool:
-    """La pregunta nombra el periodo anterior, no el último."""
-    return any(
+    """La pregunta nombra el periodo anterior, no el último.
+
+    También lo nombra cuando dice el mes que el resumen tiene como periodo
+    anterior: «en febrero» con el resumen en febrero y marzo es una pregunta
+    sobre el periodo anterior.
+    """
+    if any(
         _mentions(normalized, keyword)
-        for keyword in ("anterior*", "previo*", "precedente*")
-    )
+        for keyword in ("anterior*", "previo*", "precedente*", "ano pasado")
+    ):
+        return True
+    month, year = _period_reference(normalized)
+    previous = find_evidence(summary, "periods.latest.previous-value")
+    return previous is not None and _named_period_matches(previous, month, year)
 
 
 _LAST_PERIOD_WORDS = (
@@ -356,13 +472,30 @@ def _granularity_available(summary: InsightSummary) -> set[str]:
 def _granularity_matches(normalized: str, summary: InsightSummary) -> bool:
     """La granularidad nombrada existe en el resumen; si no, no hay cifra."""
     named = {grain for grain in ("mes", "trimestre", "ano") if _mentions(normalized, grain)}
+    month, year = _period_reference(normalized)
+    if month is not None:
+        named.add("mes")
+    if year is not None:
+        named.add("ano")
     if not named:
         return True
     return bool(named & _granularity_available(summary))
 
 
+def _skips_sale_verbs(normalized: str, summary: InsightSummary) -> bool:
+    """Una voz de venta o facturación elige la medida de su columna.
+
+    «¿Cuánto facturó en total?» nombra «total», pero la cifra que responde es
+    la de la columna de facturación: las reglas del total genérico dejan paso a
+    la regla de la venta.
+    """
+    return not any(_mentions(normalized, keyword) for keyword in _SALE_VERBS)
+
+
 def _bare_total(normalized: str, summary: InsightSummary) -> bool:
     """«El total» sin columna ni periodo pide la suma de la hoja."""
+    if not _skips_sale_verbs(normalized, summary):
+        return False
     if _mentions_period(normalized, summary) or _names_last_period(normalized):
         return False
     return not _named_column(normalized, summary)
@@ -373,13 +506,10 @@ def _names_total_column(normalized: str, summary: InsightSummary) -> bool:
 
     «¿Cuál es el total de unidades del último periodo?» nombra la columna,
     pero pide la cifra del periodo: esta regla no debe adelantarse a las de
-    periodos. El vocabulario del panel (mes, trimestre, año) cuenta también
-    como periodo.
+    periodos. El vocabulario del panel (mes, trimestre, año y los nombres de
+    mes o el año en número) cuenta también como periodo.
     """
-    if any(
-        _mentions(normalized, keyword)
-        for keyword in ("periodo*", "intervalo*", "mes", "trimestre*", "ano")
-    ):
+    if _mentions_period(normalized, summary):
         return False
     words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
     return any(
@@ -529,6 +659,35 @@ _SALE_PERIOD_RULES = (
 )
 
 
+def _period_total_rule(
+    evidence_id: str, preference: _QuestionGuard
+) -> tuple[tuple[str, ...], _FigureSelector, _QuestionGuard]:
+    """Regla del «total» de un periodo concreto del resumen."""
+    return (
+        ("total", "suma"),
+        lambda item: item.id == evidence_id,
+        _both(
+            _both(preference, _guard_period_column(evidence_id)),
+            _both(_granularity_matches, _skips_sale_verbs),
+        ),
+    )
+
+
+_PERIOD_TOTAL_RULES = (
+    _period_total_rule(
+        "periods.intervals.previous-value",
+        lambda normalized, summary: (
+            _names_previous(normalized, summary)
+            and _mentions(normalized, "intervalo*")
+            and _has_intervals(summary)
+        ),
+    ),
+    _period_total_rule("periods.intervals.current-value", _prefers_intervals),
+    _period_total_rule("periods.latest.previous-value", _names_previous),
+    _period_total_rule("periods.latest.current-value", _prefers_latest),
+)
+
+
 # Un keyword con `*` admite sufijos («duplicad*» cubre «duplicadas»); sin él,
 # exige palabra completa para que «media» no absorba «mediana». El guard, si
 # existe, descarta la regla cuando la pregunta no habla del tipo de dato.
@@ -615,58 +774,34 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         _names_total_column,
     ),
     (
+        # «Facturación» como sustantivo pide el total de su columna; «facturación
+        # media» ya lo capturó la regla de la media. Una pregunta con periodo
+        # deja paso a las reglas de periodo.
+        ("facturacion",),
+        lambda item: item.id.endswith(".total")
+        and "factur" in normalize_text(item.label),
+        lambda normalized, summary: not _mentions_period(normalized, summary),
+    ),
+    (
         ("total",),
         lambda item: item.id.endswith(".total"),
         _bare_total,
     ),
-    (
-        ("total", "suma"),
-        lambda item: item.id == "periods.intervals.previous-value",
-        _both(
-            _both(
-                lambda normalized, summary: (
-                    _names_previous(normalized, summary)
-                    and _mentions(normalized, "intervalo*")
-                    and _has_intervals(summary)
-                ),
-                _guard_period_column("periods.intervals.previous-value"),
-            ),
-            _granularity_matches,
-        ),
-    ),
-    (
-        ("total", "suma"),
-        lambda item: item.id == "periods.intervals.current-value",
-        _both(
-            _both(
-                _prefers_intervals,
-                _guard_period_column("periods.intervals.current-value"),
-            ),
-            _granularity_matches,
-        ),
-    ),
-    (
-        ("total", "suma"),
-        lambda item: item.id == "periods.latest.previous-value",
-        _both(
-            _both(_names_previous, _guard_period_column("periods.latest.previous-value")),
-            _granularity_matches,
-        ),
-    ),
-    (
-        ("total", "suma"),
-        lambda item: item.id == "periods.latest.current-value",
-        _both(
-            _both(_prefers_latest, _guard_period_column("periods.latest.current-value")),
-            _granularity_matches,
-        ),
-    ),
+    *_PERIOD_TOTAL_RULES,
     *_SALE_PERIOD_RULES,
     (
         # «Facturó» sin periodo pide la suma de facturación de toda la hoja.
         _FACTURACION_VERBS,
         lambda item: item.id.endswith(".total")
         and "factur" in normalize_text(item.label),
+        lambda normalized, summary: not _mentions_period(normalized, summary),
+    ),
+    (
+        # «Se vendió» sin periodo pide la suma de unidades de toda la hoja, igual
+        # que «facturó» pide la de facturación.
+        _VENDER_VERBS,
+        lambda item: item.id.endswith(".total")
+        and "unidad" in normalize_text(item.label),
         lambda normalized, summary: not _mentions_period(normalized, summary),
     ),
 )
@@ -677,9 +812,13 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
 
     La pregunta elige primero el tipo de dato con palabras clave fijas y
     después, entre las evidencias de ese tipo, la que más palabras comparte con
-    la etiqueta. El resultado no depende del modelo.
+    la etiqueta. El resultado no depende del modelo. Un mes o un año concreto
+    que el resumen no tiene como periodo no se responde con la hoja entera.
     """
     normalized = normalize_text(question)
+    month, year = _period_reference(normalized)
+    if not _has_named_period(summary, month, year):
+        return None
     for keywords, selector, guard in _FIGURE_RULES:
         if not any(_mentions(normalized, keyword) for keyword in keywords):
             continue
@@ -688,7 +827,7 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
         candidates = [
             (position, evidence)
             for position, evidence in enumerate(summary.evidence)
-            if selector(evidence)
+            if selector(evidence) and _keeps_named_period(evidence, month, year)
         ]
         if not candidates:
             continue
@@ -701,6 +840,11 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
             for word in _WORD_PATTERN.findall(keyword[:-1] if keyword.endswith("*") else keyword)
         }
         excluded.update(_GENERIC_LABEL_WORDS)
+        # El mes o el año nombrados ya eligieron el periodo: no son marcadores
+        # de columna ni una palabra sin respaldo en las etiquetas.
+        excluded.update(_MONTH_NUMBERS)
+        if year is not None:
+            excluded.add(year)
         question_words = [
             word
             for word in _WORD_PATTERN.findall(normalized)
@@ -824,15 +968,37 @@ _FIGURE_WORD_GROUPS = (
 )
 
 
+_COORDINATED_WORDS_PATTERN = re.compile(
+    r"(?<![a-z0-9])([a-z]{3,})\s+(?:y|e)\s+(?:de\s+)?([a-z]{3,})(?![a-z0-9])"
+)
+
+
+def _names_two_columns(normalized: str) -> bool:
+    """La pregunta coordina dos nombres distintos detrás de una estadística."""
+    for first, second in _COORDINATED_WORDS_PATTERN.findall(normalized):
+        if first == second:
+            continue
+        if first in _GENERIC_LABEL_WORDS or second in _GENERIC_LABEL_WORDS:
+            continue
+        return True
+    return False
+
+
 def asks_multiple_figures(question: str) -> bool:
-    """La pregunta pide más de una estadística de golpe (media y mediana…)."""
+    """La pregunta pide más de una cifra de golpe.
+
+    Dos estadísticas («media y mediana») o una estadística sobre dos columnas
+    («media de unidades y de facturación») no se responden con una sola cifra.
+    """
     normalized = normalize_text(question)
-    statistic_groups = _FIGURE_WORD_GROUPS[:7]
-    return sum(
-        1
-        for group in statistic_groups
+    statistics = [
+        group
+        for group in _FIGURE_WORD_GROUPS[:7]
         if any(_mentions(normalized, keyword) for keyword in group)
-    ) > 1
+    ]
+    if len(statistics) > 1:
+        return True
+    return bool(statistics) and _names_two_columns(normalized)
 
 
 def as_data_text(text: str) -> str:

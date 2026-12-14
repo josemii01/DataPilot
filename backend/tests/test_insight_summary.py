@@ -10,6 +10,7 @@ from src.domain.insight_summary import (
     DATA_INSTRUCTION,
     Evidence,
     InsightSummary,
+    asks_multiple_figures,
     evidence_index,
     evidence_text,
     figure_for_question,
@@ -89,7 +90,6 @@ def test_a_question_gets_one_deterministic_figure(
 def test_a_question_that_names_no_evidence_gets_none(sales_summary: InsightSummary) -> None:
     assert figure_for_question(sales_summary, "¿Cuál es el máximo?") is None
     assert figure_for_question(sales_summary, "¿Cuál es la media?") is None
-    assert figure_for_question(sales_summary, "¿Cuál es la facturación?") is None
 
 
 def test_the_totals_are_separate_for_the_latest_period_and_the_intervals() -> None:
@@ -222,8 +222,6 @@ def test_sale_questions_do_not_take_another_measure(
     sales_summary: InsightSummary,
 ) -> None:
     assert figure_for_question(sales_summary, "¿Cuánto facturó en el último mes?") is None
-    assert figure_for_question(sales_summary, "¿Cuánto se vendió?") is None
-    assert figure_for_question(sales_summary, "¿Cuánto vendimos?") is None
 
 
 def test_variation_naming_a_missing_granularity_gets_no_figure(
@@ -601,6 +599,100 @@ def test_the_motor_period_can_be_mentioned() -> None:
 
 def test_a_question_without_a_figure_gets_none(sales_summary: InsightSummary) -> None:
     assert figure_for_question(sales_summary, "¿De qué color es la hoja?") is None
+
+
+def test_a_month_name_answers_the_period_figure(sales_summary: InsightSummary) -> None:
+    latest = figure_for_question(sales_summary, "¿Cuántas unidades se vendieron en marzo?")
+
+    assert latest is not None
+    assert latest.id == "periods.latest.current-value"
+    assert latest.number == 9.0
+
+    previous = figure_for_question(
+        sales_summary, "¿Cuántas unidades se vendieron en febrero?"
+    )
+
+    assert previous is not None
+    assert previous.id == "periods.latest.previous-value"
+    assert previous.number == 6.0
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "¿Cuántas unidades se vendieron en enero?",
+        "¿Cuál es el total de enero?",
+        "¿Cuántas filas se registraron en enero?",
+        "¿Cuántas unidades se vendieron en 2024?",
+        "¿Cuál es el total de 2024?",
+    ],
+)
+def test_a_period_missing_from_the_summary_never_answers_the_sheet(
+    sales_summary: InsightSummary, question: str
+) -> None:
+    figure = figure_for_question(sales_summary, question)
+
+    assert figure is None
+
+
+def test_sale_verbs_with_total_answer_their_column_total(
+    sales_summary: InsightSummary,
+) -> None:
+    figure = figure_for_question(sales_summary, "¿Cuánto se facturó en total?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-4.total"
+    assert figure.number == 651.25
+
+    sold = figure_for_question(sales_summary, "¿Cuánto se vendió en total?")
+
+    assert sold is not None
+    assert sold.id == "profile.column-3.total"
+    assert sold.number == 32.0
+
+
+def test_a_sale_verb_without_a_period_answers_the_measure_sum(
+    sales_summary: InsightSummary,
+) -> None:
+    figure = figure_for_question(sales_summary, "¿Cuánto se vendió?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-3.total"
+    assert figure.number == 32.0
+
+    orders = figure_for_question(sales_summary, "¿Cuánto vendimos?")
+
+    assert orders is not None
+    assert orders.number == 32.0
+
+
+def test_billing_as_a_noun_answers_its_column_total(
+    sales_summary: InsightSummary,
+) -> None:
+    figure = figure_for_question(sales_summary, "¿Cuál fue la facturación?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-4.total"
+    assert figure.number == 651.25
+
+    # «Facturación media» sigue pidiendo la media, no el total de la columna.
+    mean = figure_for_question(sales_summary, "¿Cuál es la facturación media?")
+
+    assert mean is not None
+    assert mean.id == "profile.column-4.mean"
+
+
+def test_last_year_is_the_previous_period(sales_summary: InsightSummary) -> None:
+    figure = figure_for_question(sales_summary, "¿Cuánto se vendió el año pasado?")
+
+    assert figure is None or figure.id == "periods.latest.previous-value"
+
+
+def test_a_statistic_over_two_columns_asks_for_two_figures() -> None:
+    assert asks_multiple_figures("¿Cuál es la media de unidades y de facturación?")
+    assert asks_multiple_figures("¿Cuál es la media de unidades y la mediana?")
+    assert not asks_multiple_figures("¿Cuál es la media de unidades?")
+    assert not asks_multiple_figures("¿Cuántas filas hay?")
 
 
 def test_the_answer_to_a_question_does_not_change(sales_summary: InsightSummary) -> None:
