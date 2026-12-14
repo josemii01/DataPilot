@@ -7,7 +7,7 @@
   ],
   "overrides": [
     {
-      "files": ["src/taskpane/components/**"],
+      "files": ["src/taskpane/components/**", "tests/taskpane/components/**"],
       "rules": {
         "no-restricted-imports": [
           "error",

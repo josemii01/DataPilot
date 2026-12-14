@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ChatAnswer, ChatRequest } from "../shared/chat";
-import type { SheetPayload } from "../shared/sheetPayload";
-import { ChatRequestError } from "../services/chatRequestError";
-import { CHAT_ENDPOINT, httpAskQuestion } from "./httpAskQuestion";
+import type { ChatAnswer, ChatRequest } from "../../src/shared/chat";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import { ChatRequestError } from "../../src/services/chatRequestError";
+import { CHAT_ENDPOINT, httpAskQuestion } from "../../src/excel/httpAskQuestion";
 
 /* global Response, AbortSignal, DOMException */
 

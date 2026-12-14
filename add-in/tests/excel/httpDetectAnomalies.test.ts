@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AnomaliesRequestError } from "../services/anomaliesRequestError";
-import type { SheetPayload } from "../shared/sheetPayload";
-import type { DetectAnomaliesRequest, SheetAnomalies } from "../shared/sheetAnomalies";
-import { ANOMALIES_ENDPOINT, httpDetectAnomalies } from "./httpDetectAnomalies";
+import { AnomaliesRequestError } from "../../src/services/anomaliesRequestError";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import type { DetectAnomaliesRequest, SheetAnomalies } from "../../src/shared/sheetAnomalies";
+import { ANOMALIES_ENDPOINT, httpDetectAnomalies } from "../../src/excel/httpDetectAnomalies";
 
 /* global Response */
 

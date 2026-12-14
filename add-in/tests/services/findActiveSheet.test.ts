@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
-import { findActiveSheet } from "./findActiveSheet";
-import { SheetReadError } from "./sheetReadError";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import { findActiveSheet } from "../../src/services/findActiveSheet";
+import { SheetReadError } from "../../src/services/sheetReadError";
 
 function makePayload(overrides: Partial<SheetPayload> = {}): SheetPayload {
   return {

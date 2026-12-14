@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Raíz del add-in: este fichero vive en add-in/src/.
+// Raíz del add-in: este fichero vive en add-in/tests/.
 const addInRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function readJson(name: string): unknown {

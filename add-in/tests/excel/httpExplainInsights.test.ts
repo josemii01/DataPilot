@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
-import type { InsightsReport } from "../shared/sheetInsights";
-import { InsightsRequestError } from "../services/insightsRequestError";
-import { INSIGHTS_ENDPOINT, httpExplainInsights } from "./httpExplainInsights";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import type { InsightsReport } from "../../src/shared/sheetInsights";
+import { InsightsRequestError } from "../../src/services/insightsRequestError";
+import { INSIGHTS_ENDPOINT, httpExplainInsights } from "../../src/excel/httpExplainInsights";
 
 /* global Response, AbortSignal, DOMException */
 

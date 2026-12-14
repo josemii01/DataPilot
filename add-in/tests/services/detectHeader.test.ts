@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SheetCellValue, SheetPayload } from "../shared/sheetPayload";
-import { detectHeader } from "./detectHeader";
+import type { SheetCellValue, SheetPayload } from "../../src/shared/sheetPayload";
+import { detectHeader } from "../../src/services/detectHeader";
 
 function makePayload(values: SheetCellValue[][]): SheetPayload {
   return {

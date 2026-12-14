@@ -25,7 +25,7 @@ Raíz de esta parte: `add-in/`. Intensidad **ligera**: presentación e infraestr
 | Shared | `add-in/src/shared/**` | Tipos del payload (`sheetPayload.ts`), del perfil (`sheetProfile.ts`), del diagnóstico de calidad (`sheetQuality.ts`), de la comparación de periodos (`sheetPeriods.ts`), de las anomalías (`sheetAnomalies.ts`), del informe y sus evidencias (`sheetInsights.ts`) y del chat (`chat.ts`). Sin negocio. |
 | Platform | `add-in/manifest.xml`, `add-in/webpack.config.js`, `add-in/babel.config.json` | Manifiesto XML, webpack, certificado HTTPS de desarrollo. |
 | Raíz de composición | `add-in/src/taskpane/index.tsx` | `Office.onReady` y montaje de React. |
-| Pruebas | `add-in/src/**/*.test.ts`, `add-in/src/**/*.test.tsx` | Vitest en entorno `jsdom` desde la fase de cierre: la lógica se prueba sin DOM y las pruebas de componente montan las secciones (`PeriodsSection`, `ChatSection`) con `@testing-library/react`. |
+| Pruebas | `add-in/tests/**/*.test.ts`, `add-in/tests/**/*.test.tsx` | Vitest en entorno `jsdom` desde la fase de cierre: la lógica se prueba sin DOM y las pruebas de componente montan las secciones (`PeriodsSection`, `ChatSection`) con `@testing-library/react`. Los tests viven en `add-in/tests/`, replicando las carpetas de `src`, y no junto al código de producción. |
 
 ## Mapa de capas — backend
 
@@ -136,3 +136,5 @@ El comando se ejecuta en verde desde la fase 3; la CI de fronteras entra en la f
 | 2026-12-14 | — | Los nombres de mes y el año en número cuentan como periodo: si el resumen no tiene ese periodo, la pregunta se queda sin cifra en vez de responder la suma de la hoja; «facturación» y «se vendió» sin periodo responden el total de su columna. | El chat no responde con la hoja entera a una pregunta por un mes concreto ni confunde el total de una columna con el de otra. |
 | 2026-12-14 | — | `Settings` no incluye host ni puerto: uvicorn los recibe por línea de comandos y ninguna variable de entorno los cambia. | Eran campos que nadie consultaba y prometían un arranque que no cambiaban. |
 | 2026-12-14 | R-EST-06 | Vitest con entorno `jsdom` y glob `*.test.tsx` para pruebas de componente del add-in. | Las pruebas de `PeriodsSection` y `ChatSection` montan componentes React y necesitan un DOM mínimo; `jsdom` lo provee sin salir del entorno Vitest. |
+| 2026-12-14 | — | Un mes nombrado junto al año exige que coincidan los dos en la etiqueta del periodo. | «Marzo de 2025» no se responde con la cifra de marzo de 2026: una cifra de otro año no es la pedida. |
+| 2026-12-14 | — | Los tests del add-in se mueven a `add-in/tests/**`, replicando las carpetas de `src`, en vez de vivir junto al código; Vitest los descubre ahí. | Una carpeta única de pruebas, como `backend/tests`, separa el código de producción del de verificación y deja el `include` de Vitest en un solo glob. |

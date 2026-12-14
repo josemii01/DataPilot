@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SheetReadError } from "./sheetReadError";
+import { SheetReadError } from "../../src/services/sheetReadError";
 
 describe("SheetReadError", () => {
   it("expone los códigos empty-sheet e invalid-range", () => {

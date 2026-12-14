@@ -2,17 +2,17 @@ import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import App from "./App";
-import type { AskQuestionPort } from "../hooks/useChat";
-import { ChatRequestError } from "../../services/chatRequestError";
-import type { ComparePeriodsOptions } from "../../services/comparePeriods";
-import type { SheetAnomalies } from "../../shared/sheetAnomalies";
-import type { ChatAnswer } from "../../shared/chat";
-import type { InsightsReport } from "../../shared/sheetInsights";
-import type { SheetPayload } from "../../shared/sheetPayload";
-import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
-import type { SheetProfile } from "../../shared/sheetProfile";
-import type { SheetQuality } from "../../shared/sheetQuality";
+import App from "../../../src/taskpane/components/App";
+import type { AskQuestionPort } from "../../../src/taskpane/hooks/useChat";
+import { ChatRequestError } from "../../../src/services/chatRequestError";
+import type { ComparePeriodsOptions } from "../../../src/services/comparePeriods";
+import type { SheetAnomalies } from "../../../src/shared/sheetAnomalies";
+import type { ChatAnswer } from "../../../src/shared/chat";
+import type { InsightsReport } from "../../../src/shared/sheetInsights";
+import type { SheetPayload } from "../../../src/shared/sheetPayload";
+import type { SheetPeriodComparison } from "../../../src/shared/sheetPeriods";
+import type { SheetProfile } from "../../../src/shared/sheetProfile";
+import type { SheetQuality } from "../../../src/shared/sheetQuality";
 
 function makePayload(): SheetPayload {
   return {

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
-import type { QualityIssue, QualitySummary, SheetQuality } from "../shared/sheetQuality";
-import { diagnoseQuality } from "./diagnoseQuality";
-import { QualityRequestError } from "./qualityRequestError";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
+import type { QualityIssue, QualitySummary, SheetQuality } from "../../src/shared/sheetQuality";
+import { diagnoseQuality } from "../../src/services/diagnoseQuality";
+import { QualityRequestError } from "../../src/services/qualityRequestError";
 
 function makePayload(): SheetPayload {
   return {

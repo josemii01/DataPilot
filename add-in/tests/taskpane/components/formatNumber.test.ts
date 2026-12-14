@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatNumber } from "./formatNumber";
+import { formatNumber } from "../../../src/taskpane/components/formatNumber";
 
 describe("formatNumber", () => {
   it("pinta un entero sin decimales", () => {

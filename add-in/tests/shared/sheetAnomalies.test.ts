@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ANOMALY_METHODS } from "./sheetAnomalies";
+import { ANOMALY_METHODS } from "../../src/shared/sheetAnomalies";
 
 // Raíz del repositorio: este fichero vive en add-in/src/shared/.
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");

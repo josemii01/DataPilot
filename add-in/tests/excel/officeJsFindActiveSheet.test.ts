@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SheetReadError } from "../services/sheetReadError";
-import { officeJsFindActiveSheet } from "./officeJsFindActiveSheet";
+import { SheetReadError } from "../../src/services/sheetReadError";
+import { officeJsFindActiveSheet } from "../../src/excel/officeJsFindActiveSheet";
 
 type FakeExcelOptions = {
   isNull?: boolean;

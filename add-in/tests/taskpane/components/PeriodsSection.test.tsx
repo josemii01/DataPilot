@@ -2,9 +2,9 @@ import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import PeriodsSection from "./PeriodsSection";
-import type { ComparePeriodsOptions } from "../../services/comparePeriods";
-import type { SheetPayload } from "../../shared/sheetPayload";
+import PeriodsSection from "../../../src/taskpane/components/PeriodsSection";
+import type { ComparePeriodsOptions } from "../../../src/services/comparePeriods";
+import type { SheetPayload } from "../../../src/shared/sheetPayload";
 
 function makePayload(sheetName = "Ventas"): SheetPayload {
   return {

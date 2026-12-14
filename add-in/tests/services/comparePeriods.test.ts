@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SheetPayload } from "../shared/sheetPayload";
+import type { SheetPayload } from "../../src/shared/sheetPayload";
 import type {
   ComparePeriodsRequest,
   PeriodComparison,
   PeriodIntervals,
   PeriodValue,
   SheetPeriodComparison,
-} from "../shared/sheetPeriods";
-import { comparePeriods } from "./comparePeriods";
-import { PeriodsRequestError } from "./periodsRequestError";
+} from "../../src/shared/sheetPeriods";
+import { comparePeriods } from "../../src/services/comparePeriods";
+import { PeriodsRequestError } from "../../src/services/periodsRequestError";
 
 function makePayload(): SheetPayload {
   return {
