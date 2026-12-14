@@ -36,9 +36,6 @@ from src.domain.period_comparison import (
 )
 from src.domain.sheet_profile import cell_at, column_names
 
-HEADER_ROW = 0
-FIRST_DATA_ROW = 1
-
 _LATEST_KIND = PERIOD_COMPARISON_KINDS[0]
 _INTERVALS_KIND = PERIOD_COMPARISON_KINDS[1]
 
@@ -89,8 +86,9 @@ def compare_periods(
     date_text: DateTextParser,
 ) -> SheetPeriodComparison:
     """Compara los periodos de la hoja con las reglas de dominio."""
+    first_data_row = 1 if payload.has_header else 0
     names = _column_names(payload)
-    classified_rows = _classified_rows(payload, date_text)
+    classified_rows = _classified_rows(payload, date_text, first_data_row)
     column_types = _column_types(classified_rows, payload.column_count)
     date_index = _first_column_index(column_types, ColumnType.TEMPORAL)
     measure_index = _first_column_index(column_types, ColumnType.NUMERIC)
@@ -117,6 +115,7 @@ def compare_periods(
 def _classified_rows(
     payload: SheetPayload,
     date_text: DateTextParser,
+    first_data_row: int,
 ) -> tuple[_ClassifiedRow, ...]:
     """Clasifica una sola vez las filas de datos de la hoja."""
     return tuple(
@@ -128,7 +127,7 @@ def _classified_rows(
             )
             for index in range(payload.column_count)
         )
-        for row_index in range(FIRST_DATA_ROW, payload.row_count)
+        for row_index in range(first_data_row, payload.row_count)
     )
 
 
@@ -238,9 +237,10 @@ def _comparison(kind: str, current: PeriodValue, previous: PeriodValue) -> Perio
 
 
 def _column_names(payload: SheetPayload) -> tuple[str, ...]:
+    header_row = 0 if payload.has_header else None
     return column_names(
-        _grid_row(payload.text, HEADER_ROW),
-        _grid_row(payload.values, HEADER_ROW),
+        _grid_row(payload.text, header_row),
+        _grid_row(payload.values, header_row),
         payload.column_count,
     )
 
@@ -265,10 +265,14 @@ def _first_column_index(
     return None
 
 
-def _grid_row(grid: Sequence[Sequence[object]], index: int) -> Sequence[object] | None:
-    """Fila de una rejilla, o nada si la rejilla no llega tan lejos."""
-    if index >= len(grid):
+def _grid_row(
+    grid: Sequence[Sequence[object]], index: int | None
+) -> Sequence[object] | None:
+    """Fila de una rejilla, o nada si no hay encabezado o la rejilla no llega."""
+    if index is None:
         return None
+    if index >= len(grid):
+        return ()
     return grid[index]
 
 

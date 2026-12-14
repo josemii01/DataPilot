@@ -16,6 +16,12 @@ export type ComparePeriodsOptions = {
   intervals?: PeriodIntervals | null;
 };
 
+export type ComparePeriodsInput = {
+  payload: SheetPayload;
+  hasHeader: boolean;
+  options: ComparePeriodsOptions;
+};
+
 export type ComparePeriods = (request: ComparePeriodsRequest) => Promise<SheetPeriodComparison>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,10 +86,12 @@ function isSheetPeriodComparison(value: unknown): value is SheetPeriodComparison
 
 function buildRequest(
   payload: SheetPayload,
+  hasHeader: boolean,
   options: ComparePeriodsOptions
 ): ComparePeriodsRequest {
   return {
     ...payload,
+    hasHeader,
     granularity: options.granularity,
     intervals: options.intervals ?? null,
   };
@@ -91,12 +99,11 @@ function buildRequest(
 
 export async function comparePeriods(
   port: ComparePeriods,
-  payload: SheetPayload,
-  options: ComparePeriodsOptions
+  input: ComparePeriodsInput
 ): Promise<SheetPeriodComparison> {
   let comparison: SheetPeriodComparison;
   try {
-    comparison = await port(buildRequest(payload, options));
+    comparison = await port(buildRequest(input.payload, input.hasHeader, input.options));
   } catch (error) {
     if (error instanceof PeriodsRequestError) {
       throw error;

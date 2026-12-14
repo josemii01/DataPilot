@@ -34,6 +34,7 @@ def grid_payload(
         "text": text,
         "rowCount": len(values),
         "columnCount": len(values[0]) if values else 0,
+        "hasHeader": True,
     }
 
 
@@ -100,6 +101,7 @@ def test_a_sheet_without_cells_returns_a_zero_summary(
         "text": [],
         "rowCount": 0,
         "columnCount": 0,
+        "hasHeader": True,
     }
 
     response = quality_client.post(QUALITY_PATH, json=payload)

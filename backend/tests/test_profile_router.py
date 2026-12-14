@@ -107,6 +107,18 @@ def test_profile_rejects_a_payload_without_a_field(
     assert "detail" in response.json()
 
 
+def test_profile_rejects_a_payload_without_has_header(
+    profile_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    incomplete_payload = dict(sales_sheet_payload)
+    del incomplete_payload["hasHeader"]
+
+    response = profile_client.post(PROFILE_PATH, json=incomplete_payload)
+
+    assert response.status_code == 422
+    assert "detail" in response.json()
+
+
 def test_profile_rejects_grids_that_do_not_match_the_counts(
     profile_client: TestClient, sales_sheet_payload: dict[str, Any]
 ) -> None:
@@ -154,6 +166,7 @@ def grid_payload(
         "text": text,
         "rowCount": len(values),
         "columnCount": len(values[0]),
+        "hasHeader": True,
     }
 
 
@@ -272,6 +285,7 @@ def test_sheet_without_cells_returns_an_empty_column_list(profile_client: TestCl
         "text": [],
         "rowCount": 0,
         "columnCount": 0,
+        "hasHeader": True,
     }
 
     response = profile_client.post(PROFILE_PATH, json=payload)

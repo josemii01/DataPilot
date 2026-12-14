@@ -81,14 +81,24 @@ export type ScatterChartData = ChartSeries & {
 export type ChartData =
   BarChartData | LineChartData | PieChartData | HistogramChartData | ScatterChartData;
 
-function headerName(payload: SheetPayload, column: number, profile?: SheetProfile): string {
+function headerName(
+  payload: SheetPayload,
+  column: number,
+  profile: SheetProfile | undefined,
+  hasHeader: boolean
+): string {
   const profileName = profile?.columns[column]?.name;
   if (typeof profileName === "string" && profileName.trim() !== "") {
     return profileName.trim();
   }
-  const cell = payload.values[0]?.[column];
-  const name = typeof cell === "string" ? cell.trim() : "";
-  return name === "" ? `Columna ${column + 1}` : name;
+  if (hasHeader) {
+    const cell = payload.values[0]?.[column];
+    const name = typeof cell === "string" ? cell.trim() : "";
+    if (name !== "") {
+      return name;
+    }
+  }
+  return `Columna ${column + 1}`;
 }
 
 function numericCell(value: SheetCellValue | undefined): number | null {
@@ -122,8 +132,9 @@ const EXCEL_EPOCH_TIME = Date.UTC(1899, 11, 30);
 const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/;
 const DAY_FIRST_DATE = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/;
 
-function dataRows(payload: SheetPayload): number {
-  return Math.max(0, Math.min(payload.rowCount, payload.values.length) - 1);
+function dataRows(payload: SheetPayload, hasHeader: boolean): number {
+  const available = Math.min(payload.rowCount, payload.values.length);
+  return Math.max(0, available - (hasHeader ? 1 : 0));
 }
 
 function dateTextTime(text: string): number | null {
@@ -178,13 +189,16 @@ function sampleEvenly<T>(items: T[], limit: number): T[] {
 function buildBarData(
   payload: SheetPayload,
   profile: SheetProfile | undefined,
+  hasHeader: boolean,
   categoryColumn: number,
   measureColumn: number
 ): BarChartData {
   const sums = new Map<string, number>();
   const order: string[] = [];
+  const firstRow = hasHeader ? 1 : 0;
+  const rowLimit = firstRow + dataRows(payload, hasHeader);
 
-  for (let row = 1; row <= dataRows(payload); row += 1) {
+  for (let row = firstRow; row < rowLimit; row += 1) {
     const values = payload.values[row];
     const category = displayText(payload, row, categoryColumn);
     const measure = numericCell(values?.[measureColumn]);
@@ -210,9 +224,9 @@ function buildBarData(
 
   return {
     type: "bar",
-    xLabel: headerName(payload, categoryColumn, profile),
-    yLabel: headerName(payload, measureColumn, profile),
-    seriesName: headerName(payload, measureColumn, profile),
+    xLabel: headerName(payload, categoryColumn, profile, hasHeader),
+    yLabel: headerName(payload, measureColumn, profile, hasHeader),
+    seriesName: headerName(payload, measureColumn, profile, hasHeader),
     shown: points.length,
     total: ordered.length,
     points,
@@ -222,12 +236,15 @@ function buildBarData(
 function buildLineData(
   payload: SheetPayload,
   profile: SheetProfile | undefined,
+  hasHeader: boolean,
   xColumn: number,
   yColumn: number
 ): LineChartData {
   const candidates: Array<LinePoint & { time: number | null }> = [];
+  const firstRow = hasHeader ? 1 : 0;
+  const rowLimit = firstRow + dataRows(payload, hasHeader);
 
-  for (let row = 1; row <= dataRows(payload); row += 1) {
+  for (let row = firstRow; row < rowLimit; row += 1) {
     const values = payload.values[row];
     const x = displayText(payload, row, xColumn);
     const y = numericCell(values?.[yColumn]);
@@ -258,9 +275,9 @@ function buildLineData(
 
   return {
     type: "line",
-    xLabel: headerName(payload, xColumn, profile),
-    yLabel: headerName(payload, yColumn, profile),
-    seriesName: headerName(payload, yColumn, profile),
+    xLabel: headerName(payload, xColumn, profile, hasHeader),
+    yLabel: headerName(payload, yColumn, profile, hasHeader),
+    seriesName: headerName(payload, yColumn, profile, hasHeader),
     shown: shown.length,
     total: candidates.length,
     points: shown.map((point) => ({ x: point.x, y: point.y })),
@@ -268,11 +285,17 @@ function buildLineData(
   };
 }
 
-function buildPieData(payload: SheetPayload, categoryColumn: number): PieChartData {
+function buildPieData(
+  payload: SheetPayload,
+  hasHeader: boolean,
+  categoryColumn: number
+): PieChartData {
   const counts = new Map<string, number>();
   const order: string[] = [];
+  const firstRow = hasHeader ? 1 : 0;
+  const rowLimit = firstRow + dataRows(payload, hasHeader);
 
-  for (let row = 1; row <= dataRows(payload); row += 1) {
+  for (let row = firstRow; row < rowLimit; row += 1) {
     const category = displayText(payload, row, categoryColumn);
     if (category === null) {
       continue;
@@ -300,11 +323,14 @@ function buildPieData(payload: SheetPayload, categoryColumn: number): PieChartDa
 function buildHistogramData(
   payload: SheetPayload,
   profile: SheetProfile | undefined,
+  hasHeader: boolean,
   valueColumn: number
 ): HistogramChartData {
   const values: number[] = [];
+  const firstRow = hasHeader ? 1 : 0;
+  const rowLimit = firstRow + dataRows(payload, hasHeader);
 
-  for (let row = 1; row <= dataRows(payload); row += 1) {
+  for (let row = firstRow; row < rowLimit; row += 1) {
     const value = numericCell(payload.values[row]?.[valueColumn]);
     if (value !== null) {
       values.push(value);
@@ -347,7 +373,7 @@ function buildHistogramData(
 
   return {
     type: "histogram",
-    xLabel: headerName(payload, valueColumn, profile),
+    xLabel: headerName(payload, valueColumn, profile, hasHeader),
     yLabel: "Frecuencia",
     seriesName: "Frecuencia",
     shown: intervals.length,
@@ -359,12 +385,15 @@ function buildHistogramData(
 function buildScatterData(
   payload: SheetPayload,
   profile: SheetProfile | undefined,
+  hasHeader: boolean,
   xColumn: number,
   yColumn: number
 ): ScatterChartData {
   const candidates: Array<ScatterPoint & { row: number }> = [];
+  const firstRow = hasHeader ? 1 : 0;
+  const rowLimit = firstRow + dataRows(payload, hasHeader);
 
-  for (let row = 1; row <= dataRows(payload); row += 1) {
+  for (let row = firstRow; row < rowLimit; row += 1) {
     const values = payload.values[row];
     const x = numericCell(values?.[xColumn]);
     const y = numericCell(values?.[yColumn]);
@@ -385,9 +414,9 @@ function buildScatterData(
 
   return {
     type: "scatter",
-    xLabel: headerName(payload, xColumn, profile),
-    yLabel: headerName(payload, yColumn, profile),
-    seriesName: headerName(payload, yColumn, profile),
+    xLabel: headerName(payload, xColumn, profile, hasHeader),
+    yLabel: headerName(payload, yColumn, profile, hasHeader),
+    seriesName: headerName(payload, yColumn, profile, hasHeader),
     shown: shown.length,
     total: candidates.length,
     points: shown.map((point) => ({ x: point.x, y: point.y })),
@@ -398,19 +427,20 @@ function buildScatterData(
 export function generateChartData(
   payload: SheetPayload,
   plan: ChartPlan,
-  profile?: SheetProfile
+  profile?: SheetProfile,
+  hasHeader = true
 ): ChartData {
   if (plan.type === "bar") {
-    return buildBarData(payload, profile, plan.categoryColumn, plan.measureColumn);
+    return buildBarData(payload, profile, hasHeader, plan.categoryColumn, plan.measureColumn);
   }
   if (plan.type === "line") {
-    return buildLineData(payload, profile, plan.xColumn, plan.yColumn);
+    return buildLineData(payload, profile, hasHeader, plan.xColumn, plan.yColumn);
   }
   if (plan.type === "pie") {
-    return buildPieData(payload, plan.categoryColumn);
+    return buildPieData(payload, hasHeader, plan.categoryColumn);
   }
   if (plan.type === "histogram") {
-    return buildHistogramData(payload, profile, plan.valueColumn);
+    return buildHistogramData(payload, profile, hasHeader, plan.valueColumn);
   }
-  return buildScatterData(payload, profile, plan.xColumn, plan.yColumn);
+  return buildScatterData(payload, profile, hasHeader, plan.xColumn, plan.yColumn);
 }

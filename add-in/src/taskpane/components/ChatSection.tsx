@@ -12,12 +12,14 @@ import {
 import { MAX_QUESTION_LENGTH } from "../../shared/chat";
 import type { ChatAnswer } from "../../shared/chat";
 
-export type ChatStatus = "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
+export type ChatStatus =
+  "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
 
 interface ChatSectionProps {
   answer: ChatAnswer | null;
   status: ChatStatus;
   question: string;
+  disabled?: boolean;
   onQuestionChange: (question: string) => void;
   onAsk: () => void;
   onRetry: () => void;
@@ -57,10 +59,13 @@ const useStyles = makeStyles({
 
 const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
   const styles = useStyles();
-  const { answer, status, question, onQuestionChange, onAsk, onRetry } = props;
+  const { answer, status, question, disabled = false, onQuestionChange, onAsk, onRetry } = props;
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (disabled) {
+      return;
+    }
     onAsk();
   };
 
@@ -79,7 +84,11 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
           placeholder="¿Cuántas celdas vacías hay?"
           aria-label="Pregunta sobre la hoja"
         />
-        <Button type="submit" appearance="primary" disabled={question.trim() === "" || status === "requesting"}>
+        <Button
+          type="submit"
+          appearance="primary"
+          disabled={question.trim() === "" || status === "requesting" || disabled}
+        >
           Preguntar
         </Button>
       </form>

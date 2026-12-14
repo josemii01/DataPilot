@@ -37,11 +37,14 @@ def payload_of(payload: dict[str, Any]) -> SheetPayload:
         text=tuple(tuple(str(cell) for cell in row) for row in payload["text"]),
         row_count=payload["rowCount"],
         column_count=payload["columnCount"],
+        has_header=payload["hasHeader"],
     )
 
 
 def make_payload(
-    values: list[list[object]], text: list[list[object]] | None = None
+    values: list[list[object]],
+    text: list[list[object]] | None = None,
+    has_header: bool = True,
 ) -> SheetPayload:
     """Payload de siete campos con las rejillas derivadas de values."""
     if text is None:
@@ -54,6 +57,7 @@ def make_payload(
         text=tuple(tuple(str(cell) for cell in row) for row in text),
         row_count=len(values),
         column_count=len(values[0]) if values else 0,
+        has_header=has_header,
     )
 
 
@@ -449,3 +453,14 @@ def test_a_column_of_equal_values_gives_no_findings() -> None:
     payload = make_payload([["unidades"]] + [[10]] * 12)
 
     assert detect(payload).anomalies == ()
+
+
+def test_without_header_names_columns_by_position_and_includes_the_first_row() -> None:
+    payload = make_payload([[500]] + [[10]] * 12, has_header=False)
+
+    result = detect(payload)
+
+    assert result.anomalies
+    assert all(anomaly.column == "Columna 1" for anomaly in result.anomalies)
+    assert {anomaly.row for anomaly in result.anomalies} == {1}
+    assert all(anomaly.value == 500 for anomaly in result.anomalies)

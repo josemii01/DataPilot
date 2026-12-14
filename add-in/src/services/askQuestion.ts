@@ -29,9 +29,10 @@ export function buildChatRequest(
   payload: SheetPayload,
   question: string,
   granularity?: PeriodGranularity,
-  intervals?: PeriodIntervals | null
+  intervals?: PeriodIntervals | null,
+  hasHeader = true
 ): ChatRequest {
-  const request: ChatRequest = { ...payload, question };
+  const request: ChatRequest = { ...payload, hasHeader, question };
   if (granularity !== undefined) {
     request.granularity = granularity;
   }
@@ -46,11 +47,12 @@ export async function askQuestion(
   payload: SheetPayload,
   question: string,
   granularity?: PeriodGranularity,
-  intervals?: PeriodIntervals | null
+  intervals?: PeriodIntervals | null,
+  hasHeader = true
 ): Promise<ChatAnswer> {
   let answer: ChatAnswer;
   try {
-    answer = await port(buildChatRequest(payload, question, granularity, intervals));
+    answer = await port(buildChatRequest(payload, question, granularity, intervals, hasHeader));
   } catch (error) {
     if (error instanceof ChatRequestError) {
       throw error;

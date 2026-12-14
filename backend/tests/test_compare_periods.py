@@ -25,7 +25,11 @@ class StubDateText:
         return PARSED_TEXTS.get(text)
 
 
-def make_payload(values: list[list[object]], text: list[list[object]]) -> SheetPayload:
+def make_payload(
+    values: list[list[object]],
+    text: list[list[object]],
+    has_header: bool = True,
+) -> SheetPayload:
     return SheetPayload(
         sheet_name="Ventas",
         address="A1:B7",
@@ -36,6 +40,7 @@ def make_payload(values: list[list[object]], text: list[list[object]]) -> SheetP
         ),
         row_count=len(values),
         column_count=len(values[0]) if values else 0,
+        has_header=has_header,
     )
 
 
@@ -72,6 +77,7 @@ def sheet_payload_of(payload: dict[str, Any]) -> SheetPayload:
         text=tuple(tuple(str(cell) for cell in row) for row in payload["text"]),
         row_count=payload["rowCount"],
         column_count=payload["columnCount"],
+        has_header=payload["hasHeader"],
     )
 
 
@@ -462,3 +468,21 @@ def test_rows_with_unreadable_dates_stay_out_of_every_period() -> None:
     latest = comparison.comparisons[0]
     assert (latest.previous.value, latest.previous.rows) == (7.0, 2)
     assert (latest.current.value, latest.current.rows) == (11.0, 2)
+
+
+def test_without_header_uses_generated_names_and_counts_the_first_row() -> None:
+    payload = make_payload(
+        values=[[46025, 3], [46032, 10], [46060, 5]],
+        text=[["03/01/2026", "3"], ["10/01/2026", "10"], ["07/02/2026", "5"]],
+        has_header=False,
+    )
+
+    comparison = compare(payload, PeriodGranularity.MONTH)
+
+    assert comparison.date_column == "Columna 1"
+    assert comparison.measure_column == "Columna 2"
+    latest = comparison.comparisons[0]
+    assert latest.current.period == "2026-02"
+    assert (latest.current.value, latest.current.rows) == (5.0, 1)
+    assert latest.previous.period == "2026-01"
+    assert (latest.previous.value, latest.previous.rows) == (13.0, 2)

@@ -6,6 +6,7 @@ import type { Evidence, InsightSource } from "./sheetInsights";
 export const MAX_QUESTION_LENGTH = 500;
 
 export type ChatRequest = SheetPayload & {
+  hasHeader: boolean;
   question: string;
   granularity?: PeriodGranularity;
   intervals?: PeriodIntervals | null;
