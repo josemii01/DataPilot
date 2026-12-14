@@ -42,6 +42,12 @@ class SheetQualityResponse(BaseModel):
     issues: list[QualityIssueResponse]
 
 
+class QualityRequest(SheetPayloadRequest):
+    """Payload del diagnóstico: las reglas de calidad leen la rejilla de fórmulas."""
+
+    formulas: list[list[str]]
+
+
 DiagnoseQuality = Callable[[SheetPayload], SheetQuality]
 
 
@@ -50,7 +56,7 @@ def create_quality_router(diagnose_quality: DiagnoseQuality) -> APIRouter:
     router = APIRouter()
 
     @router.post("/quality", response_model=SheetQualityResponse)
-    def diagnose_quality_handler(payload: SheetPayloadRequest) -> SheetQualityResponse:
+    def diagnose_quality_handler(payload: QualityRequest) -> SheetQualityResponse:
         return _quality_response(diagnose_quality(payload.to_sheet_payload()))
 
     return router

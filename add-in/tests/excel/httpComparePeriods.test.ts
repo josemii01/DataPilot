@@ -3,6 +3,7 @@ import { PeriodsRequestError } from "../../src/services/periodsRequestError";
 import type { SheetPayload } from "../../src/shared/sheetPayload";
 import type { ComparePeriodsRequest, SheetPeriodComparison } from "../../src/shared/sheetPeriods";
 import { httpComparePeriods, PERIODS_ENDPOINT } from "../../src/excel/httpComparePeriods";
+import { withoutFormulas } from "../../src/shared/sheetPayload";
 
 /* global Response */
 
@@ -90,7 +91,9 @@ describe("httpComparePeriods", () => {
   it("envía la granularidad y los intervalos en el POST al endpoint", async () => {
     const request = makeRequest();
     const comparison = makeComparison();
-    const fetchMock = vi.fn(async () => jsonResponse(comparison));
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => jsonResponse(comparison)
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpComparePeriods(request);
@@ -102,8 +105,12 @@ describe("httpComparePeriods", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
+        // RF-13: solo /quality envía formulas; /periods las omite.
+        body: JSON.stringify(withoutFormulas(request)),
       })
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
+      "formulas"
     );
     expect(Object.keys(request).sort()).toEqual([
       "address",
@@ -132,7 +139,9 @@ describe("httpComparePeriods", () => {
       granularity: "month",
       intervals: null,
     };
-    const fetchMock = vi.fn(async () => jsonResponse(makeComparison()));
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => jsonResponse(makeComparison())
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     await httpComparePeriods(request);
@@ -142,7 +151,7 @@ describe("httpComparePeriods", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
+        body: JSON.stringify(withoutFormulas(request)),
       })
     );
     expect(request.intervals).toBeNull();

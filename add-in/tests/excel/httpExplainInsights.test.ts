@@ -3,6 +3,7 @@ import type { SheetPayload } from "../../src/shared/sheetPayload";
 import type { InsightsReport } from "../../src/shared/sheetInsights";
 import { InsightsRequestError } from "../../src/services/insightsRequestError";
 import { INSIGHTS_ENDPOINT, httpExplainInsights } from "../../src/excel/httpExplainInsights";
+import { withoutFormulas } from "../../src/shared/sheetPayload";
 
 /* global Response, AbortSignal, DOMException */
 
@@ -63,7 +64,9 @@ describe("httpExplainInsights", () => {
   it("envía el payload en un POST al endpoint de insights", async () => {
     const payload = makePayload();
     const report = makeReport();
-    const fetchMock = vi.fn(async () => jsonResponse(report));
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => jsonResponse(report)
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpExplainInsights(payload);
@@ -75,8 +78,12 @@ describe("httpExplainInsights", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        // RF-13: solo /quality envía formulas; /insights las omite.
+        body: JSON.stringify(withoutFormulas(payload)),
       })
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
+      "formulas"
     );
     expect(result).toBe(report);
   });

@@ -3,6 +3,7 @@ import type { ChatAnswer, ChatRequest } from "../../src/shared/chat";
 import type { SheetPayload } from "../../src/shared/sheetPayload";
 import { ChatRequestError } from "../../src/services/chatRequestError";
 import { CHAT_ENDPOINT, httpAskQuestion } from "../../src/excel/httpAskQuestion";
+import { withoutFormulas } from "../../src/shared/sheetPayload";
 
 /* global Response, AbortSignal, DOMException */
 
@@ -63,7 +64,9 @@ describe("httpAskQuestion", () => {
   it("envía la pregunta en un POST al endpoint del chat", async () => {
     const request = makeRequest();
     const answer = makeAnswer();
-    const fetchMock = vi.fn(async () => jsonResponse(answer));
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => jsonResponse(answer)
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await httpAskQuestion(request);
@@ -75,8 +78,12 @@ describe("httpAskQuestion", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
+        // RF-13: solo /quality envía formulas; /chat las omite.
+        body: JSON.stringify(withoutFormulas(request)),
       })
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
+      "formulas"
     );
     expect(result).toBe(answer);
   });

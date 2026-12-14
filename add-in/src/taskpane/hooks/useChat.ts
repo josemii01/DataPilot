@@ -18,11 +18,12 @@ export function useChat(askQuestion: AskQuestionPort) {
   const [lastQuestion, setLastQuestion] = React.useState("");
   const run = React.useRef(0);
 
+  // Descarta la respuesta pendiente; la pregunta escrita se conserva para que
+  // cambiar la granularidad no vacíe el campo.
   const clear = React.useCallback(() => {
     run.current += 1;
     setAnswer(null);
     setStatus("idle");
-    setQuestion("");
     setLastQuestion("");
   }, []);
 
@@ -56,5 +57,8 @@ export function useChat(askQuestion: AskQuestionPort) {
     [ask, lastQuestion]
   );
 
-  return { answer, status, question, setQuestion, ask, retry, clear };
+  return React.useMemo(
+    () => ({ answer, status, question, setQuestion, ask, retry, clear }),
+    [answer, status, question, ask, retry, clear]
+  );
 }

@@ -218,7 +218,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const insights = useInsights(explainInsights);
   const chat = useChat(askQuestion);
   const { clear: clearInsights } = insights;
-  const { clear: clearChat } = chat;
+  const { clear: clearChat, ask: askChat } = chat;
   // Identidad estable: `usePeriods` recibe este callback en cada render y una
   // función nueva por render volvería a pedir la comparación sin fin.
   const handlePeriodsChanged = React.useCallback(() => {
@@ -227,6 +227,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   }, [clearInsights, clearChat]);
   const periods = usePeriods(comparePeriods, handlePeriodsChanged);
   const { clear: clearPeriods, request: requestPeriods } = periods;
+  const periodsOptions = periods.options;
 
   const requestProfile = React.useCallback(
     async (nextPayload: SheetPayload) => {
@@ -272,9 +273,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
   const askChatSection = React.useCallback(
     (question: string) => {
-      if (payload !== null) void chat.ask(payload, question, periods.options ?? undefined);
+      if (payload !== null) void askChat(payload, question, periodsOptions ?? undefined);
     },
-    [payload, chat, periods.options]
+    [payload, askChat, periodsOptions]
   );
 
   const comparePeriodsSection = React.useCallback(
@@ -371,6 +372,21 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             <Text className={styles.summary}>
               {payload.address} · {payload.rowCount} filas × {payload.columnCount} columnas
             </Text>
+
+            {payload.truncation ? (
+              <Card>
+                <Badge appearance="filled" color="warning">
+                  Hoja recortada
+                </Badge>
+                <Text>
+                  La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel
+                  ha leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos
+                  y el chat usan solo esa parte, por el tope de{" "}
+                  {formatNumber(payload.truncation.maxRows)} filas y{" "}
+                  {formatNumber(payload.truncation.maxCells)} celdas.
+                </Text>
+              </Card>
+            ) : null}
 
             {headerState === "ambiguous" && headerAnswer === null ? (
               <div className={styles.question}>
@@ -514,8 +530,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               payload={payload}
               report={insights.report}
               status={insights.status}
-              onExplain={() => void insights.request(payload, periods.options ?? undefined)}
-              onRetry={() => void insights.request(payload, periods.options ?? undefined)}
+              onExplain={() => void insights.request(payload, periodsOptions ?? undefined)}
+              onRetry={() => void insights.request(payload, periodsOptions ?? undefined)}
             />
 
             <ChatSection
@@ -529,7 +545,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   askChatSection(question);
                 }
               }}
-              onRetry={() => chat.retry(payload, periods.options ?? undefined)}
+              onRetry={() => chat.retry(payload, periodsOptions ?? undefined)}
             />
 
             {isTrimmed ? (

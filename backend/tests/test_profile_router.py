@@ -351,7 +351,7 @@ def test_validation_error_body_has_no_internal_trace(
     profile_client: TestClient, sales_sheet_payload: dict[str, Any]
 ) -> None:
     payload = dict(sales_sheet_payload)
-    del payload["formulas"]
+    del payload["values"]
 
     response = profile_client.post(PROFILE_PATH, json=payload)
 

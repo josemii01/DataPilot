@@ -1,7 +1,7 @@
 # Revisión de gráficos, respuestas, bugs y rendimiento — DataPilot
 
 Fecha: 14 de diciembre de 2026
-Base revisada: rama `staging` en el commit `99f8192` (merge de la PR #23).
+Base revisada: rama `staging` en el commit `99f8192`.
 Complementa a [REVISION.md](REVISION.md), que cubre el bucle de periodos y el chat de forma general. Este informe comprueba cuáles de sus hallazgos siguen vigentes y añade los de gráficos, rendimiento y bugs nuevos.
 
 ---
@@ -281,3 +281,7 @@ El commit `1e5a2d5` menciona «answer sale and variation questions», pero las p
 - React: reproducir el patrón de hook con objeto nuevo en jsdom; el bucle aparece en el primer render.
 
 Las pruebas auxiliares no se han añadido al repositorio.
+
+---
+
+> **Nota:** la mayoría de los hallazgos de este informe se corrigieron; el 6.1 sigue abierto solo en cuanto al envío de la hoja entera en varias peticiones (la reutilización de análisis previos por `/insights` ya está implementada). El análisis original se conserva como referencia; para el estado actual, véase el código y `docs/ARCHITECTURE.md`.

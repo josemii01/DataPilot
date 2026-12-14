@@ -6,9 +6,9 @@ import type { PeriodGranularity, PeriodIntervals } from "./sheetPeriods";
 export const EVIDENCE_SOURCES = ["profile", "quality", "periods", "anomalies"] as const;
 export type EvidenceSource = (typeof EVIDENCE_SOURCES)[number];
 
-// Mismo catálogo que SOURCE_MODEL y SOURCE_SUMMARY en
-// backend/src/domain/insight_summary.py.
-export const INSIGHT_SOURCES = ["modelo-local", "resumen-calculado"] as const;
+// Mismo catálogo que SOURCE_MODEL, SOURCE_SUMMARY y
+// SOURCE_SUMMARY_WITHOUT_FIGURE en backend/src/domain/insight_summary.py.
+export const INSIGHT_SOURCES = ["modelo-local", "resumen-calculado", "resumen-sin-cifra"] as const;
 export type InsightSource = (typeof INSIGHT_SOURCES)[number];
 
 export type Evidence = {

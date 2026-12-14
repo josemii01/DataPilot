@@ -139,8 +139,7 @@ describe("buildChatRequest", () => {
 });
 
 describe("askQuestion", () => {
-  it("envía la pregunta al puerto y devuelve la respuesta", async () => {
-    const answer = makeAnswer();
+  it("envía la pregunta al puerto y devuelve la respuesta", async () => {    const answer = makeAnswer();
     const requests: ChatRequest[] = [];
     const port: AskQuestion = vi.fn(async (request) => {
       requests.push(request);
@@ -152,6 +151,23 @@ describe("askQuestion", () => {
     expect(port).toHaveBeenCalledTimes(1);
     expect(requests[0].question).toBe(answer.question);
     expect(result).toBe(answer);
+  });
+
+  it("acepta la fuente resumen-sin-cifra sin rechazarla", async () => {
+    // RF-19 / escenario 19: el respaldo sin cifra determinista es una respuesta
+    // válida del chat, no un error de motor.
+    const answer: ChatAnswer = {
+      question: "¿De qué color es la hoja?",
+      answer: "Sobre Ventas puedo responder con estas cifras: Filas de datos (6).",
+      figures: [],
+      source: "resumen-sin-cifra",
+    };
+    const port: AskQuestion = vi.fn(async () => answer);
+
+    const result = await askQuestion(port, makePayload(), answer.question);
+
+    expect(result).toBe(answer);
+    expect(result.source).toBe("resumen-sin-cifra");
   });
 
   it("envía la granularidad elegida al puerto", async () => {

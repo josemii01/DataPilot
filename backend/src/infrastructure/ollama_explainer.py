@@ -9,7 +9,7 @@ que el caso de uso responda solo con cifras calculadas.
 
 from __future__ import annotations
 
-from typing import Callable, TypedDict
+from typing import Any, Callable, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -89,6 +89,9 @@ class OllamaExplainer:
         self.think = think
         self.timeout_seconds = timeout_seconds
         self._generate = generate if generate is not None else self._generate_with_langgraph
+        # Grafo del modelo local: se compila en la primera llamada y se
+        # reutiliza después, para no crear cliente ni grafo en cada pregunta.
+        self._graph: Any | None = None
 
     def explain(self, request: ExplanationRequest) -> Explanation:
         """Pide la explicación y valida que tenga la forma acordada."""
@@ -136,7 +139,20 @@ class OllamaExplainer:
         return "\n\n".join(parts)
 
     def _generate_with_langgraph(self, prompt: str) -> str:
-        """Ejecuta el grafo con el modelo local; las librerías se importan tarde."""
+        """Ejecuta el grafo del modelo local, ya compilado, con un único prompt."""
+        result: ExplanationState = self._explain_graph().invoke(
+            {"prompt": prompt, "text": ""}
+        )
+        return result["text"]
+
+    def _explain_graph(self) -> Any:
+        """Grafo del modelo local: se compila una vez por explicador.
+
+        Las librerías del modelo se importan aquí: el explicador se puede
+        crear sin ellas y solo falla al explicar.
+        """
+        if self._graph is not None:
+            return self._graph
         try:
             from langchain_ollama import ChatOllama
             from langgraph.graph import END, START, StateGraph
@@ -165,8 +181,8 @@ class OllamaExplainer:
         graph.add_node("explicar", call_model)
         graph.add_edge(START, "explicar")
         graph.add_edge("explicar", END)
-        result: ExplanationState = graph.compile().invoke({"prompt": prompt, "text": ""})
-        return result["text"]
+        self._graph = graph.compile()
+        return self._graph
 
 
 def _without_fences(raw: str) -> str:

@@ -17,6 +17,7 @@ from src.domain.explanation import ExplanationRequest, ExplanationUnavailable, E
 from src.domain.insight_summary import (
     SOURCE_MODEL,
     SOURCE_SUMMARY,
+    SOURCE_SUMMARY_WITHOUT_FIGURE,
     Evidence,
     InsightSummary,
     asks_multiple_figures,
@@ -59,7 +60,7 @@ def answer_question(
                 "por separado; el resumen calculado tiene todas."
             ),
             figures=(),
-            source=SOURCE_SUMMARY,
+            source=SOURCE_SUMMARY_WITHOUT_FIGURE,
         )
     if figure is None:
         # Sin cifra determinista no se llama al modelo: solo se desperdiciaría
@@ -101,7 +102,12 @@ def answer_question(
 def _from_summary(
     summary: InsightSummary, question: str, figure: Evidence | None
 ) -> ChatAnswer:
-    """Respuesta sin modelo o sin cifra: la cifra calculada o qué se puede preguntar."""
+    """Respuesta sin modelo: con la cifra calculada o con las alternativas.
+
+    Sin cifra, la fuente es `SOURCE_SUMMARY_WITHOUT_FIGURE`: el panel no debe
+    presentar el listado como una cantidad calculada. Si el resumen no tiene
+    titulares, la respuesta no deja el listado vacío tras los dos puntos.
+    """
     if figure is not None:
         answer = (
             f"{figure.label}: {evidence_text(figure)}. "
@@ -109,16 +115,26 @@ def _from_summary(
             f"del resumen calculado de {summary.sheet_name}."
         )
         figures = (figure,)
+        source = SOURCE_SUMMARY
     else:
         listing = "; ".join(
             f"{evidence.label} ({evidence_text(evidence)})"
             for evidence in headlines(summary)
         )
-        answer = f"Sobre {summary.sheet_name} puedo responder con estas cifras: {listing}."
+        if listing:
+            answer = (
+                f"Sobre {summary.sheet_name} puedo responder con estas cifras: {listing}."
+            )
+        else:
+            answer = (
+                f"Sobre {summary.sheet_name} no tengo una cifra que responder: "
+                "el resumen calculado no tiene titulares."
+            )
         figures = ()
+        source = SOURCE_SUMMARY_WITHOUT_FIGURE
     return ChatAnswer(
         question=question,
         answer=answer,
         figures=figures,
-        source=SOURCE_SUMMARY,
+        source=source,
     )

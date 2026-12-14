@@ -17,7 +17,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { recommendCharts } from "../../services/recommendCharts";
+import { BAR_MODERATE_MAX, BAR_MODERATE_MIN, recommendCharts } from "../../services/recommendCharts";
 import type { ChartPlan, ChartType } from "../../services/recommendCharts";
 import { generateChartData } from "../../services/generateChartData";
 import type { ChartData, HistogramInterval } from "../../services/generateChartData";
@@ -82,7 +82,28 @@ function trimmingNotice(data: ChartData): string | null {
     return null;
   }
   const unit = data.type === "bar" ? "categorías" : "puntos";
-  return `Recorte aplicado: se muestran ${data.shown} de ${data.total} ${unit}.`;
+  const base = `Recorte aplicado: se muestran ${data.shown} de ${data.total} ${unit}`;
+  if (data.type === "line" && data.window !== undefined) {
+    return `${base}, del ${data.window.from} al ${data.window.to}.`;
+  }
+  if (data.type === "scatter" && data.window !== undefined) {
+    return `${base}, de la fila ${data.window.from} a la fila ${data.window.to} de datos.`;
+  }
+  return `${base}.`;
+}
+
+function categoryNotice(plan: ChartPlan, profile: SheetProfile): string | null {
+  if (plan.type !== "bar") {
+    return null;
+  }
+  const column = profile.columns[plan.categoryColumn];
+  if (column === undefined) {
+    return null;
+  }
+  if (column.uniqueCount >= BAR_MODERATE_MIN && column.uniqueCount <= BAR_MODERATE_MAX) {
+    return null;
+  }
+  return `La columna «${column.name}» tiene ${column.uniqueCount} valores únicos; el gráfico de barras solo muestra las categorías mayores.`;
 }
 
 function renderBarChart(data: Extract<ChartData, { type: "bar" | "histogram" }>): React.ReactElement {
@@ -206,6 +227,10 @@ const ChartSection: React.FC<ChartSectionProps> = (props: ChartSectionProps) => 
     [payload, plan, profile]
   );
   const notice = data === null || isEmpty(data) ? null : trimmingNotice(data);
+  const categoryWarning = React.useMemo(
+    () => (plan === null ? null : categoryNotice(plan, profile)),
+    [plan, profile]
+  );
 
   return (
     <section className={styles.root} aria-label="Gráficos de la hoja activa">
@@ -241,6 +266,9 @@ const ChartSection: React.FC<ChartSectionProps> = (props: ChartSectionProps) => 
             <>
               <div className={styles.chart}>{renderChart(data)}</div>
               {notice === null ? null : <Text className={styles.note}>{notice}</Text>}
+              {categoryWarning === null ? null : (
+                <Text className={styles.note}>{categoryWarning}</Text>
+              )}
             </>
           )}
         </>

@@ -43,5 +43,8 @@ export function useInsights(explainInsights: ExplainInsightsPort) {
     [explainInsights]
   );
 
-  return { report, status, request, clear };
+  return React.useMemo(
+    () => ({ report, status, request, clear }),
+    [report, status, request, clear]
+  );
 }
