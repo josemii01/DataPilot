@@ -15,43 +15,219 @@ Sin esas rutas uvicorn sirve HTTP; ninguna clave vive en el repositorio.
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from dataclasses import dataclass
+from threading import Lock
+from typing import Callable, TypeVar
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.application.answer_question import ChatAnswer, answer_question
 from src.application.compare_periods import (
     SheetPeriodComparison,
     compare_periods,
 )
+from src.application.detect_anomalies import SheetAnomalies, detect_anomalies
 from src.application.diagnose_quality import SheetQuality, diagnose_quality
+from src.application.explain_results import InsightsReport, explain_results
 from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
+from src.application.summarize_sheet import summarize_sheet
+from src.domain.anomaly_rules import AnomalyThresholds
+from src.domain.explanation import Explain
+from src.domain.insight_summary import InsightSummary
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
+from src.infrastructure.ollama_explainer import OllamaExplainer
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
 from src.infrastructure.pandas_date_text import PandasDateText
+from src.presentation.anomalies_router import create_anomalies_router
+from src.presentation.chat_router import create_chat_router
+from src.presentation.insights_router import create_insights_router
 from src.presentation.periods_router import create_periods_router
 from src.presentation.profile_router import create_profile_router
 from src.presentation.quality_router import create_quality_router
 from src.shared.config import load_settings
 
+# Resúmenes y análisis que se conservan de cada hoja: cuatro hojas activas
+# caben sin retener la rejilla.
+SUMMARY_CACHE_SIZE = 4
 
-def create_app() -> FastAPI:
-    """Crea la aplicación y conecta configuración, adaptadores y rutas."""
+Key = TypeVar("Key")
+Value = TypeVar("Value")
+
+# Las rutas síncronas corren en hilos distintos: comprobar y mover una entrada,
+# o insertar y desalojar, debe hacerse como una sola operación. El cálculo queda
+# fuera del bloqueo para no frenar los análisis largos.
+_CACHE_LOCK = Lock()
+
+
+@dataclass(frozen=True)
+class _CachedQuality:
+    """Diagnóstico de calidad guardado y si su cálculo leyó las fórmulas."""
+
+    quality: SheetQuality
+    reads_formulas: bool
+
+
+def _sheet_fingerprint(payload: SheetPayload) -> int:
+    """Huella de la rejilla: compara por hash y no guarda las filas en la caché.
+
+    Deja fuera las fórmulas porque solo `/quality` las recibe: la hoja es la
+    misma si coinciden nombre, dirección, valores, texto y dimensiones, y así
+    el informe reutiliza el análisis que pidió el panel.
+    """
+    return hash(
+        (
+            payload.sheet_name,
+            payload.address,
+            payload.values,
+            payload.text,
+            payload.row_count,
+            payload.column_count,
+        )
+    )
+
+
+def _keep(cache: OrderedDict[Key, Value], key: Key, value: Value) -> None:
+    """Guarda el valor y desaloja la entrada más antigua al pasar del tope."""
+    with _CACHE_LOCK:
+        cache[key] = value
+        if len(cache) > SUMMARY_CACHE_SIZE:
+            cache.popitem(last=False)
+
+
+def _reuse_or_compute(
+    cache: OrderedDict[Key, Value], key: Key, compute: Callable[[], Value]
+) -> Value:
+    """Devuelve lo guardado para la clave y, si no está, lo calcula y lo guarda."""
+    with _CACHE_LOCK:
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    value = compute()
+    _keep(cache, key, value)
+    return value
+
+
+def create_app(explainer: Explain | None = None) -> FastAPI:
+    """Crea la aplicación y conecta configuración, adaptadores y rutas.
+
+    Sin explicador propio se monta el adaptador del modelo local con la
+    configuración; las pruebas pasan el suyo para no depender de Ollama.
+    """
     settings = load_settings()
     date_text = PandasDateText()
     column_statistics = PandasColumnStatistics()
 
+    # Análisis por huella de rejilla y configuración: las rutas del panel y el
+    # informe comparten lo ya calculado, y la caché guarda hallazgos, no hojas.
+    profiles: OrderedDict[int, SheetProfile] = OrderedDict()
+    qualities: OrderedDict[int, _CachedQuality] = OrderedDict()
+    comparisons: OrderedDict[
+        tuple[int, PeriodGranularity, PeriodIntervals | None], SheetPeriodComparison
+    ] = OrderedDict()
+    anomalies: OrderedDict[tuple[int, AnomalyThresholds], SheetAnomalies] = OrderedDict()
+    summaries: OrderedDict[
+        tuple[int, PeriodGranularity, PeriodIntervals | None], InsightSummary
+    ] = OrderedDict()
+
     def profile(payload: SheetPayload) -> SheetProfile:
-        return profile_sheet(payload, date_text, column_statistics)
+        return _reuse_or_compute(
+            profiles,
+            _sheet_fingerprint(payload),
+            lambda: profile_sheet(payload, date_text, column_statistics),
+        )
 
     def quality(payload: SheetPayload) -> SheetQuality:
-        return diagnose_quality(payload, date_text)
+        """Reutiliza la calidad ya diagnosticada si no aporta menos información.
+
+        El panel solo manda las fórmulas a `/quality`, así que una petición sin
+        ellas reutiliza el diagnóstico completo; con fórmulas y sin ese
+        diagnóstico previo se calcula de nuevo para no perder incidencias.
+        """
+        key = _sheet_fingerprint(payload)
+        reads_formulas = bool(payload.formulas)
+        with _CACHE_LOCK:
+            cached = qualities.get(key)
+            if cached is not None and (cached.reads_formulas or not reads_formulas):
+                qualities.move_to_end(key)
+                return cached.quality
+        diagnosed = diagnose_quality(payload, date_text)
+        _keep(qualities, key, _CachedQuality(diagnosed, reads_formulas))
+        return diagnosed
 
     def compare(
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
     ) -> SheetPeriodComparison:
-        return compare_periods(payload, granularity, intervals, date_text)
+        return _reuse_or_compute(
+            comparisons,
+            (_sheet_fingerprint(payload), granularity, intervals),
+            lambda: compare_periods(payload, granularity, intervals, date_text),
+        )
+
+    def detect(
+        payload: SheetPayload, thresholds: AnomalyThresholds
+    ) -> SheetAnomalies:
+        return _reuse_or_compute(
+            anomalies,
+            (_sheet_fingerprint(payload), thresholds),
+            lambda: detect_anomalies(payload, thresholds, date_text),
+        )
+
+    local_explainer = (
+        explainer
+        if explainer is not None
+        else OllamaExplainer(
+            settings.ollama_model,
+            settings.ollama_base_url,
+            json_format=settings.ollama_json_format,
+            num_predict=settings.ollama_num_predict,
+            think=settings.ollama_think,
+            timeout_seconds=settings.ollama_timeout_seconds,
+        )
+    )
+
+    # Resumen por huella de rejilla y configuración: la caché guarda resúmenes,
+    # no hojas, y un acierto no compara la rejilla celda a celda.
+    def summarize(
+        payload: SheetPayload,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+    ) -> InsightSummary:
+        """Resume una vez por huella de rejilla y configuración; el resumen no tiene filas.
+
+        Los cuatro análisis llegan conectados a la caché, así que el resumen
+        reutiliza lo que el panel ya pidió para la misma hoja.
+        """
+        return _reuse_or_compute(
+            summaries,
+            (_sheet_fingerprint(payload), granularity, intervals),
+            lambda: summarize_sheet(
+                payload, granularity, intervals, profile, quality, compare, detect
+            ),
+        )
+
+    def explain(
+        payload: SheetPayload,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+    ) -> InsightsReport:
+        return explain_results(
+            summarize(payload, granularity, intervals), local_explainer
+        )
+
+    def chat(
+        payload: SheetPayload,
+        question: str,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+    ) -> ChatAnswer:
+        return answer_question(
+            summarize(payload, granularity, intervals), question, local_explainer
+        )
 
     app = FastAPI(title="DataPilot")
     app.add_middleware(
@@ -63,6 +239,9 @@ def create_app() -> FastAPI:
     app.include_router(create_profile_router(profile))
     app.include_router(create_quality_router(quality))
     app.include_router(create_periods_router(compare))
+    app.include_router(create_anomalies_router(detect))
+    app.include_router(create_insights_router(explain))
+    app.include_router(create_chat_router(chat))
     return app
 
 

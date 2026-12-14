@@ -1,4 +1,4 @@
-export type PeriodsRequestErrorKind = "backend-unreachable";
+export type PeriodsRequestErrorKind = "backend-unreachable" | "invalid-request";
 
 export class PeriodsRequestError extends Error {
   readonly kind: PeriodsRequestErrorKind;

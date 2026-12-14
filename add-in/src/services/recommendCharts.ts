@@ -6,6 +6,9 @@ export const CHART_PRIORITY: ChartType[] = ["line", "bar", "pie", "histogram", "
 
 export const PIE_MAX_CATEGORIES = 6;
 
+export const BAR_MODERATE_MIN = 2;
+export const BAR_MODERATE_MAX = 50;
+
 export type ChartPlan =
   | { type: "line"; xColumn: number; yColumn: number }
   | { type: "bar"; categoryColumn: number; measureColumn: number }
@@ -37,6 +40,29 @@ function findCategoryWithAtMost(columns: ColumnProfile[], maxUnique: number): nu
   return -1;
 }
 
+// Barras: entre las categóricas de cardinalidad moderada, la de menos valores
+// únicos. Una columna de identificadores tiene tantos valores como filas y no
+// compara categorías.
+function findModerateCategory(columns: ColumnProfile[]): number {
+  let chosen = -1;
+  let chosenUnique = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < columns.length; index += 1) {
+    const column = columns[index];
+    if (column === undefined || column.type !== "categorical") {
+      continue;
+    }
+    const unique = column.uniqueCount;
+    if (unique < BAR_MODERATE_MIN || unique > BAR_MODERATE_MAX) {
+      continue;
+    }
+    if (unique < chosenUnique) {
+      chosen = index;
+      chosenUnique = unique;
+    }
+  }
+  return chosen;
+}
+
 function findSecondColumnOfType(columns: ColumnProfile[], type: ColumnType): number {
   const first = findColumnOfType(columns, type);
   return first === -1 ? -1 : findColumnOfType(columns, type, first + 1);
@@ -50,7 +76,8 @@ function planFor(type: ChartType, columns: ColumnProfile[]): ChartPlan | null {
   }
 
   if (type === "bar") {
-    const categoryColumn = findColumnOfType(columns, "categorical");
+    const moderate = findModerateCategory(columns);
+    const categoryColumn = moderate === -1 ? findColumnOfType(columns, "categorical") : moderate;
     const measureColumn = findColumnOfType(columns, "numeric");
     return categoryColumn === -1 || measureColumn === -1
       ? null

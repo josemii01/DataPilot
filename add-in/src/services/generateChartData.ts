@@ -33,10 +33,16 @@ export type HistogramInterval = {
   count: number;
 };
 
+export type ChartWindow = {
+  from: string;
+  to: string;
+};
+
 type ChartSeries = {
   seriesName: string;
   shown: number;
   total: number;
+  window?: ChartWindow;
 };
 
 export type BarChartData = ChartSeries & {
@@ -111,8 +117,62 @@ function displayText(payload: SheetPayload, row: number, column: number): string
   return textCell(payload.values[row]?.[column]);
 }
 
+const MS_PER_DAY = 86_400_000;
+const EXCEL_EPOCH_TIME = Date.UTC(1899, 11, 30);
+const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/;
+const DAY_FIRST_DATE = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/;
+
 function dataRows(payload: SheetPayload): number {
   return Math.max(0, Math.min(payload.rowCount, payload.values.length) - 1);
+}
+
+function dateTextTime(text: string): number | null {
+  const iso = ISO_DATE.exec(text);
+  if (iso !== null) {
+    const [, year = "", month = "", day = ""] = iso;
+    return Date.UTC(Number(year), Number(month) - 1, Number(day));
+  }
+  const dayFirst = DAY_FIRST_DATE.exec(text);
+  if (dayFirst !== null) {
+    const [, day = "", month = "", year = ""] = dayFirst;
+    return Date.UTC(Number(year), Number(month) - 1, Number(day));
+  }
+  return null;
+}
+
+// Clave temporal de una celda: el serial de Excel o el texto de la fecha, en milisegundos.
+function temporalTime(payload: SheetPayload, row: number, column: number): number | null {
+  const value = payload.values[row]?.[column];
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return EXCEL_EPOCH_TIME + Math.floor(value) * MS_PER_DAY;
+  }
+  const text = payload.text[row]?.[column];
+  return typeof text === "string" ? dateTextTime(text.trim()) : null;
+}
+
+// Muestreo uniforme: conserva el primer y el último punto de la serie.
+function sampleEvenly<T>(items: T[], limit: number): T[] {
+  if (items.length <= limit) {
+    return items;
+  }
+  if (limit <= 1) {
+    return items.slice(0, 1);
+  }
+  const step = (items.length - 1) / (limit - 1);
+  const sampled: T[] = [];
+  let previous = -1;
+  for (let index = 0; index < limit; index += 1) {
+    let position = Math.round(index * step);
+    if (position <= previous) {
+      position = previous + 1;
+    }
+    if (position >= items.length) {
+      position = items.length - 1;
+    }
+    sampled.push(items[position] as T);
+    previous = position;
+  }
+  return sampled;
 }
 
 function buildBarData(
@@ -165,7 +225,7 @@ function buildLineData(
   xColumn: number,
   yColumn: number
 ): LineChartData {
-  const points: LinePoint[] = [];
+  const candidates: Array<LinePoint & { time: number | null }> = [];
 
   for (let row = 1; row <= dataRows(payload); row += 1) {
     const values = payload.values[row];
@@ -174,10 +234,27 @@ function buildLineData(
     if (x === null || y === null) {
       continue;
     }
-    points.push({ x, y });
+    candidates.push({ x, y, time: temporalTime(payload, row, xColumn) });
   }
 
-  const shown = points.slice(0, LINE_MAX_POINTS);
+  candidates.sort((left, right) => {
+    if (left.time === null && right.time === null) {
+      return 0;
+    }
+    if (left.time === null) {
+      return 1;
+    }
+    if (right.time === null) {
+      return -1;
+    }
+    return left.time - right.time;
+  });
+
+  const shown = sampleEvenly(candidates, LINE_MAX_POINTS);
+  const window =
+    shown.length < candidates.length
+      ? { from: shown[0]?.x ?? "", to: shown[shown.length - 1]?.x ?? "" }
+      : undefined;
 
   return {
     type: "line",
@@ -185,8 +262,9 @@ function buildLineData(
     yLabel: headerName(payload, yColumn, profile),
     seriesName: headerName(payload, yColumn, profile),
     shown: shown.length,
-    total: points.length,
-    points: shown,
+    total: candidates.length,
+    points: shown.map((point) => ({ x: point.x, y: point.y })),
+    ...(window === undefined ? {} : { window }),
   };
 }
 
@@ -284,7 +362,7 @@ function buildScatterData(
   xColumn: number,
   yColumn: number
 ): ScatterChartData {
-  const points: ScatterPoint[] = [];
+  const candidates: Array<ScatterPoint & { row: number }> = [];
 
   for (let row = 1; row <= dataRows(payload); row += 1) {
     const values = payload.values[row];
@@ -293,10 +371,17 @@ function buildScatterData(
     if (x === null || y === null) {
       continue;
     }
-    points.push({ x, y });
+    candidates.push({ x, y, row });
   }
 
-  const shown = points.slice(0, SCATTER_MAX_POINTS);
+  const shown = sampleEvenly(candidates, SCATTER_MAX_POINTS);
+  const window =
+    shown.length < candidates.length
+      ? {
+          from: String(shown[0]?.row ?? ""),
+          to: String(shown[shown.length - 1]?.row ?? ""),
+        }
+      : undefined;
 
   return {
     type: "scatter",
@@ -304,8 +389,9 @@ function buildScatterData(
     yLabel: headerName(payload, yColumn, profile),
     seriesName: headerName(payload, yColumn, profile),
     shown: shown.length,
-    total: points.length,
-    points: shown,
+    total: candidates.length,
+    points: shown.map((point) => ({ x: point.x, y: point.y })),
+    ...(window === undefined ? {} : { window }),
   };
 }
 

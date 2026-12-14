@@ -1,6 +1,7 @@
 import * as React from "react";
 import Header from "./Header";
 import ChartSection from "./ChartSection";
+import { formatNumber } from "./formatNumber";
 import {
   Badge,
   Button,
@@ -30,17 +31,39 @@ import type { ProfileSheet } from "../../services/profileSheet";
 import { SheetReadError } from "../../services/sheetReadError";
 import PeriodsSection from "./PeriodsSection";
 import type { PeriodsStatus } from "./PeriodsSection";
+import AnomaliesSection from "./AnomaliesSection";
+import type { AnomaliesStatus } from "./AnomaliesSection";
+import type { SheetAnomalies } from "../../shared/sheetAnomalies";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
+import type { InsightsReport } from "../../shared/sheetInsights";
+import type { ChatAnswer } from "../../shared/chat";
+import { useChat } from "../hooks/useChat";
+import { useInsights } from "../hooks/useInsights";
+import { usePeriods } from "../hooks/usePeriods";
+import InsightsSection from "./InsightsSection";
+import type { InsightsStatus } from "./InsightsSection";
+import ChatSection from "./ChatSection";
+import type { ChatStatus } from "./ChatSection";
 
 interface AppProps {
   title: string;
   loadSheet: () => Promise<SheetPayload>;
   profileSheet: ProfileSheet;
   diagnoseQuality: DiagnoseQuality;
+  detectAnomalies: (payload: SheetPayload) => Promise<SheetAnomalies>;
   comparePeriods: (
     payload: SheetPayload,
     options: ComparePeriodsOptions
   ) => Promise<SheetPeriodComparison>;
+  explainInsights: (
+    payload: SheetPayload,
+    options?: ComparePeriodsOptions
+  ) => Promise<InsightsReport>;
+  askQuestion: (
+    payload: SheetPayload,
+    question: string,
+    options?: ComparePeriodsOptions
+  ) => Promise<ChatAnswer>;
 }
 
 type HeaderAnswer = "header" | "data" | null;
@@ -137,10 +160,6 @@ const useStyles = makeStyles({
   },
 });
 
-function formatNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-}
-
 function formatSample(column: ColumnProfile): string {
   if (column.uniqueSample.length === 0) {
     return "Sin valores";
@@ -175,7 +194,16 @@ const COLUMN_TYPE_COLORS: Record<ColumnType, "brand" | "important" | "informativ
 
 const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
-  const { title, loadSheet, profileSheet, diagnoseQuality, comparePeriods } = props;
+  const {
+    title,
+    loadSheet,
+    profileSheet,
+    diagnoseQuality,
+    detectAnomalies,
+    comparePeriods,
+    explainInsights,
+    askQuestion,
+  } = props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
     "reading"
   );
@@ -185,9 +213,21 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [profileStatus, setProfileStatus] = React.useState<ProfileStatus>("idle");
   const [quality, setQuality] = React.useState<SheetQuality | null>(null);
   const [qualityStatus, setQualityStatus] = React.useState<QualityStatus>("idle");
-  const [periods, setPeriods] = React.useState<SheetPeriodComparison | null>(null);
-  const [periodsStatus, setPeriodsStatus] = React.useState<PeriodsStatus>("idle");
-  const [periodsOptions, setPeriodsOptions] = React.useState<ComparePeriodsOptions | null>(null);
+  const [anomalies, setAnomalies] = React.useState<SheetAnomalies | null>(null);
+  const [anomaliesStatus, setAnomaliesStatus] = React.useState<AnomaliesStatus>("idle");
+  const insights = useInsights(explainInsights);
+  const chat = useChat(askQuestion);
+  const { clear: clearInsights } = insights;
+  const { clear: clearChat, ask: askChat } = chat;
+  // Identidad estable: `usePeriods` recibe este callback en cada render y una
+  // función nueva por render volvería a pedir la comparación sin fin.
+  const handlePeriodsChanged = React.useCallback(() => {
+    clearInsights();
+    clearChat();
+  }, [clearInsights, clearChat]);
+  const periods = usePeriods(comparePeriods, handlePeriodsChanged);
+  const { clear: clearPeriods, request: requestPeriods } = periods;
+  const periodsOptions = periods.options;
 
   const requestProfile = React.useCallback(
     async (nextPayload: SheetPayload) => {
@@ -217,39 +257,39 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     [diagnoseQuality]
   );
 
-  const requestPeriods = React.useCallback(
-    async (nextPayload: SheetPayload, options: ComparePeriodsOptions) => {
-      setPeriodsOptions(options);
-      setPeriodsStatus("requesting");
-      setPeriods(null);
+  const requestAnomalies = React.useCallback(
+    async (nextPayload: SheetPayload) => {
+      setAnomaliesStatus("requesting");
+      setAnomalies(null);
       try {
-        setPeriods(await comparePeriods(nextPayload, options));
-        setPeriodsStatus("ready");
+        setAnomalies(await detectAnomalies(nextPayload));
+        setAnomaliesStatus("ready");
       } catch {
-        setPeriodsStatus("backend-unreachable");
+        setAnomaliesStatus("backend-unreachable");
       }
     },
-    [comparePeriods]
+    [detectAnomalies]
+  );
+
+  const askChatSection = React.useCallback(
+    (question: string) => {
+      if (payload !== null) void askChat(payload, question, periodsOptions ?? undefined);
+    },
+    [payload, askChat, periodsOptions]
   );
 
   const comparePeriodsSection = React.useCallback(
     (options: ComparePeriodsOptions) => {
-      if (payload === null) {
-        return;
-      }
-      void requestPeriods(payload, options);
+      if (payload !== null) void requestPeriods(payload, options);
     },
     [payload, requestPeriods]
   );
 
-  const retryPeriods = React.useCallback(() => {
-    if (payload === null || periodsOptions === null) {
-      return;
-    }
-    void requestPeriods(payload, periodsOptions);
-  }, [payload, periodsOptions, requestPeriods]);
-
   const readSheet = React.useCallback(async () => {
+    // Invalida cualquier petición en vuelo antes de leer la hoja de nuevo.
+    clearInsights();
+    clearChat();
+    clearPeriods();
     setStatus("reading");
     setPayload(null);
     setHeaderAnswer(null);
@@ -257,19 +297,27 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     setProfileStatus("idle");
     setQuality(null);
     setQualityStatus("idle");
-    setPeriods(null);
-    setPeriodsStatus("idle");
-    setPeriodsOptions(null);
+    setAnomalies(null);
+    setAnomaliesStatus("idle");
     try {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
       setStatus("read");
       void requestProfile(nextPayload);
       void requestQuality(nextPayload);
+      void requestAnomalies(nextPayload);
     } catch (error) {
       setStatus(error instanceof SheetReadError ? error.kind : "invalid-range");
     }
-  }, [loadSheet, requestProfile, requestQuality]);
+  }, [
+    loadSheet,
+    requestAnomalies,
+    requestProfile,
+    requestQuality,
+    clearInsights,
+    clearChat,
+    clearPeriods,
+  ]);
 
   React.useEffect(() => {
     void readSheet();
@@ -324,6 +372,21 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             <Text className={styles.summary}>
               {payload.address} · {payload.rowCount} filas × {payload.columnCount} columnas
             </Text>
+
+            {payload.truncation ? (
+              <Card>
+                <Badge appearance="filled" color="warning">
+                  Hoja recortada
+                </Badge>
+                <Text>
+                  La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel
+                  ha leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos
+                  y el chat usan solo esa parte, por el tope de{" "}
+                  {formatNumber(payload.truncation.maxRows)} filas y{" "}
+                  {formatNumber(payload.truncation.maxCells)} celdas.
+                </Text>
+              </Card>
+            ) : null}
 
             {headerState === "ambiguous" && headerAnswer === null ? (
               <div className={styles.question}>
@@ -428,7 +491,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                                 {QUALITY_ISSUE_LABELS[issue.type]}
                               </Badge>
                             </TableCell>
-                            <TableCellLayout>{issue.column === "" ? "—" : issue.column}</TableCellLayout>
+                            <TableCellLayout>
+                              {issue.column === "" ? "—" : issue.column}
+                            </TableCellLayout>
                             <TableCellLayout>{issue.row}</TableCellLayout>
                             <TableCellLayout>{issue.reason}</TableCellLayout>
                           </TableRow>
@@ -440,17 +505,48 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </section>
             ) : null}
 
+            <AnomaliesSection
+              payload={payload}
+              anomalies={anomalies}
+              status={anomaliesStatus}
+              onRetry={() => void requestAnomalies(payload)}
+            />
+
             {payload ? (
               <PeriodsSection
                 payload={payload}
-                comparison={periods}
-                status={periodsStatus}
+                comparison={periods.comparison}
+                status={periods.status}
                 onCompare={comparePeriodsSection}
-                onRetry={retryPeriods}
+                onRetry={() => periods.retry(payload)}
               />
             ) : null}
 
-            {profileStatus === "ready" && profile ? <ChartSection payload={payload} profile={profile} /> : null}
+            {profileStatus === "ready" && profile ? (
+              <ChartSection payload={payload} profile={profile} />
+            ) : null}
+
+            <InsightsSection
+              payload={payload}
+              report={insights.report}
+              status={insights.status}
+              onExplain={() => void insights.request(payload, periodsOptions ?? undefined)}
+              onRetry={() => void insights.request(payload, periodsOptions ?? undefined)}
+            />
+
+            <ChatSection
+              answer={chat.answer}
+              status={chat.status}
+              question={chat.question}
+              onQuestionChange={chat.setQuestion}
+              onAsk={() => {
+                const question = chat.question.trim();
+                if (question !== "") {
+                  askChatSection(question);
+                }
+              }}
+              onRetry={() => chat.retry(payload, periodsOptions ?? undefined)}
+            />
 
             {isTrimmed ? (
               <Text className={styles.note}>
