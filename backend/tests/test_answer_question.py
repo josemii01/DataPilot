@@ -521,6 +521,30 @@ def test_no_inventa_comparaciones_mensuales_sin_evidencia(
     assert "Variación porcentual" in comparacion.answer
 
 
+def test_dos_meses_sin_variacion_conserva_las_dos_cifras(
+    sales_summary: InsightSummary,
+) -> None:
+    # Revisión de la PR: el dominio ya devuelve las dos evidencias de los dos
+    # meses, pero el caso de uso descartaba la segunda al no pedir «variación».
+    explainer = RecordingExplain(Explanation(text="Las unidades son 6 y 9."))
+
+    answer = answer_question(
+        sales_summary,
+        "¿Cuántas unidades se vendieron en febrero y en marzo?",
+        explainer,
+    )
+
+    assert explainer.requests == []
+    assert [figure.id for figure in answer.figures] == [
+        "periods.latest.previous-value",
+        "periods.latest.current-value",
+    ]
+    assert answer.source == SOURCE_SUMMARY
+    assert answer.fallback_reason is None
+    assert "6" in answer.answer
+    assert "9" in answer.answer
+
+
 def test_modelo_no_disponible_y_respuesta_de_varias_cifras_no_son_rechazos(
     sales_summary: InsightSummary,
 ) -> None:

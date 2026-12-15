@@ -98,20 +98,15 @@ function fromStoredTurn(value: unknown): ChatTurn | null {
     return null;
   }
   const fallbackReason = answerRecord.fallbackReason;
-  if (
-    fallbackReason !== undefined &&
-    fallbackReason !== null &&
-    !isChatFallbackReason(fallbackReason)
-  ) {
-    return null;
-  }
   const restoredAnswer: ChatAnswer = {
     question: answerRecord.question,
     answer: answerRecord.answer,
     figures: [],
     source: answerRecord.source,
   };
-  if (fallbackReason !== undefined && fallbackReason !== null) {
+  // Un motivo futuro que este panel no conoce no descarta el turno: se
+  // restaura sin motivo y la etiqueta vuelve a la de la fuente.
+  if (isChatFallbackReason(fallbackReason)) {
     restoredAnswer.fallbackReason = fallbackReason;
   }
   return {

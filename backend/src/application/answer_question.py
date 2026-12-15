@@ -83,7 +83,7 @@ def answer_question(
 ) -> ChatAnswer:
     """Responde con una o dos cifras del resumen y una explicación verificada."""
     figures = figures_for_question(summary, question, previous_evidence_id)
-    if asks_multiple_figures(question):
+    if asks_multiple_figures(question) or len(figures) > 1:
         return _from_summary(
             summary,
             question,

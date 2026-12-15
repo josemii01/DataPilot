@@ -216,6 +216,32 @@ describe("useChat", () => {
     expect(restored.current.turns[0]?.answer.source).toBe("resumen-sin-cifra");
   });
 
+  it("restaura el turno aunque el motivo guardado sea desconocido", () => {
+    // Revisión de la PR: un fallbackReason futuro no debe borrar el historial.
+    sessionStorage.setItem("datapilot.chat.active-sheet", "Ventas");
+    sessionStorage.setItem(
+      "datapilot.chat.turns.Ventas",
+      JSON.stringify([
+        {
+          question: "¿Cuántas unidades se vendieron?",
+          answer: {
+            question: "¿Cuántas unidades se vendieron?",
+            answer: "Suma de unidades en toda la hoja: 32.",
+            source: "resumen-calculado",
+            fallbackReason: "cifra-incompleta",
+          },
+        },
+      ])
+    );
+
+    const { result } = renderHook(() => useChat(vi.fn<AskQuestionPort>()));
+
+    expect(result.current.turns).toHaveLength(1);
+    expect(result.current.turns[0]?.question).toBe("¿Cuántas unidades se vendieron?");
+    expect(result.current.turns[0]?.answer.answer).toBe("Suma de unidades en toda la hoja: 32.");
+    expect(result.current.turns[0]?.answer.fallbackReason).toBeUndefined();
+  });
+
   it("no persiste cifras, sugerencias ni datos de la hoja: solo pregunta y respuesta con su fuente", async () => {
     const { result, unmount } = renderHook(() =>
       useChat(vi.fn(async (_payload, question: string) => makeAnswerWithSuggestions(question)))
