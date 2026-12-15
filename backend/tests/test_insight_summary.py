@@ -1063,6 +1063,17 @@ def test_aliases_seleccionan_la_misma_evidencia_canonica(
         )
 
 
+def test_comparacion_con_medida_sin_evidencia_no_devuelve_otra_medida(
+    sales_summary: InsightSummary,
+) -> None:
+    # Revisión de la PR: «inventario» no está en el resumen; la variación de
+    # unidades de esos meses no responde la pregunta.
+    pregunta = "¿Cuál fue la variación de inventario entre febrero y marzo?"
+
+    assert figure_for_question(sales_summary, pregunta) is None
+    assert figures_for_question(sales_summary, pregunta) == ()
+
+
 def test_ingresados_como_participio_no_se_resuelve_con_facturacion(
     sales_summary: InsightSummary,
 ) -> None:

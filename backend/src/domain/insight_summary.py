@@ -399,6 +399,27 @@ _GENERIC_LABEL_WORDS = frozenset(
     }
 )
 
+# Palabras de la propia pregunta de comparación: no son la medida pedida.
+_VARIATION_QUESTION_WORDS = frozenset(
+    {
+        "variacion",
+        "variaciones",
+        "cambio",
+        "cambios",
+        "absoluta",
+        "absoluto",
+        "absolutas",
+        "absolutos",
+        "porcentual",
+        "porcentaje",
+        "porcentuales",
+        "porcentajes",
+        "entre",
+        "comparacion",
+        "comparar",
+    }
+)
+
 
 def _names_unbacked_word(words: set[str], summary: InsightSummary) -> bool:
     """La pregunta nombra algo que no aparece en ninguna etiqueta del resumen."""
@@ -409,6 +430,22 @@ def _names_unbacked_word(words: set[str], summary: InsightSummary) -> bool:
             for word in _WORD_PATTERN.findall(_normalize_label(evidence.label))
         )
     return any(word not in label_words for word in words)
+
+
+def _names_unbacked_measure(normalized: str, summary: InsightSummary) -> bool:
+    """La pregunta pide una medida que ninguna etiqueta del resumen respalda."""
+    excluded = set(_GENERIC_LABEL_WORDS) | set(_MONTH_NUMBERS)
+    excluded.update(_VARIATION_QUESTION_WORDS)
+    for keyword in (*_SALE_VERBS, "facturacion*"):
+        excluded.update(
+            _WORD_PATTERN.findall(keyword[:-1] if keyword.endswith("*") else keyword)
+        )
+    words = {
+        _stem(word)
+        for word in _WORD_PATTERN.findall(normalized)
+        if len(word) >= 3 and word not in excluded
+    }
+    return bool(words and _names_unbacked_word(words, summary))
 
 
 _FigureSelector = Callable[[Evidence], bool]
@@ -1114,7 +1151,7 @@ def _variation_measure_matches(
     """La variación es de la medida pedida, comprobada en sus dos periodos."""
     named = _named_column(normalized, summary)
     if not named and not _mentions(normalized, "factur*"):
-        return True
+        return not _names_unbacked_measure(normalized, summary)
     values = _matched_period_figures(summary, references, "value")
     if values is None:
         return False
@@ -1150,6 +1187,8 @@ def _compare_two_months(
 ) -> tuple[Evidence, ...]:
     """Variación o las dos cifras de periodo de los dos meses nombrados."""
     if any(_mentions(normalized, keyword) for keyword in _NON_PERIOD_STAT_KEYWORDS):
+        return ()
+    if _names_unbacked_measure(normalized, summary):
         return ()
     variation = _asks_variation(normalized)
     if variation is not None:
