@@ -760,6 +760,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             <ChatSection
               answer={chat.answer}
               turns={chat.turns}
+              columns={
+                profileStatus === "ready" && profile !== null
+                  ? profile.columns.map((column) => column.name)
+                  : []
+              }
               status={chat.status}
               question={chat.question}
               disabled={headerPending || chatContext === undefined}

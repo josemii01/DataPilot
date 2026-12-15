@@ -1,6 +1,12 @@
 /* global globalThis */
 import * as React from "react";
-import type { ChatAnswer, ChatQuestionContext, ChatTurn } from "../../shared/chat";
+import { CHAT_FALLBACK_REASONS } from "../../shared/chat";
+import type {
+  ChatAnswer,
+  ChatFallbackReason,
+  ChatQuestionContext,
+  ChatTurn,
+} from "../../shared/chat";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import { INSIGHT_SOURCES } from "../../shared/sheetInsights";
 import type { InsightSource } from "../../shared/sheetInsights";
@@ -25,6 +31,7 @@ type StoredTurn = {
     question: string;
     answer: string;
     source: InsightSource;
+    fallbackReason?: ChatFallbackReason | null;
   };
 };
 
@@ -51,21 +58,29 @@ function getSessionStorage() {
   }
 }
 
-// Solo se guardan la pregunta y el texto de la respuesta: nunca el payload de
-// la hoja, cifras ni evidencias de las celdas.
+// Solo se guardan la pregunta, el texto de la respuesta y el motivo del
+// respaldo: nunca el payload de la hoja, cifras ni evidencias de las celdas.
 function toStoredTurn(turn: ChatTurn): StoredTurn {
+  const storedAnswer: StoredTurn["answer"] = {
+    question: turn.answer.question,
+    answer: turn.answer.answer,
+    source: turn.answer.source,
+  };
+  if (turn.answer.fallbackReason !== undefined && turn.answer.fallbackReason !== null) {
+    storedAnswer.fallbackReason = turn.answer.fallbackReason;
+  }
   return {
     question: turn.question,
-    answer: {
-      question: turn.answer.question,
-      answer: turn.answer.answer,
-      source: turn.answer.source,
-    },
+    answer: storedAnswer,
   };
 }
 
 function isInsightSource(value: unknown): value is InsightSource {
   return typeof value === "string" && (INSIGHT_SOURCES as readonly string[]).includes(value);
+}
+
+function isChatFallbackReason(value: unknown): value is ChatFallbackReason {
+  return typeof value === "string" && (CHAT_FALLBACK_REASONS as readonly string[]).includes(value);
 }
 
 function fromStoredTurn(value: unknown): ChatTurn | null {
@@ -82,14 +97,21 @@ function fromStoredTurn(value: unknown): ChatTurn | null {
   ) {
     return null;
   }
+  const fallbackReason = answerRecord.fallbackReason;
+  const restoredAnswer: ChatAnswer = {
+    question: answerRecord.question,
+    answer: answerRecord.answer,
+    figures: [],
+    source: answerRecord.source,
+  };
+  // Un motivo futuro que este panel no conoce no descarta el turno: se
+  // restaura sin motivo y la etiqueta vuelve a la de la fuente.
+  if (isChatFallbackReason(fallbackReason)) {
+    restoredAnswer.fallbackReason = fallbackReason;
+  }
   return {
     question,
-    answer: {
-      question: answerRecord.question,
-      answer: answerRecord.answer,
-      figures: [],
-      source: answerRecord.source,
-    },
+    answer: restoredAnswer,
   };
 }
 

@@ -49,6 +49,12 @@ TRUNCATED_SHEET_NOTICE = (
 
 _MAX_CHAT_HEADLINES = 2
 
+# Motivos del respaldo cuando la respuesta no sale de una redacción aceptada
+# del modelo. El panel mantiene el mismo catálogo en add-in/src/shared/chat.ts.
+FALLBACK_REASON_WITHOUT_FIGURE = "sin-cifra-determinista"
+FALLBACK_REASON_MODEL_UNAVAILABLE = "modelo-no-disponible"
+FALLBACK_REASON_DRAFT_REJECTED = "redaccion-rechazada"
+
 
 @dataclass(frozen=True)
 class ChatAnswer:
@@ -56,7 +62,8 @@ class ChatAnswer:
 
     Los titulares son el subconjunto representativo del resumen que el panel
     ofrece como sugerencias de preguntas; acompañan a la respuesta y no la
-    sustituyen.
+    sustituyen. El motivo del respaldo explica por qué no se publica la
+    redacción del modelo; es `None` cuando la respuesta no es un respaldo.
     """
 
     question: str
@@ -64,6 +71,7 @@ class ChatAnswer:
     figures: tuple[Evidence, ...]
     source: str
     suggestions: tuple[Evidence, ...]
+    fallback_reason: str | None = None
 
 
 def answer_question(
@@ -75,13 +83,27 @@ def answer_question(
 ) -> ChatAnswer:
     """Responde con una o dos cifras del resumen y una explicación verificada."""
     figures = figures_for_question(summary, question, previous_evidence_id)
-    if asks_multiple_figures(question):
-        return _from_summary(summary, question, figures, truncated)
+    if asks_multiple_figures(question) or len(figures) > 1:
+        return _from_summary(
+            summary,
+            question,
+            figures,
+            truncated,
+            fallback_reason=(
+                FALLBACK_REASON_WITHOUT_FIGURE if not figures else None
+            ),
+        )
     if not figures:
         # Sin cifra determinista no se llama al modelo: solo se desperdiciaría
         # una generación para descartar su salida.
         logger.info("sin cifra determinista; respuesta desde el resumen, sin modelo")
-        return _from_summary(summary, question, (), truncated)
+        return _from_summary(
+            summary,
+            question,
+            (),
+            truncated,
+            fallback_reason=FALLBACK_REASON_WITHOUT_FIGURE,
+        )
     figure = figures[0]
     try:
         explanation = explain.explain(
@@ -95,7 +117,13 @@ def answer_question(
         )
     except ExplanationUnavailable as error:
         logger.warning("modelo no disponible, respaldo del resumen: %s", error)
-        return _from_summary(summary, question, (figure,), truncated)
+        return _from_summary(
+            summary,
+            question,
+            (figure,),
+            truncated,
+            fallback_reason=FALLBACK_REASON_MODEL_UNAVAILABLE,
+        )
 
     text = explanation.text.strip()
     if (
@@ -106,7 +134,13 @@ def answer_question(
         or not figure_in_text(text, figure)
     ):
         logger.info("salida del modelo rechazada, respaldo del resumen")
-        return _from_summary(summary, question, (figure,), truncated)
+        return _from_summary(
+            summary,
+            question,
+            (figure,),
+            truncated,
+            fallback_reason=FALLBACK_REASON_DRAFT_REJECTED,
+        )
 
     return ChatAnswer(
         question=question,
@@ -114,6 +148,7 @@ def answer_question(
         figures=(figure,),
         source=SOURCE_MODEL,
         suggestions=headlines(summary),
+        fallback_reason=None,
     )
 
 
@@ -131,12 +166,15 @@ def _from_summary(
     question: str,
     figures: Sequence[Evidence],
     truncated: bool,
+    fallback_reason: str | None = None,
 ) -> ChatAnswer:
     """Respuesta sin modelo: con las cifras calculadas o con las alternativas.
 
     Sin cifra, la fuente es `SOURCE_SUMMARY_WITHOUT_FIGURE`: el panel no debe
     presentar el listado como una cantidad calculada. Si el resumen no tiene
-    titulares, la respuesta no deja el listado vacío tras los dos puntos.
+    titulares, la respuesta no deja el listado vacío tras los dos puntos. El
+    motivo del respaldo se conserva para que el panel distinga si faltaba la
+    cifra, si el modelo no estaba o si su redacción se rechazó.
     """
     if figures:
         answer = _calculated_answer(summary, figures)
@@ -164,6 +202,7 @@ def _from_summary(
         figures=selected,
         source=source,
         suggestions=headlines(summary),
+        fallback_reason=fallback_reason,
     )
 
 

@@ -18,12 +18,23 @@ export type ChatQuestionContext = {
   truncated?: boolean;
 };
 
+// Motivos del respaldo cuando la respuesta no es la redacción del modelo.
+// Mismo catálogo que FALLBACK_REASON_* en
+// backend/src/application/answer_question.py. Cambiar los dos sitios a la vez.
+export const CHAT_FALLBACK_REASONS = [
+  "sin-cifra-determinista",
+  "modelo-no-disponible",
+  "redaccion-rechazada",
+] as const;
+export type ChatFallbackReason = (typeof CHAT_FALLBACK_REASONS)[number];
+
 export type ChatAnswer = {
   question: string;
   answer: string;
   figures: Evidence[];
   source: InsightSource;
   suggestions?: Evidence[];
+  fallbackReason?: ChatFallbackReason | null;
 };
 
 export type ChatTurn = {
