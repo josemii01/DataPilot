@@ -788,6 +788,43 @@ def test_figure_in_text_accepts_zero_synonyms(sales_summary: InsightSummary) -> 
     assert not figure_in_text("Hay 12 celdas vacías.", empty_cells)
 
 
+def test_a_zero_synonym_does_not_back_a_contradictory_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # Regresión: el sinónimo de cero se admite solo cuando el texto no trae
+    # ninguna cifra. Antes se comprobaba antes del recorrido de tokens y
+    # «No hay 12 celdas vacías» respaldaba la evidencia 0 con una cifra
+    # contradictoria.
+    empty_cells = find_evidence(sales_summary, "quality.empty-cell")
+    assert empty_cells is not None
+    assert empty_cells.number == 0.0
+
+    assert not figure_in_text("No hay 12 celdas vacías.", empty_cells)
+    assert not figure_in_text("Hay 12 celdas vacías.", empty_cells)
+    assert figure_in_text("No hay celdas vacías.", empty_cells)
+    assert figure_in_text("Hay cero celdas vacías.", empty_cells)
+    assert figure_in_text("Hay 0 celdas vacías.", empty_cells)
+
+
+def test_the_zero_synonym_rule_keeps_dates_and_panel_rounding_intact() -> None:
+    # Regresión: las fechas del texto se apartan antes de contar cifras, así
+    # que un periodo no bloquea el sinónimo de cero; el valor redondeado que
+    # ve el panel y las fechas textuales siguen respaldando su evidencia.
+    empty_cells = Evidence("quality.empty-cell", "quality", "Celdas vacías", 0.0, 0.0)
+    assert figure_in_text("En el periodo 2026-03 no hay celdas vacías.", empty_cells)
+    assert not figure_in_text("En el periodo 2026-03 hay 12 celdas vacías.", empty_cells)
+
+    date_figure = Evidence("a", "profile", "Fecha máxima de fecha", "2026-03-27")
+    assert figure_in_text("La fecha máxima es 27/03/2026.", date_figure)
+    assert not figure_in_text("La fecha máxima es 2027-03-27.", date_figure)
+
+    mean = Evidence(
+        "b", "profile", "Media de unidades", 5.333333333333333, 5.333333333333333
+    )
+    assert figure_in_text("La media de unidades es 5,33.", mean)
+    assert not figure_in_text("La media de unidades es 5.3.", mean)
+
+
 def test_figures_must_come_from_the_cited_evidence(sales_summary: InsightSummary) -> None:
     assert figures_match_evidence(
         "Hay 0 celdas vacías.", ("quality.empty-cell",), sales_summary

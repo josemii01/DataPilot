@@ -70,6 +70,11 @@ type QualityStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
 
 export const MAX_ISSUES_SHOWN = 100;
 
+const DEFAULT_PERIODS_OPTIONS: ComparePeriodsOptions = {
+  granularity: "month",
+  intervals: null,
+};
+
 const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
   numeric: "Numérica",
   categorical: "Categórica",
@@ -247,7 +252,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   }, [clearInsights, clearChat]);
   const periods = usePeriods(comparePeriodsWithHeader, handlePeriodsChanged);
   const { clear: clearPeriods, request: requestPeriods } = periods;
-  const periodsOptions = periods.options;
+  // Sin una comparación manual, informe y chat usan la misma granularidad por
+  // defecto (mes) con la que /analyze calcula los periodos iniciales.
+  const periodsOptions = periods.options ?? DEFAULT_PERIODS_OPTIONS;
 
   const requestAnalyze = React.useCallback(
     async (nextPayload: SheetPayload, hasHeader: boolean) => {
@@ -278,7 +285,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
   const askChatSection = React.useCallback(
     (question: string) => {
-      if (payload !== null) void askChat(payload, question, periodsOptions ?? undefined);
+      if (payload !== null) void askChat(payload, question, periodsOptions);
     },
     [payload, askChat, periodsOptions]
   );
@@ -550,7 +557,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 hasHeader={showsHeader}
                 comparison={periods.comparison}
                 status={periods.status}
-                initialPeriods={headerPending ? undefined : initialPeriods}
+                initialPeriods={
+                  headerPending || profileStatus !== "ready" ? undefined : initialPeriods
+                }
                 onCompare={comparePeriodsSection}
                 onRetry={() => periods.retry(payload)}
               />
@@ -565,8 +574,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               report={insights.report}
               status={insights.status}
               disabled={headerPending}
-              onExplain={() => void insights.request(payload, periodsOptions ?? undefined)}
-              onRetry={() => void insights.request(payload, periodsOptions ?? undefined)}
+              onExplain={() => void insights.request(payload, periodsOptions)}
+              onRetry={() => void insights.request(payload, periodsOptions)}
             />
 
             <ChatSection
@@ -581,7 +590,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   askChatSection(question);
                 }
               }}
-              onRetry={() => chat.retry(payload, periodsOptions ?? undefined)}
+              onRetry={() => chat.retry(payload, periodsOptions)}
             />
 
             {isTrimmed ? (

@@ -67,6 +67,7 @@ const RepeatingParent: React.FC<RepeatingParentProps> = (props: RepeatingParentP
         payload={payload}
         comparison={null}
         status="idle"
+        initialPeriods={null}
         onCompare={(options) => onCompare(options)}
         onRetry={() => undefined}
       />
@@ -113,6 +114,7 @@ describe("PeriodsSection", () => {
         hasHeader={false}
         comparison={null}
         status="idle"
+        initialPeriods={null}
         onCompare={onCompare}
         onRetry={() => undefined}
       />
@@ -127,6 +129,7 @@ describe("PeriodsSection", () => {
         hasHeader={true}
         comparison={null}
         status="idle"
+        initialPeriods={null}
         onCompare={onCompare}
         onRetry={() => undefined}
       />
@@ -143,6 +146,7 @@ describe("PeriodsSection", () => {
         hasHeader={true}
         comparison={null}
         status="idle"
+        initialPeriods={null}
         onCompare={(options) => onCompare(options)}
         onRetry={() => undefined}
       />
@@ -204,5 +208,145 @@ describe("PeriodsSection", () => {
 
     expect(onCompare).toHaveBeenCalledTimes(1);
     expect(onCompare).toHaveBeenCalledWith({ granularity: "year", intervals: null });
+  });
+
+  // Regresión: `undefined` es análisis pendiente; al montar no se pide
+  // /periods ni por cambios de hoja o encabezado, y un cambio manual de
+  // granularidad sí lo pide.
+  it("no pide periodos con el análisis pendiente y sí al cambiar la granularidad", () => {
+    const onCompare = vi.fn();
+    const { rerender } = render(
+      <PeriodsSection
+        payload={makePayload()}
+        hasHeader={false}
+        comparison={null}
+        status="idle"
+        initialPeriods={undefined}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).not.toHaveBeenCalled();
+
+    // Mientras el análisis sigue pendiente, una hoja o un encabezado nuevos
+    // tampoco piden la comparación.
+    rerender(
+      <PeriodsSection
+        payload={makePayload("Compras")}
+        hasHeader={true}
+        comparison={null}
+        status="idle"
+        initialPeriods={undefined}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Granularidad"), { target: { value: "year" } });
+
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onCompare).toHaveBeenCalledWith({ granularity: "year", intervals: null });
+  });
+
+  // Regresión: cuando los periodos iniciales llegan (dejan de ser
+  // `undefined`), se muestran sin pedir la comparación.
+  it("pinta los periodos iniciales cuando llegan sin pedir la comparación", () => {
+    const onCompare = vi.fn();
+    const { rerender } = render(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="idle"
+        initialPeriods={undefined}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).not.toHaveBeenCalled();
+
+    rerender(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="idle"
+        initialPeriods={initialComparison}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("table", { name: "Comparaciones de periodos de la hoja" })
+    ).toBeTruthy();
+    expect(screen.getByText("2026-03")).toBeTruthy();
+  });
+
+  // Regresión: los periodos iniciales no dependen del estado de una petición
+  // previa a /periods; antes una petición sin motor los escondía.
+  it("pinta los periodos iniciales aunque una petición previa quedara sin motor", () => {
+    const onCompare = vi.fn();
+    render(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="backend-unreachable"
+        initialPeriods={initialComparison}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(screen.getByText("Motor local no disponible")).toBeTruthy();
+    expect(
+      screen.getByRole("table", { name: "Comparaciones de periodos de la hoja" })
+    ).toBeTruthy();
+    expect(screen.getByText("2026-03")).toBeTruthy();
+    expect(onCompare).not.toHaveBeenCalled();
+  });
+
+  // Regresión: los intervalos elegidos a mano piden la comparación aunque el
+  // análisis siga pendiente de traer periodos.
+  it("pide la comparación al confirmar intervalos con el análisis pendiente", () => {
+    const onCompare = vi.fn();
+    render(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="idle"
+        initialPeriods={undefined}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText("Inicio del intervalo actual"), {
+      target: { value: "2026-01-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Fin del intervalo actual"), {
+      target: { value: "2026-03-31" },
+    });
+    fireEvent.change(screen.getByLabelText("Inicio del intervalo anterior"), {
+      target: { value: "2025-10-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Fin del intervalo anterior"), {
+      target: { value: "2025-12-31" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Comparar intervalos" }));
+
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onCompare).toHaveBeenCalledWith({
+      granularity: "month",
+      intervals: {
+        currentStart: "2026-01-01",
+        currentEnd: "2026-03-31",
+        previousStart: "2025-10-01",
+        previousEnd: "2025-12-31",
+      },
+    });
   });
 });

@@ -67,6 +67,9 @@ _CACHE_LOCK = Lock()
 # compartir el mismo valor de clave (el resumen y la comparación usan la
 # misma tupla) y no deben esperarse entre sí ni bloquearse en anidamiento.
 _COMPUTE_LOCKS: dict[tuple[int, object], Lock] = {}
+# Usuarios activos de cada candado para retirarlo cuando nadie lo espera ni lo
+# usa; sin esto el diccionario crecería con cada clave única.
+_COMPUTE_LOCK_USERS: dict[tuple[int, object], int] = {}
 
 
 @dataclass(frozen=True)
@@ -125,14 +128,24 @@ def _reuse_or_compute(
         if key_lock is None:
             key_lock = Lock()
             _COMPUTE_LOCKS[lock_key] = key_lock
-    with key_lock:
+        _COMPUTE_LOCK_USERS[lock_key] = _COMPUTE_LOCK_USERS.get(lock_key, 0) + 1
+    try:
+        with key_lock:
+            with _CACHE_LOCK:
+                if key in cache:
+                    cache.move_to_end(key)
+                    return cache[key]
+            value = compute()
+            _keep(cache, key, value)
+            return value
+    finally:
         with _CACHE_LOCK:
-            if key in cache:
-                cache.move_to_end(key)
-                return cache[key]
-        value = compute()
-        _keep(cache, key, value)
-        return value
+            users = _COMPUTE_LOCK_USERS.get(lock_key, 0) - 1
+            if users <= 0:
+                _COMPUTE_LOCK_USERS.pop(lock_key, None)
+                _COMPUTE_LOCKS.pop(lock_key, None)
+            else:
+                _COMPUTE_LOCK_USERS[lock_key] = users
 
 
 def create_app(explainer: Explain | None = None) -> FastAPI:

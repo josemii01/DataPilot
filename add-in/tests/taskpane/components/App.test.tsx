@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "../../../src/taskpane/components/App";
-import type { ComparePeriodsInput } from "../../../src/services/comparePeriods";
 import type { SheetAnomalies } from "../../../src/shared/sheetAnomalies";
 import type { ChatAnswer } from "../../../src/shared/chat";
 import type { InsightsReport } from "../../../src/shared/sheetInsights";
@@ -262,31 +261,33 @@ describe("App", () => {
     expect(explainInsights).toHaveBeenLastCalledWith(makeAmbiguousPayload(), periodsOptions, true);
   });
 
-  // RF-01 / escenario 1 en la integración completa: la comparación ya pintada
-  // con `hasHeader=false` se recalcula al confirmar «Sí, es encabezado».
-  it("relanza la comparación de periodos con el encabezado confirmado", async () => {
+  // RF-01 / escenario 1 en la integración completa: con encabezado ambiguo no
+  // se pide /periods antes de responder; al confirmarlo, /analyze devuelve los
+  // periodos y se pintan sin llamar a /periods.
+  it("no pide periodos con el encabezado pendiente y pinta los del análisis al confirmarlo", async () => {
     const payload = makeAmbiguousPayload();
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: periodsFromAnalyze,
+    }));
     const comparePeriods = vi.fn(async () => comparison);
-    renderApp({ payload, comparePeriods });
+    renderApp({ payload, analyzeSheet, comparePeriods });
 
-    await screen.findByRole("region", { name: "Comparación de periodos de la hoja activa" });
-    await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(1));
-    const firstRequest: ComparePeriodsInput = {
-      payload,
-      hasHeader: false,
-      options: { granularity: "month", intervals: null },
-    };
-    expect(comparePeriods).toHaveBeenLastCalledWith(firstRequest);
+    const periodsSection = await screen.findByRole("region", {
+      name: "Comparación de periodos de la hoja activa",
+    });
+    expect(comparePeriods).not.toHaveBeenCalled();
+    expect(analyzeSheet).not.toHaveBeenCalled();
+    expect(within(periodsSection).queryByText("2026-03")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Sí, es encabezado" }));
 
-    await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(2));
-    const secondRequest: ComparePeriodsInput = {
-      payload,
-      hasHeader: true,
-      options: { granularity: "month", intervals: null },
-    };
-    expect(comparePeriods).toHaveBeenLastCalledWith(secondRequest);
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(1));
+    expect(analyzeSheet).toHaveBeenLastCalledWith({ payload, hasHeader: true });
+    await waitFor(() => expect(within(periodsSection).getByText("2026-03")).toBeTruthy());
+    expect(comparePeriods).not.toHaveBeenCalled();
   });
 
   // RF-01 / escenario 1 en el panel: con encabezado cierto, el análisis
@@ -383,5 +384,42 @@ describe("App", () => {
       expect(within(periodsSection).getByText("2026-03")).toBeTruthy()
     );
     expect(comparePeriods).not.toHaveBeenCalled();
+  });
+
+  // Regresión: el cambio manual de granularidad pide /periods; si el motor no
+  // responde, el aviso aparece en la sección pero los periodos iniciales del
+  // análisis siguen pintados.
+  it("pide /periods al cambiar la granularidad y mantiene los del análisis si falla", async () => {
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: periodsFromAnalyze,
+    }));
+    const comparePeriods = vi.fn(async () => {
+      throw new Error("timeout");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods });
+
+    const periodsSection = await screen.findByRole("region", {
+      name: "Comparación de periodos de la hoja activa",
+    });
+    await waitFor(() => expect(within(periodsSection).getByText("2026-03")).toBeTruthy());
+    expect(comparePeriods).not.toHaveBeenCalled();
+
+    fireEvent.change(within(periodsSection).getByLabelText("Granularidad"), {
+      target: { value: "year" },
+    });
+
+    await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(1));
+    expect(comparePeriods).toHaveBeenLastCalledWith({
+      payload: makeCertainPayload(),
+      hasHeader: true,
+      options: { granularity: "year", intervals: null },
+    });
+    await waitFor(() =>
+      expect(within(periodsSection).getByText("Motor local no disponible")).toBeTruthy()
+    );
+    expect(within(periodsSection).getByText("2026-03")).toBeTruthy();
   });
 });

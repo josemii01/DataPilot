@@ -111,9 +111,9 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   const [previousStart, setPreviousStart] = React.useState("");
   const [previousEnd, setPreviousEnd] = React.useState("");
   const requestedIntervalsRef = React.useRef<PeriodIntervals | null>(null);
-  // Con periodos iniciales (de /analyze o pendientes de él) no se pide /periods
-  // al montar; solo un cambio manual de granularidad o intervalos lo hace.
-  const skipInitialCompareRef = React.useRef(initialPeriods !== undefined);
+  // `undefined` significa análisis pendiente: no se pide /periods al montar ni
+  // por cambios de hoja o encabezado; solo un cambio manual de granularidad o
+  // intervalos lo hace. `null` es «sin periodos» y `object` son los de /analyze.
   const previousGranularityRef = React.useRef(granularity);
   // El callback puede llegar con identidad nueva en cada render del padre; la
   // petición solo se repite cuando cambian la hoja o la granularidad.
@@ -134,8 +134,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   React.useEffect(() => {
     const granularityChanged = granularity !== previousGranularityRef.current;
     previousGranularityRef.current = granularity;
-    if (skipInitialCompareRef.current) {
-      skipInitialCompareRef.current = false;
+    if (initialPeriods === undefined && !granularityChanged) {
       return;
     }
     if (initialPeriods != null && !granularityChanged) {
@@ -144,9 +143,9 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
     onCompareRef.current({ granularity, intervals: requestedIntervalsRef.current });
   }, [granularity, payload, hasHeader, initialPeriods]);
 
-  const displayedComparison =
-    comparison ??
-    (status === "idle" || status === "ready" ? (initialPeriods ?? null) : null);
+  // Los periodos iniciales de /analyze no dependen del estado de una petición
+  // previa a /periods: si llegaron con datos, se muestran igualmente.
+  const displayedComparison = comparison ?? initialPeriods ?? null;
 
   const intervals: PeriodIntervals | null =
     currentStart !== "" && currentEnd !== "" && previousStart !== "" && previousEnd !== ""

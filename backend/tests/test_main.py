@@ -311,6 +311,68 @@ def test_reuse_or_compute_does_not_block_distinct_keys() -> None:
     assert elapsed < 2.0
 
 
+def test_compute_locks_do_not_grow_with_each_distinct_key() -> None:
+    # Regresión: los candados de cálculo se retiran cuando nadie los espera ni
+    # los usa; antes el diccionario crecía con cada clave única.
+    cache: OrderedDict[str, str] = OrderedDict()
+    locks_before = dict(main_module._COMPUTE_LOCKS)
+
+    for index in range(24):
+        value = _reuse_or_compute(cache, f"clave-{index}", lambda: "valor")
+        assert value == "valor"
+
+    assert main_module._COMPUTE_LOCKS == locks_before
+    assert main_module._COMPUTE_LOCK_USERS == {}
+
+
+def test_twelve_parallel_requests_compute_once_and_retire_the_locks() -> None:
+    # Regresión sobre el retiro de candados: con caché fría, 12 peticiones con
+    # la misma clave calculan una sola vez, una clave distinta no espera al
+    # cálculo lento de la primera y al terminar no queda ningún candado.
+    cache: OrderedDict[str, str] = OrderedDict()
+    computed: list[str] = []
+    first_started = threading.Event()
+    release = threading.Event()
+    errors: list[BaseException] = []
+
+    def compute() -> str:
+        computed.append("calculado")
+        first_started.set()
+        release.wait(5)
+        return "valor"
+
+    results: list[str] = []
+
+    def worker() -> None:
+        try:
+            results.append(_reuse_or_compute(cache, "hoja", compute))
+        except BaseException as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=worker) for _ in range(12)]
+    for thread in threads:
+        thread.start()
+    assert first_started.wait(5)
+
+    started_at = time.monotonic()
+    fast = _reuse_or_compute(cache, "rápida", lambda: "rápida")
+    elapsed = time.monotonic() - started_at
+
+    release.set()
+    for thread in threads:
+        thread.join(5)
+
+    assert errors == []
+    assert all(not thread.is_alive() for thread in threads)
+    assert computed == ["calculado"]
+    assert results == ["valor"] * 12
+    assert fast == "rápida"
+    # La clave rápida no se bloquea con el cálculo lento de la otra clave.
+    assert elapsed < 2.0
+    assert main_module._COMPUTE_LOCKS == {}
+    assert main_module._COMPUTE_LOCK_USERS == {}
+
+
 @pytest.fixture
 def counting_slow_profile(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Cuenta los perfiles calculados y alarga el cálculo para forzar solape."""

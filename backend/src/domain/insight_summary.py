@@ -1072,12 +1072,9 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
             return True
         return False
     figure_number = figure.number
-    if figure_number == 0.0 and any(
-        _mentions(normalized, keyword) for keyword in _ZERO_SYNONYMS
-    ):
-        return True
     shown_number = _as_number(shown)
-    for token in _number_tokens(text):
+    tokens = _number_tokens(text)
+    for token in tokens:
         number = _as_number(token)
         if number is None:
             continue
@@ -1095,6 +1092,12 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
             return True
         if token == shown:
             return True
+    # Un sinónimo de cero solo vale si el texto no trae ninguna cifra: «No hay
+    # 12 celdas vacías» contradice la evidencia 0 y se rechaza.
+    if not tokens and figure_number == 0.0 and any(
+        _mentions(normalized, keyword) for keyword in _ZERO_SYNONYMS
+    ):
+        return True
     return False
 
 
