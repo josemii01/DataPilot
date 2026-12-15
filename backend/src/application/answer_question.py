@@ -39,12 +39,18 @@ SOURCE_LABELS = {
 
 @dataclass(frozen=True)
 class ChatAnswer:
-    """Respuesta al chat, con la cifra calculada y su procedencia."""
+    """Respuesta al chat, con la cifra calculada, su procedencia y los titulares.
+
+    Los titulares son el subconjunto representativo del resumen que el panel
+    ofrece como sugerencias de preguntas; acompañan a la respuesta y no la
+    sustituyen.
+    """
 
     question: str
     answer: str
     figures: tuple[Evidence, ...]
     source: str
+    suggestions: tuple[Evidence, ...]
 
 
 def answer_question(
@@ -61,6 +67,7 @@ def answer_question(
             ),
             figures=(),
             source=SOURCE_SUMMARY_WITHOUT_FIGURE,
+            suggestions=headlines(summary),
         )
     if figure is None:
         # Sin cifra determinista no se llama al modelo: solo se desperdiciaría
@@ -96,6 +103,7 @@ def answer_question(
         answer=text,
         figures=(figure,),
         source=SOURCE_MODEL,
+        suggestions=headlines(summary),
     )
 
 
@@ -137,4 +145,5 @@ def _from_summary(
         answer=answer,
         figures=figures,
         source=source,
+        suggestions=headlines(summary),
     )

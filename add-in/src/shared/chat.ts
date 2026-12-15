@@ -17,4 +17,10 @@ export type ChatAnswer = {
   answer: string;
   figures: Evidence[];
   source: InsightSource;
+  suggestions?: Evidence[];
+};
+
+export type ChatTurn = {
+  question: string;
+  answer: ChatAnswer;
 };

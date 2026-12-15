@@ -1,6 +1,9 @@
+/* global globalThis */
 import * as React from "react";
-import type { ChatAnswer } from "../../shared/chat";
+import type { ChatAnswer, ChatTurn } from "../../shared/chat";
 import type { SheetPayload } from "../../shared/sheetPayload";
+import { INSIGHT_SOURCES } from "../../shared/sheetInsights";
+import type { InsightSource } from "../../shared/sheetInsights";
 import type { ChatStatus } from "../components/ChatSection";
 import { ChatRequestError } from "../../services/chatRequestError";
 import type { ComparePeriodsOptions } from "../../services/comparePeriods";
@@ -11,25 +14,172 @@ export type AskQuestionPort = (
   options?: ComparePeriodsOptions
 ) => Promise<ChatAnswer>;
 
+const ACTIVE_SHEET_STORAGE_KEY = "datapilot.chat.active-sheet";
+const TURNS_STORAGE_PREFIX = "datapilot.chat.turns.";
+
+type StoredTurn = {
+  question: string;
+  answer: {
+    question: string;
+    answer: string;
+    source: InsightSource;
+  };
+};
+
+type StoredHistory = {
+  sheetName: string;
+  turns: ChatTurn[];
+};
+
+function turnsStorageKey(sheetName: string): string {
+  return `${TURNS_STORAGE_PREFIX}${sheetName}`;
+}
+
+function getSessionStorage() {
+  try {
+    if (typeof globalThis.sessionStorage === "undefined") return null;
+    return globalThis.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+// Solo se guardan la pregunta y el texto de la respuesta: nunca el payload de
+// la hoja, cifras ni evidencias de las celdas.
+function toStoredTurn(turn: ChatTurn): StoredTurn {
+  return {
+    question: turn.question,
+    answer: {
+      question: turn.answer.question,
+      answer: turn.answer.answer,
+      source: turn.answer.source,
+    },
+  };
+}
+
+function isInsightSource(value: unknown): value is InsightSource {
+  return typeof value === "string" && (INSIGHT_SOURCES as readonly string[]).includes(value);
+}
+
+function fromStoredTurn(value: unknown): ChatTurn | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const question = record.question;
+  const answer = record.answer;
+  if (typeof question !== "string" || typeof answer !== "object" || answer === null) return null;
+  const answerRecord = answer as Record<string, unknown>;
+  if (
+    typeof answerRecord.question !== "string" ||
+    typeof answerRecord.answer !== "string" ||
+    !isInsightSource(answerRecord.source)
+  ) {
+    return null;
+  }
+  return {
+    question,
+    answer: {
+      question: answerRecord.question,
+      answer: answerRecord.answer,
+      figures: [],
+      source: answerRecord.source,
+    },
+  };
+}
+
+function readStoredHistory(): StoredHistory | null {
+  const storage = getSessionStorage();
+  if (storage === null) return null;
+  try {
+    const sheetName = storage.getItem(ACTIVE_SHEET_STORAGE_KEY);
+    if (sheetName === null || sheetName === "") return null;
+    const raw = storage.getItem(turnsStorageKey(sheetName));
+    if (raw === null) return { sheetName, turns: [] };
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { sheetName, turns: [] };
+    const turns: ChatTurn[] = [];
+    for (const item of parsed) {
+      const turn = fromStoredTurn(item);
+      if (turn !== null) turns.push(turn);
+    }
+    return { sheetName, turns };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredHistory(sheetName: string, turns: ChatTurn[]): void {
+  const storage = getSessionStorage();
+  if (storage === null) return;
+  try {
+    storage.setItem(ACTIVE_SHEET_STORAGE_KEY, sheetName);
+    storage.setItem(turnsStorageKey(sheetName), JSON.stringify(turns.map(toStoredTurn)));
+  } catch {
+    // El host puede denegar el almacenamiento de sesión; el chat sigue en memoria.
+  }
+}
+
+function removeStoredHistory(sheetName: string): void {
+  const storage = getSessionStorage();
+  if (storage === null) return;
+  try {
+    storage.removeItem(turnsStorageKey(sheetName));
+    if (storage.getItem(ACTIVE_SHEET_STORAGE_KEY) === sheetName) {
+      storage.removeItem(ACTIVE_SHEET_STORAGE_KEY);
+    }
+  } catch {
+    // El host puede denegar el almacenamiento de sesión; el chat sigue en memoria.
+  }
+}
+
 export function useChat(askQuestion: AskQuestionPort) {
+  const initialRef = React.useRef<StoredHistory | null | undefined>(undefined);
+  if (initialRef.current === undefined) {
+    initialRef.current = readStoredHistory();
+  }
+  const storedInitial = initialRef.current ?? null;
+  const [turns, setTurns] = React.useState<ChatTurn[]>(() => storedInitial?.turns ?? []);
   const [answer, setAnswer] = React.useState<ChatAnswer | null>(null);
   const [status, setStatus] = React.useState<ChatStatus>("idle");
   const [question, setQuestion] = React.useState("");
   const [lastQuestion, setLastQuestion] = React.useState("");
   const run = React.useRef(0);
+  const activeSheet = React.useRef<string | null>(storedInitial?.sheetName ?? null);
+  const askedInPane = React.useRef(false);
+
+  React.useEffect(() => {
+    const sheetName = activeSheet.current;
+    if (sheetName === null) return;
+    if (turns.length === 0) {
+      removeStoredHistory(sheetName);
+    } else {
+      writeStoredHistory(sheetName, turns);
+    }
+  }, [turns]);
 
   // Descarta la respuesta pendiente; la pregunta escrita se conserva para que
-  // cambiar la granularidad no vacíe el campo.
+  // cambiar la granularidad no vacíe el campo. Al reabrir el panel, la lectura
+  // inicial de la hoja llama a clear() antes de mostrarla y no debe borrar el
+  // historial restaurado de la sesión.
   const clear = React.useCallback(() => {
     run.current += 1;
     setAnswer(null);
     setStatus("idle");
     setLastQuestion("");
+    if (!askedInPane.current) return;
+    setTurns([]);
+    const sheetName = activeSheet.current;
+    if (sheetName !== null) removeStoredHistory(sheetName);
   }, []);
 
   const ask = React.useCallback(
     async (payload: SheetPayload, text: string, options?: ComparePeriodsOptions) => {
       const current = ++run.current;
+      askedInPane.current = true;
+      if (activeSheet.current !== null && activeSheet.current !== payload.sheetName) {
+        removeStoredHistory(activeSheet.current);
+        setTurns([]);
+      }
+      activeSheet.current = payload.sheetName;
       setLastQuestion(text);
       setAnswer(null);
       setStatus("requesting");
@@ -37,6 +187,7 @@ export function useChat(askQuestion: AskQuestionPort) {
         const next = await askQuestion(payload, text, options);
         if (current !== run.current) return;
         setAnswer(next);
+        setTurns((previous) => [...previous, { question: next.question || text, answer: next }]);
         setStatus("ready");
       } catch (error) {
         if (current !== run.current) return;
@@ -58,7 +209,7 @@ export function useChat(askQuestion: AskQuestionPort) {
   );
 
   return React.useMemo(
-    () => ({ answer, status, question, setQuestion, ask, retry, clear }),
-    [answer, status, question, ask, retry, clear]
+    () => ({ answer, turns, status, question, setQuestion, ask, retry, clear }),
+    [answer, turns, status, question, ask, retry, clear]
   );
 }

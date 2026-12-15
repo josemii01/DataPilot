@@ -16,12 +16,16 @@ function isChatAnswer(value: unknown): value is ChatAnswer {
   if (!isRecord(value)) {
     return false;
   }
+  const suggestionsAreValid =
+    value.suggestions === undefined ||
+    (Array.isArray(value.suggestions) && value.suggestions.every(isEvidence));
   return (
     typeof value.question === "string" &&
     typeof value.answer === "string" &&
     Array.isArray(value.figures) &&
     value.figures.every(isEvidence) &&
-    isInsightSource(value.source)
+    isInsightSource(value.source) &&
+    suggestionsAreValid
   );
 }
 

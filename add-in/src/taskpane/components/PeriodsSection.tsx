@@ -63,28 +63,73 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
   form: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    minWidth: 0,
   },
   field: {
     display: "flex",
     flexDirection: "column",
     gap: "4px",
+    width: "100%",
     maxWidth: "240px",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      maxWidth: "100%",
+    },
+  },
+  control: {
+    width: "100%",
+    minWidth: 0,
+  },
+  actionButton: {
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    "@media (max-width: 350px)": {
+      alignSelf: "stretch",
+      width: "100%",
+    },
   },
   intervalFields: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
     gap: "8px",
+    width: "100%",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      gridTemplateColumns: "1fr",
+    },
   },
   note: {
     color: tokens.colorNeutralForeground3,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   tableWrapper: {
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
     overflowX: "auto",
+    boxSizing: "border-box",
+  },
+  table: {
+    width: "100%",
+    tableLayout: "fixed",
+  },
+  cell: {
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    whiteSpace: "normal",
+    minWidth: 0,
+    verticalAlign: "top",
   },
 });
 
@@ -177,6 +222,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
         <div className={styles.field}>
           <Label htmlFor="periods-granularity">Granularidad</Label>
           <Select
+            className={styles.control}
             id="periods-granularity"
             value={granularity}
             onChange={(_, event) => setGranularity(event.value as PeriodGranularity)}
@@ -193,6 +239,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           <div className={styles.field}>
             <Label htmlFor="periods-current-start">Inicio del intervalo actual</Label>
             <Input
+              className={styles.control}
               id="periods-current-start"
               type="date"
               value={currentStart}
@@ -202,6 +249,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           <div className={styles.field}>
             <Label htmlFor="periods-current-end">Fin del intervalo actual</Label>
             <Input
+              className={styles.control}
               id="periods-current-end"
               type="date"
               value={currentEnd}
@@ -211,6 +259,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           <div className={styles.field}>
             <Label htmlFor="periods-previous-start">Inicio del intervalo anterior</Label>
             <Input
+              className={styles.control}
               id="periods-previous-start"
               type="date"
               value={previousStart}
@@ -220,6 +269,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           <div className={styles.field}>
             <Label htmlFor="periods-previous-end">Fin del intervalo anterior</Label>
             <Input
+              className={styles.control}
               id="periods-previous-end"
               type="date"
               value={previousEnd}
@@ -234,7 +284,12 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           </Text>
         ) : null}
 
-        <Button appearance="primary" disabled={!rangesAreValid} onClick={compareIntervals}>
+        <Button
+          className={styles.actionButton}
+          appearance="primary"
+          disabled={!rangesAreValid}
+          onClick={compareIntervals}
+        >
           Comparar intervalos
         </Button>
       </div>
@@ -276,32 +331,54 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
             <Text className={styles.note}>{emptyReason(displayedComparison)}</Text>
           ) : (
             <div className={styles.tableWrapper}>
-              <Table size="extra-small" aria-label="Comparaciones de periodos de la hoja">
+              <Table
+                className={styles.table}
+                size="extra-small"
+                aria-label="Comparaciones de periodos de la hoja"
+              >
                 <TableHeader>
                   <TableRow>
-                    <TableHeaderCell>Comparación</TableHeaderCell>
-                    <TableHeaderCell>Periodo actual</TableHeaderCell>
-                    <TableHeaderCell>Valor</TableHeaderCell>
-                    <TableHeaderCell>Filas</TableHeaderCell>
-                    <TableHeaderCell>Periodo anterior</TableHeaderCell>
-                    <TableHeaderCell>Valor</TableHeaderCell>
-                    <TableHeaderCell>Filas</TableHeaderCell>
-                    <TableHeaderCell>Variación</TableHeaderCell>
-                    <TableHeaderCell>Variación %</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Comparación</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Periodo actual</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Filas</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Periodo anterior</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Filas</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Variación</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Variación %</TableHeaderCell>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {displayedComparison.comparisons.map((item: PeriodComparison) => (
                     <TableRow key={item.kind}>
-                      <TableCellLayout>{COMPARISON_KIND_LABELS[item.kind]}</TableCellLayout>
-                      <TableCellLayout>{item.current.period}</TableCellLayout>
-                      <TableCellLayout>{formatValue(item.current.value)}</TableCellLayout>
-                      <TableCellLayout>{formatRows(item.current.rows)}</TableCellLayout>
-                      <TableCellLayout>{item.previous.period}</TableCellLayout>
-                      <TableCellLayout>{formatValue(item.previous.value)}</TableCellLayout>
-                      <TableCellLayout>{formatRows(item.previous.rows)}</TableCellLayout>
-                      <TableCellLayout>{formatValue(item.absoluteChange)}</TableCellLayout>
-                      <TableCellLayout>{formatPercentage(item.percentageChange)}</TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {COMPARISON_KIND_LABELS[item.kind]}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {item.current.period}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {formatValue(item.current.value)}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {formatRows(item.current.rows)}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {item.previous.period}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {formatValue(item.previous.value)}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {formatRows(item.previous.rows)}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {formatValue(item.absoluteChange)}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        {formatPercentage(item.percentageChange)}
+                      </TableCellLayout>
                     </TableRow>
                   ))}
                 </TableBody>
