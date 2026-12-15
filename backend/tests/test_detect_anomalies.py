@@ -90,6 +90,7 @@ def test_the_known_outlier_is_flagged_by_the_four_methods() -> None:
     assert [anomaly.method for anomaly in result.anomalies] == METHODS
     for anomaly in result.anomalies:
         assert anomaly.column == "unidades"
+        assert anomaly.column_index == 2
         assert anomaly.row == 13
         assert anomaly.value == 500
         assert "500" in anomaly.reason
@@ -462,5 +463,8 @@ def test_without_header_names_columns_by_position_and_includes_the_first_row() -
 
     assert result.anomalies
     assert all(anomaly.column == "Columna 1" for anomaly in result.anomalies)
+    # Sin encabezado la posición de la columna sigue existiendo: el índice
+    # identifica la columna aunque el nombre sea el genérico por posición.
+    assert all(anomaly.column_index == 0 for anomaly in result.anomalies)
     assert {anomaly.row for anomaly in result.anomalies} == {1}
     assert all(anomaly.value == 500 for anomaly in result.anomalies)

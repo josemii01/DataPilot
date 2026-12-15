@@ -45,6 +45,7 @@ function makeAnomalies(): SheetAnomalies {
     anomalies: [
       {
         column: "unidades",
+        columnIndex: 2,
         row: 13,
         value: 500,
         method: "iqr",

@@ -95,7 +95,10 @@ function questionForAnomaly(anomaly: Anomaly): string {
 }
 
 function evidenceIdForAnomaly(anomaly: Anomaly): string {
-  return `anomalies.method.${anomaly.method}`;
+  if (anomaly.column === "") {
+    return `anomalies.method.${anomaly.method}`;
+  }
+  return `anomalies.method.${anomaly.method}.column-${anomaly.columnIndex}`;
 }
 
 const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSectionProps) => {

@@ -344,6 +344,48 @@ def test_follow_up_answers_same_metric_for_named_period(
     assert "Suma de unidades del último periodo 2026-03" not in answer.answer
 
 
+def test_a_change_follow_up_answers_the_named_period_variation(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: tras la variación porcentual del último periodo, «¿y en febrero?»
+    # responde la variación que incluye febrero con la misma métrica, no el
+    # resumen genérico.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(
+        sales_summary,
+        "¿y en febrero?",
+        explainer,
+        previous_evidence_id="periods.latest.percentage-change",
+    )
+
+    assert [figure.id for figure in answer.figures] == [
+        "periods.latest.percentage-change"
+    ]
+    assert "Variación porcentual del último periodo: 50." in answer.answer
+    assert answer.source == SOURCE_SUMMARY
+
+
+def test_a_column_anomaly_question_answers_from_the_column_evidence(
+    sales_summary: InsightSummary,
+) -> None:
+    # La pregunta que nombra método y columna sale de la evidencia de esa
+    # columna, no del total del método ni de `anomalies.count`.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(
+        sales_summary,
+        "¿Cuántas anomalías hay por media móvil en unidades?",
+        explainer,
+    )
+
+    assert [figure.id for figure in answer.figures] == [
+        "anomalies.method.moving-average.column-3"
+    ]
+    assert "Anomalías por media móvil en unidades: 1." in answer.answer
+    assert "Anomalías por media móvil: 1." not in answer.answer
+
+
 def test_a_follow_up_without_previous_evidence_does_not_call_the_model(
     sales_summary: InsightSummary,
 ) -> None:

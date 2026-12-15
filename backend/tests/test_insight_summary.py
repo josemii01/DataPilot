@@ -293,6 +293,20 @@ def test_anomaly_method_questions_get_the_method_figure(
     )
 
 
+def test_an_anomaly_question_naming_a_column_gets_the_column_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # La pregunta que nombra método y columna responde con la evidencia de esa
+    # columna, no con el total del método.
+    assert figure_for_question(
+        sales_summary, "¿Cuántas anomalías hay por media móvil en unidades?"
+    ).id == "anomalies.method.moving-average.column-3"
+    # El total del método sigue respondiendo cuando la columna no está nombrada.
+    assert figure_for_question(
+        sales_summary, "¿Cuántas anomalías hay por media móvil en total?"
+    ).id == "anomalies.method.moving-average"
+
+
 def test_unique_count_without_a_column_gets_no_figure(
     sales_summary: InsightSummary,
 ) -> None:
@@ -895,6 +909,58 @@ def test_a_follow_up_naming_a_missing_period_gets_no_figure(
     assert figures_for_question(
         sales_summary, "¿y en enero?", previous_evidence_id="periods.latest.current-value"
     ) == ()
+
+
+def test_a_change_follow_up_answers_the_variation_of_the_named_period(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: tras la variación del último periodo, «¿y en febrero?» responde
+    # la variación con la misma métrica, porque febrero es uno de sus dos
+    # periodos; no cae al resumen genérico ni a otra cifra.
+    percentage = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.percentage-change",
+    )
+
+    assert [figure.id for figure in percentage] == [
+        "periods.latest.percentage-change"
+    ]
+    assert percentage[0].number == 50.0
+
+    absolute = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.absolute-change",
+    )
+
+    assert [figure.id for figure in absolute] == ["periods.latest.absolute-change"]
+    assert absolute[0].number == 3.0
+
+
+def test_a_change_follow_up_naming_an_uncovered_period_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-03: la variación cubre febrero y marzo; enero no responde.
+    assert figures_for_question(
+        sales_summary,
+        "¿y en enero?",
+        previous_evidence_id="periods.latest.percentage-change",
+    ) == ()
+
+
+def test_follow_up_reuses_previous_evidence_for_named_period_rows(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: el seguimiento conserva también la métrica de filas del periodo.
+    figures = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.current-rows",
+    )
+
+    assert [figure.id for figure in figures] == ["periods.latest.previous-rows"]
+    assert figures[0].number == 2.0
 
 
 def test_selects_two_requested_figures(sales_summary: InsightSummary) -> None:

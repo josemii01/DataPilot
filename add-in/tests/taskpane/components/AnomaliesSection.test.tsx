@@ -39,6 +39,7 @@ function makeAnomalies(anomalyCount: number): SheetAnomalies {
     address: "A1:C4",
     anomalies: Array.from({ length: anomalyCount }, (_, anomalyIndex) => ({
       column: "unidades",
+      columnIndex: 1,
       row: anomalyIndex + 2,
       value: 500 + anomalyIndex,
       method: "iqr",
@@ -92,7 +93,8 @@ describe("AnomaliesSection", () => {
   });
 
   // RF-02 / escenario 2: «Preguntar sobre esto» prellena la pregunta del chat
-  // con la evidencia del método; no envía nada por sí misma.
+  // con la evidencia del método y la columna de la anomalía; no envía nada
+  // por sí misma.
   it("ofrece preguntar sobre una anomalía con su pregunta y su evidencia", async () => {
     const onAskAbout = vi.fn();
     render(
@@ -113,7 +115,34 @@ describe("AnomaliesSection", () => {
     expect(onAskAbout).toHaveBeenCalledTimes(1);
     expect(onAskAbout).toHaveBeenCalledWith(
       "¿Cuántas anomalías por IQR hay en la columna unidades?",
-      "anomalies.method.iqr"
+      "anomalies.method.iqr.column-1"
+    );
+  });
+
+  // La evidencia sigue a la columna de la anomalía: con la anomalía en otra
+  // columna, la pregunta nombra esa columna y la evidencia es la de ese índice.
+  it("usa la evidencia de la columna de la anomalía, no la del método", async () => {
+    const onAskAbout = vi.fn();
+    const anomalies = makeAnomalies(1);
+    anomalies.anomalies[0] = { ...anomalies.anomalies[0], column: "total", columnIndex: 2 };
+    render(
+      <AnomaliesSection
+        payload={makePayload()}
+        anomalies={anomalies}
+        status="ready"
+        onRetry={vi.fn()}
+        onAskAbout={onAskAbout}
+      />
+    );
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    fireEvent.click(within(section).getByRole("button", { name: "Preguntar sobre esto" }));
+
+    expect(onAskAbout).toHaveBeenCalledWith(
+      "¿Cuántas anomalías por IQR hay en la columna total?",
+      "anomalies.method.iqr.column-2"
     );
   });
 
@@ -128,6 +157,7 @@ describe("AnomaliesSection", () => {
           anomalies: [
             {
               column: "",
+              columnIndex: 0,
               row: 2,
               value: 500,
               method: "moving-average",

@@ -55,6 +55,7 @@ class PotentialAnomaly:
     """Hallazgo de un método sobre una celda numérica."""
 
     column: str
+    column_index: int
     row: int
     value: float
     method: str
@@ -292,6 +293,7 @@ def _located_anomaly(
 ) -> _LocatedAnomaly:
     anomaly = PotentialAnomaly(
         column=name,
+        column_index=column_index,
         row=row,
         value=value,
         method=method,

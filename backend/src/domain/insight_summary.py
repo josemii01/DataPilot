@@ -377,15 +377,13 @@ def _year_from_label(label: str) -> str | None:
     return match.group(1) if match else None
 
 
-def _named_period_matches(
-    evidence: Evidence, month: str | None, year: str | None
-) -> bool:
-    """La etiqueta de un periodo del motor es el mes y el año nombrados.
+def _period_label_matches(label: str, month: str | None, year: str | None) -> bool:
+    """Una etiqueta de periodo del motor es el mes y el año nombrados.
 
     Si la pregunta nombra mes y año, los dos tienen que coincidir: un mes del
     mismo nombre en otro año no responde por el periodo pedido.
     """
-    label = (evidence.motor_label or "").strip()
+    label = label.strip()
     if month is not None:
         if _month_from_label(label) != month:
             return False
@@ -393,6 +391,26 @@ def _named_period_matches(
     if year is not None:
         return label == year
     return False
+
+
+def _named_period_matches(
+    evidence: Evidence, month: str | None, year: str | None
+) -> bool:
+    """La etiqueta de un periodo del motor es el mes y el año nombrados."""
+    return _period_label_matches(evidence.motor_label or "", month, year)
+
+
+def _change_matches_named_period(
+    evidence: Evidence, month: str | None, year: str | None
+) -> bool:
+    """Alguno de los dos periodos de una variación es el nombrado."""
+    label = (evidence.motor_label or "").strip()
+    if not label:
+        return False
+    return any(
+        _period_label_matches(part, month, year)
+        for part in re.split(r"\s+y\s+", label)
+    )
 
 
 def _is_single_period(evidence: Evidence) -> bool:
@@ -707,6 +725,13 @@ _PERIOD_TOTAL_RULES = (
 )
 
 
+def _anomaly_method_selector(method: str) -> _FigureSelector:
+    """Evidencias de un método: el total y las de cada columna."""
+    total_id = f"anomalies.method.{method}"
+    column_prefix = f"{total_id}.column-"
+    return lambda item: item.id == total_id or item.id.startswith(column_prefix)
+
+
 # Un keyword con `*` admite sufijos («duplicad*» cubre «duplicadas»); sin él,
 # exige palabra completa para que «media» no absorba «mediana». El guard, si
 # existe, descarta la regla cuando la pregunta no habla del tipo de dato.
@@ -723,20 +748,20 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     ),
     # Los métodos de anomalía van antes de «media»: «por media móvil» no es
     # una media de columna.
-    (("iqr",), lambda item: item.id == "anomalies.method.iqr", None),
+    (("iqr",), _anomaly_method_selector("iqr"), None),
     (
         ("modified-z-score", "modified"),
-        lambda item: item.id == "anomalies.method.modified-z-score",
+        _anomaly_method_selector("modified-z-score"),
         None,
     ),
     (
         ("z-score", "zscore"),
-        lambda item: item.id == "anomalies.method.z-score",
+        _anomaly_method_selector("z-score"),
         None,
     ),
     (
         ("media movil", "movil"),
-        lambda item: item.id == "anomalies.method.moving-average",
+        _anomaly_method_selector("moving-average"),
         None,
     ),
     (("anomal*", "atip*"), lambda item: item.id == "anomalies.count", None),
@@ -936,7 +961,8 @@ def _single_figure_for_question(
 
 _FOLLOW_UP_PATTERN = re.compile(r"^[^a-z0-9]*y(?![a-z0-9])")
 _PERIOD_METRIC_PATTERN = re.compile(
-    r"periods\.(latest|intervals)\.(?:current|previous)-(value|rows)"
+    r"periods\.(latest|intervals)\."
+    r"(?:(current|previous)-(value|rows)|(absolute-change|percentage-change))"
 )
 _PROFILE_COLUMN_PATTERN = re.compile(r"profile\.column-(\d+)\.([a-z-]+)")
 _PROFILE_UNIQUE_COUNT_LABEL = "valores unicos de "
@@ -1069,24 +1095,40 @@ def _follow_up_period(
     match = _PERIOD_METRIC_PATTERN.fullmatch(previous.id)
     if match is None:
         return ()
-    kind, field = match.group(1), match.group(2)
+    kind, metric = _period_metric(match)
     column_stems = _column_name_stems(summary)
     for evidence in summary.evidence:
         candidate = _PERIOD_METRIC_PATTERN.fullmatch(evidence.id)
         if candidate is None:
             continue
-        if candidate.group(1) != kind or candidate.group(2) != field:
+        candidate_kind, candidate_metric = _period_metric(candidate)
+        if candidate_kind != kind or candidate_metric != metric:
             continue
-        if not _is_single_period(evidence):
-            continue
-        if not _named_period_matches(evidence, month, year):
-            continue
+        if candidate_metric in ("absolute-change", "percentage-change"):
+            if not _change_matches_named_period(evidence, month, year):
+                continue
+        else:
+            if not _is_single_period(evidence):
+                continue
+            if not _named_period_matches(evidence, month, year):
+                continue
         if columns and not any(
             _label_matches_column(evidence, column_stems[index]) for index in columns
         ):
             continue
         return (evidence,)
     return ()
+
+
+def _period_metric(match: re.Match[str]) -> tuple[str, str]:
+    """Tipo de comparación y métrica de una evidencia de periodos.
+
+    El valor y las filas se reconocen por su campo (`value`/`rows`) en
+    cualquiera de los dos lados; las variaciones, por su propio sufijo.
+    """
+    kind, _side, field, change = match.groups()
+    metric = change if change is not None else field
+    return kind, metric
 
 
 def _follow_up_column(
