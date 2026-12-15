@@ -1,4 +1,4 @@
-/* global fetch, Response, AbortController, setTimeout, clearTimeout */
+/* global fetch, Response, AbortController, setTimeout, clearTimeout, Worker, URL, MessageEvent */
 
 export const BACKEND_URL = "https://localhost:8000";
 
@@ -9,11 +9,62 @@ export type RequestKind = "backend-unreachable" | "invalid-request";
 
 export type ErrorFactory = (kind: RequestKind, cause?: unknown) => Error;
 
+type SheetJsonReply = { json: string } | { error: string };
+
+function serializeOnMainThread(body: unknown): string {
+  const json = JSON.stringify(body);
+  if (json === undefined) {
+    throw new Error("El cuerpo no se puede serializar como JSON");
+  }
+  return json;
+}
+
+function serializeInWorker(body: unknown): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./sheetJsonWorker.ts", import.meta.url));
+    worker.onmessage = (event: MessageEvent<SheetJsonReply>) => {
+      worker.terminate();
+      const reply = event.data;
+      if (reply && typeof reply === "object" && "json" in reply && typeof reply.json === "string") {
+        resolve(reply.json);
+      } else {
+        reject(new Error("El worker no devolvió el cuerpo serializado"));
+      }
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      reject(new Error("El worker de serialización falló"));
+    };
+    // El cuerpo viaja por clon estructurado, no compartido.
+    worker.postMessage(body);
+  });
+}
+
+// La serialización va al worker; si no existe o falla, se hace en el hilo del
+// panel sin perder la petición.
+async function serializeBody(body: unknown): Promise<string> {
+  if (typeof Worker === "undefined") {
+    return serializeOnMainThread(body);
+  }
+  try {
+    return await serializeInWorker(body);
+  } catch {
+    return serializeOnMainThread(body);
+  }
+}
+
 export async function postJson<T>(
   path: string,
   body: unknown,
   makeError: ErrorFactory
 ): Promise<T> {
+  let bodyText: string;
+  try {
+    bodyText = await serializeBody(body);
+  } catch (error) {
+    throw makeError("backend-unreachable", error);
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let response: Response;
@@ -21,7 +72,7 @@ export async function postJson<T>(
     response = await fetch(`${BACKEND_URL}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: bodyText,
       signal: controller.signal,
     });
   } catch (error) {
