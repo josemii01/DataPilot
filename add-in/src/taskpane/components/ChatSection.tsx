@@ -73,11 +73,12 @@ function autocompleteQuery(question: string): string {
 }
 
 function completeQuestion(question: string, option: string): string {
-  const word = WORD_END.exec(question);
+  const trimmed = question.trimEnd();
+  const word = WORD_END.exec(trimmed);
   const completed =
     word !== null && option.toLowerCase().startsWith(word[0].toLowerCase())
-      ? `${question.slice(0, word.index)}${option}`
-      : `${question}${option}`;
+      ? `${trimmed.slice(0, word.index)}${option}`
+      : `${trimmed}${option}`;
   return completed.slice(0, MAX_QUESTION_LENGTH);
 }
 

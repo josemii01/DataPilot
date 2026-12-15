@@ -5,6 +5,10 @@
   "extends": [
     "plugin:office-addins/react"
   ],
+  "globals": {
+    "Office": "readonly",
+    "Excel": "readonly"
+  },
   "overrides": [
     {
       "files": ["src/taskpane/components/**", "tests/taskpane/components/**"],

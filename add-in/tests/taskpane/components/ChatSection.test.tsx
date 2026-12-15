@@ -436,6 +436,29 @@ describe("ChatSection", () => {
     expect(screen.getByLabelText("Pregunta sobre la hoja")).toHaveAttribute("maxlength", "500");
   });
 
+  it("completa la sugerencia aunque la pregunta termine en espacio", () => {
+    // Revisión de la PR: el filtro recorta el final, pero el completador
+    // veía el espacio y añadía la opción sin sustituir el prefijo.
+    const onQuestionChange = vi.fn();
+    render(
+      <ChatSection
+        columns={["facturación"]}
+        status="idle"
+        question="¿Cuál es la fac "
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+
+    fireEvent.click(
+      within(screen.getByLabelText("Sugerencias de autocompletado")).getByRole("button", {
+        name: "facturación",
+      })
+    );
+    expect(onQuestionChange).toHaveBeenLastCalledWith("¿Cuál es la facturación");
+  });
+
   // CB-01 y CB-02: sin coincidencias no hay sugerencias irrelevantes y el
   // campo sigue editable; completar se limita a 500 caracteres.
   it("filtra sugerencias y respeta el límite de pregunta", () => {

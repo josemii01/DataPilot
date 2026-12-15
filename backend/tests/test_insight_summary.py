@@ -1061,6 +1061,16 @@ def test_aliases_seleccionan_la_misma_evidencia_canonica(
         )
 
 
+def test_ingresados_como_participio_no_se_resuelve_con_facturacion(
+    sales_summary: InsightSummary,
+) -> None:
+    # Revisión de la PR: «datos ingresados» no es un alias de facturación.
+    pregunta = "¿Cuál es la suma de los datos ingresados?"
+
+    assert figure_for_question(sales_summary, pregunta) is None
+    assert figures_for_question(sales_summary, pregunta) == ()
+
+
 def test_compara_dos_meses_solo_con_evidencia_coincidente(
     sales_summary: InsightSummary,
 ) -> None:

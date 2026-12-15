@@ -93,24 +93,12 @@ _WORD_PATTERN = re.compile(r"[a-z0-9]+")
 # es local: no consulta servicios externos ni tesauros y no añade evidencias.
 _ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
+        # Solo formas nominales: los participios de «ingresar» («datos
+        # ingresados») no son un alias de facturación.
         "facturacion",
         (
             "ingreso",
             "ingresos",
-            "ingresa",
-            "ingresan",
-            "ingresar",
-            "ingresaron",
-            "ingresamos",
-            "ingresado",
-            "ingresada",
-            "ingresados",
-            "ingresadas",
-            "ingresando",
-            "ingresaba",
-            "ingresaban",
-            "ingresaria",
-            "ingresarian",
         ),
     ),
     (
