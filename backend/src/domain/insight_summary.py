@@ -104,7 +104,6 @@ _ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "vacio",
         (
-            "vacio",
             "vacia",
             "vacios",
             "vacias",
@@ -125,7 +124,6 @@ _ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "duplicado",
         (
-            "duplicado",
             "duplicada",
             "duplicados",
             "duplicadas",
