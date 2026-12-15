@@ -62,7 +62,7 @@ class ChatRequest(SheetPayloadRequest):
 
 
 class ChatAnswerResponse(BaseModel):
-    """Respuesta con la cifra calculada, su fuente y la redacción aceptada."""
+    """Respuesta con la cifra calculada, su fuente, la redacción y los titulares."""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -70,6 +70,7 @@ class ChatAnswerResponse(BaseModel):
     answer: str
     figures: list[EvidenceResponse]
     source: str
+    suggestions: list[EvidenceResponse]
 
 
 def create_chat_router(answer: AnswerChat) -> APIRouter:
@@ -90,4 +91,7 @@ def _answer_response(answer: ChatAnswer) -> ChatAnswerResponse:
         answer=answer.answer,
         figures=[evidence_response(figure) for figure in answer.figures],
         source=answer.source,
+        suggestions=[
+            evidence_response(suggestion) for suggestion in answer.suggestions
+        ],
     )

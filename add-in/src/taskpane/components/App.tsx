@@ -113,7 +113,12 @@ const QUALITY_ISSUE_COLORS: Record<
 
 const useStyles = makeStyles({
   root: {
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
     minHeight: "100vh",
+    boxSizing: "border-box",
+    overflowX: "hidden",
     backgroundColor: tokens.colorNeutralBackground1,
   },
   content: {
@@ -121,56 +126,113 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: "16px",
     padding: "16px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    "@media (max-width: 350px)": {
+      padding: "8px",
+      gap: "12px",
+    },
   },
   summary: {
     color: tokens.colorNeutralForeground2,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   note: {
     color: tokens.colorNeutralForeground3,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   question: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    minWidth: 0,
+    maxWidth: "100%",
   },
   actions: {
     display: "flex",
     gap: "8px",
     flexWrap: "wrap",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      flexDirection: "column",
+      alignItems: "stretch",
+    },
   },
   tableWrapper: {
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
     overflowX: "auto",
+    boxSizing: "border-box",
+  },
+  table: {
+    width: "100%",
+    tableLayout: "fixed",
+  },
+  cell: {
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    whiteSpace: "normal",
+    minWidth: 0,
+    verticalAlign: "top",
   },
   profile: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
   columnCard: {
     display: "flex",
     flexDirection: "column",
     gap: "4px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   columnHeading: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
+    minWidth: 0,
   },
   quality: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
   qualityHeading: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
     gap: "8px",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      flexDirection: "column",
+      alignItems: "stretch",
+    },
   },
   qualitySummary: {
     display: "flex",
     gap: "8px",
     flexWrap: "wrap",
+    minWidth: 0,
   },
 });
 
@@ -539,13 +601,17 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 ) : (
                   <>
                     <div className={styles.tableWrapper}>
-                      <Table size="extra-small" aria-label="Incidencias de calidad de la hoja">
+                      <Table
+                        className={styles.table}
+                        size="extra-small"
+                        aria-label="Incidencias de calidad de la hoja"
+                      >
                         <TableHeader>
                           <TableRow>
-                            <TableHeaderCell>Tipo</TableHeaderCell>
-                            <TableHeaderCell>Columna</TableHeaderCell>
-                            <TableHeaderCell>Fila</TableHeaderCell>
-                            <TableHeaderCell>Motivo</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Tipo</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Columna</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Fila</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -553,7 +619,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                             .slice(0, MAX_ISSUES_SHOWN)
                             .map((issue, issueIndex) => (
                               <TableRow key={issueIndex}>
-                                <TableCell>
+                                <TableCell className={styles.cell}>
                                   <Badge
                                     appearance="tint"
                                     color={QUALITY_ISSUE_COLORS[issue.type]}
@@ -561,11 +627,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                                     {QUALITY_ISSUE_LABELS[issue.type]}
                                   </Badge>
                                 </TableCell>
-                                <TableCellLayout>
+                                <TableCellLayout className={styles.cell}>
                                   {issue.column === "" ? "—" : issue.column}
                                 </TableCellLayout>
-                                <TableCellLayout>{issue.row}</TableCellLayout>
-                                <TableCellLayout>{issue.reason}</TableCellLayout>
+                                <TableCellLayout className={styles.cell}>
+                                  {issue.row}
+                                </TableCellLayout>
+                                <TableCellLayout className={styles.cell}>
+                                  {issue.reason}
+                                </TableCellLayout>
                               </TableRow>
                             ))}
                         </TableBody>
@@ -617,6 +687,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
             <ChatSection
               answer={chat.answer}
+              turns={chat.turns}
               status={chat.status}
               question={chat.question}
               disabled={headerPending}
@@ -628,6 +699,10 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 }
               }}
               onRetry={() => chat.retry(payload, periodsOptions)}
+              onSuggestion={(question) => {
+                chat.setQuestion(question);
+                askChatSection(question);
+              }}
             />
 
             {isTrimmed ? (
@@ -638,12 +713,18 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             ) : null}
 
             <div className={styles.tableWrapper}>
-              <Table size="extra-small" aria-label="Vista previa de la hoja activa">
+              <Table
+                className={styles.table}
+                size="extra-small"
+                aria-label="Vista previa de la hoja activa"
+              >
                 {headerRow ? (
                   <TableHeader>
                     <TableRow>
                       {headerRow.map((cell, columnIndex) => (
-                        <TableHeaderCell key={columnIndex}>{cell}</TableHeaderCell>
+                        <TableHeaderCell key={columnIndex} className={styles.cell}>
+                          {cell}
+                        </TableHeaderCell>
                       ))}
                     </TableRow>
                   </TableHeader>
@@ -652,8 +733,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   {bodyRows.map((row, rowIndex) => (
                     <TableRow key={rowIndex}>
                       {row.map((cell, columnIndex) => (
-                        <TableCell key={columnIndex}>
-                          <TableCellLayout>{cell}</TableCellLayout>
+                        <TableCell key={columnIndex} className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>{cell}</TableCellLayout>
                         </TableCell>
                       ))}
                     </TableRow>

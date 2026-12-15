@@ -44,6 +44,7 @@ from src.infrastructure.pandas_date_text import PandasDateText
 from src.presentation.analyze_router import create_analyze_router
 from src.presentation.anomalies_router import create_anomalies_router
 from src.presentation.chat_router import create_chat_router
+from src.presentation.health_router import create_health_router
 from src.presentation.insights_router import create_insights_router
 from src.presentation.periods_router import create_periods_router
 from src.presentation.profile_router import create_profile_router
@@ -316,6 +317,8 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
     app.include_router(create_anomalies_router(detect))
     app.include_router(create_insights_router(explain))
     app.include_router(create_chat_router(chat))
+    # La ruta de salud no recibe payload: solo confirma que el motor responde.
+    app.include_router(create_health_router())
     return app
 
 

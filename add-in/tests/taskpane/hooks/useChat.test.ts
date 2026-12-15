@@ -26,12 +26,27 @@ function makePayload(): SheetPayload {
   };
 }
 
-function makeAnswer(): ChatAnswer {
+function makeAnswer(question = "¿Cuántas unidades se vendieron?"): ChatAnswer {
   return {
-    question: "¿Cuántas unidades se vendieron?",
+    question,
     answer: "Se vendieron 15 unidades según el resumen calculado.",
     figures: [],
     source: "resumen-calculado",
+  };
+}
+
+function makeAnswerWithSuggestions(): ChatAnswer {
+  return {
+    ...makeAnswer(),
+    suggestions: [
+      {
+        id: "profile.rows.mean",
+        source: "profile",
+        label: "Media de filas",
+        value: "3",
+        number: 3,
+      },
+    ],
   };
 }
 
@@ -97,5 +112,41 @@ describe("useChat", () => {
       options
     );
     expect(result.current.status).toBe("ready");
+  });
+
+  it("añade cada respuesta al historial sin borrar los turnos anteriores", async () => {
+    const { result } = renderHook(() =>
+      useChat(vi.fn(async (_payload, question: string) => makeAnswer(question)))
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?", options);
+    });
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas celdas vacías hay?", options);
+    });
+
+    expect(result.current.turns).toHaveLength(2);
+    expect(result.current.turns[0]?.question).toBe("¿Cuántas unidades se vendieron?");
+    expect(result.current.turns[1]?.question).toBe("¿Cuántas celdas vacías hay?");
+    expect(result.current.status).toBe("ready");
+  });
+
+  it("un fallo de una nueva petición no borra el historial", async () => {
+    const askQuestion = vi.fn<AskQuestionPort>();
+    askQuestion.mockResolvedValueOnce(makeAnswer());
+    askQuestion.mockRejectedValueOnce(new Error("motor caído"));
+    const { result } = renderHook(() => useChat(askQuestion));
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?", options);
+    });
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas celdas vacías hay?", options);
+    });
+
+    expect(result.current.status).toBe("backend-unreachable");
+    expect(result.current.turns).toHaveLength(1);
+    expect(result.current.turns[0]?.question).toBe("¿Cuántas unidades se vendieron?");
   });
 });

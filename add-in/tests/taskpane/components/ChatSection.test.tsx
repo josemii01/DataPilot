@@ -87,6 +87,19 @@ const answer: ChatAnswer = {
   source: "resumen-calculado",
 };
 
+const suggestedAnswer: ChatAnswer = {
+  ...answer,
+  suggestions: [
+    {
+      id: "profile.rows.mean",
+      source: "profile",
+      label: "Media de filas",
+      value: "3",
+      number: 3,
+    },
+  ],
+};
+
 function renderApp(askQuestion: AskQuestionPort) {
   return render(
     <App
@@ -217,5 +230,92 @@ describe("ChatSection", () => {
     );
     expect(within(chat).getByText(sinCifra.answer)).toBeTruthy();
     expect(within(chat).queryByText("Motor local no disponible")).toBeNull();
+  });
+
+  it("añade cada respuesta al historial y las anteriores siguen visibles", async () => {
+    const askQuestion = vi
+      .fn<AskQuestionPort>()
+      .mockResolvedValueOnce(answer)
+      .mockResolvedValueOnce({
+        ...answer,
+        question: "¿Cuántas celdas vacías hay?",
+        answer: "Hay 0 celdas vacías según el resumen calculado.",
+      });
+
+    renderApp(askQuestion);
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    const input = within(chat).getByLabelText("Pregunta sobre la hoja");
+
+    fireEvent.change(input, { target: { value: answer.question } });
+    fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
+    await waitFor(() =>
+      expect(within(chat).getByText(answer.answer)).toBeTruthy()
+    );
+
+    fireEvent.change(input, { target: { value: "¿Cuántas celdas vacías hay?" } });
+    fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
+    await waitFor(() =>
+      expect(within(chat).getByText("Hay 0 celdas vacías según el resumen calculado.")).toBeTruthy()
+    );
+
+    const history = within(chat).getByLabelText("Historial del chat");
+    expect(within(history).getByText(answer.question)).toBeTruthy();
+    expect(within(history).getByText("¿Cuántas celdas vacías hay?")).toBeTruthy();
+    expect(within(history).getByText(answer.answer)).toBeTruthy();
+  });
+
+  it("muestra las sugerencias como acciones aparte y al usarlas conserva el historial", async () => {
+    const askQuestion = vi
+      .fn<AskQuestionPort>()
+      .mockResolvedValueOnce(suggestedAnswer)
+      .mockResolvedValueOnce({
+        ...answer,
+        question: "¿Cuál es el valor de Media de filas?",
+        answer: "La media de filas es 3 según el resumen calculado.",
+      });
+
+    renderApp(askQuestion);
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
+      target: { value: answer.question },
+    });
+    fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
+    await waitFor(() => expect(within(chat).getByText(answer.answer)).toBeTruthy());
+
+    // Las sugerencias son acciones separadas de la respuesta.
+    const suggestions = within(chat).getByLabelText("Sugerencias del chat");
+    fireEvent.click(within(suggestions).getByRole("button", { name: "Media de filas" }));
+
+    await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(2));
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      payload,
+      "¿Cuál es el valor de Media de filas?",
+      expect.anything(),
+      true
+    );
+    await waitFor(() =>
+      expect(within(chat).getByText("La media de filas es 3 según el resumen calculado.")).toBeTruthy()
+    );
+    const history = within(chat).getByLabelText("Historial del chat");
+    expect(within(history).getByText(answer.question)).toBeTruthy();
+    expect(within(history).getByText(answer.answer)).toBeTruthy();
+  });
+
+  it("sin titulares no muestra sugerencias y el historial sigue funcionando", async () => {
+    const askQuestion = vi.fn<AskQuestionPort>().mockResolvedValue(answer);
+
+    renderApp(askQuestion);
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
+      target: { value: answer.question },
+    });
+    fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
+    await waitFor(() => expect(within(chat).getByText(answer.answer)).toBeTruthy());
+
+    expect(within(chat).queryByLabelText("Sugerencias del chat")).toBeNull();
+    expect(within(chat).getByLabelText("Historial del chat")).toBeTruthy();
   });
 });

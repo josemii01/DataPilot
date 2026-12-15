@@ -24,12 +24,14 @@ def test_chat_returns_the_answer_contract(
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"question", "answer", "figures", "source"}
+    assert set(body) == {"question", "answer", "figures", "source", "suggestions"}
     assert body["question"] == QUESTION
     assert body["answer"]
     assert body["source"] in {"modelo-local", "resumen-calculado"}
     for figure in body["figures"]:
         assert set(figure) == {"id", "source", "label", "value", "number"}
+    for suggestion in body["suggestions"]:
+        assert set(suggestion) == {"id", "source", "label", "value", "number"}
 
 
 def test_the_figure_and_its_source_come_from_the_summary(
@@ -41,6 +43,24 @@ def test_the_figure_and_its_source_come_from_the_summary(
     assert body["figures"][0]["value"] == "0"
     assert "Celdas vacías: 0." in body["answer"]
     assert "Fuente: calidad" in body["answer"]
+
+
+def test_the_suggestions_accompany_the_answer_without_replacing_it(
+    insights_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    body = insights_client.post(CHAT_PATH, json=chat_body(sales_sheet_payload)).json()
+
+    suggestions = body["suggestions"]
+    assert suggestions, "la hoja de ventas tiene titulares en su resumen"
+    assert body["answer"]
+    ids = [suggestion["id"] for suggestion in suggestions]
+    assert len(ids) == len(set(ids))
+    for suggestion in suggestions:
+        assert suggestion["source"] in {"profile", "quality", "periods", "anomalies"}
+        assert suggestion["label"]
+        assert suggestion["value"]
+        assert suggestion["number"] is None or isinstance(suggestion["number"], float)
+    assert "quality.empty-cell" in ids
 
 
 def test_the_answer_of_a_question_does_not_change(

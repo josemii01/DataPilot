@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { ChatAnswer } from "../../shared/chat";
+import type { ChatAnswer, ChatTurn } from "../../shared/chat";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { ChatStatus } from "../components/ChatSection";
 import { ChatRequestError } from "../../services/chatRequestError";
@@ -12,6 +12,7 @@ export type AskQuestionPort = (
 ) => Promise<ChatAnswer>;
 
 export function useChat(askQuestion: AskQuestionPort) {
+  const [turns, setTurns] = React.useState<ChatTurn[]>([]);
   const [answer, setAnswer] = React.useState<ChatAnswer | null>(null);
   const [status, setStatus] = React.useState<ChatStatus>("idle");
   const [question, setQuestion] = React.useState("");
@@ -22,6 +23,7 @@ export function useChat(askQuestion: AskQuestionPort) {
   // cambiar la granularidad no vacíe el campo.
   const clear = React.useCallback(() => {
     run.current += 1;
+    setTurns([]);
     setAnswer(null);
     setStatus("idle");
     setLastQuestion("");
@@ -37,6 +39,7 @@ export function useChat(askQuestion: AskQuestionPort) {
         const next = await askQuestion(payload, text, options);
         if (current !== run.current) return;
         setAnswer(next);
+        setTurns((previous) => [...previous, { question: next.question || text, answer: next }]);
         setStatus("ready");
       } catch (error) {
         if (current !== run.current) return;
@@ -58,7 +61,7 @@ export function useChat(askQuestion: AskQuestionPort) {
   );
 
   return React.useMemo(
-    () => ({ answer, status, question, setQuestion, ask, retry, clear }),
-    [answer, status, question, ask, retry, clear]
+    () => ({ answer, turns, status, question, setQuestion, ask, retry, clear }),
+    [answer, turns, status, question, ask, retry, clear]
   );
 }
