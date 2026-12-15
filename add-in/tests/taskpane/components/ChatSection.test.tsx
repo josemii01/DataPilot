@@ -430,7 +430,8 @@ describe("ChatSection", () => {
       })
     );
     expect(onQuestionChange).toHaveBeenLastCalledWith("a".repeat(488) + " facturación");
-    const completada = onQuestionChange.mock.calls.at(-1)?.[0] as string;
+    const llamadas = onQuestionChange.mock.calls;
+    const completada = llamadas[llamadas.length - 1]?.[0] as string;
     expect(completada.length).toBeLessThanOrEqual(500);
     expect(screen.getByLabelText("Pregunta sobre la hoja")).toHaveAttribute("maxlength", "500");
   });
@@ -499,7 +500,8 @@ describe("ChatSection", () => {
         name: "facturación",
       })
     );
-    const completada = onQuestionChange.mock.calls.at(-1)?.[0] as string;
+    const llamadas = onQuestionChange.mock.calls;
+    const completada = llamadas[llamadas.length - 1]?.[0] as string;
     expect(completada.length).toBe(500);
     expect(completada.startsWith("a".repeat(490))).toBe(true);
   });
