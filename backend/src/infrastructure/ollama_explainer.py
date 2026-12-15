@@ -1,10 +1,12 @@
 """Adaptador de LangGraph + Ollama para explicar el resumen calculado.
 
-Es el mismo adaptador para el informe y para el chat. Solo recibe el resumen
-estructurado, nunca las filas de la hoja: las etiquetas y la pregunta se
-neutralizan como datos antes de entrar en el prompt. La salida se valida con un
-esquema Pydantic; cualquier fallo se traduce a ``ExplanationUnavailable`` para
-que el caso de uso responda solo con cifras calculadas.
+Es el mismo adaptador para el informe y para el chat. En el informe recibe el
+resumen estructurado; en el chat recibe únicamente las evidencias elegidas y,
+como máximo, un par de titulares pertinentes. Nunca recibe las filas de la
+hoja: las etiquetas y la pregunta se neutralizan como datos antes de entrar en
+el prompt. La salida se valida con un esquema Pydantic; cualquier fallo se
+traduce a ``ExplanationUnavailable`` para que el caso de uso responda solo con
+cifras calculadas.
 """
 
 from __future__ import annotations
@@ -21,7 +23,9 @@ from src.domain.explanation import (
 )
 from src.domain.insight_summary import (
     DATA_INSTRUCTION,
+    Evidence,
     as_data_text,
+    evidence_as_data,
     evidence_text,
     summary_as_data,
 )
@@ -116,11 +120,16 @@ class OllamaExplainer:
         return Explanation(text=data.text)
 
     def _prompt(self, request: ExplanationRequest) -> str:
+        data = (
+            summary_as_data(request.summary)
+            if request.kind == "report"
+            else evidence_as_data(_chat_evidence(request))
+        )
         parts = [
             "Eres DataPilot y explicas hojas de cálculo en español. "
             "Devuelve solo un objeto JSON, sin texto adicional.",
             DATA_INSTRUCTION,
-            summary_as_data(request.summary),
+            data,
         ]
         if request.kind == "report":
             parts.append(REPORT_INSTRUCTION)
@@ -183,6 +192,16 @@ class OllamaExplainer:
         graph.add_edge("explicar", END)
         self._graph = graph.compile()
         return self._graph
+
+
+def _chat_evidence(request: ExplanationRequest) -> tuple[Evidence, ...]:
+    """Evidencias visibles en el chat: el contexto acordado y la cifra elegida."""
+    evidence = list(request.context)
+    if request.figure is not None and all(
+        item.id != request.figure.id for item in evidence
+    ):
+        evidence.insert(0, request.figure)
+    return tuple(evidence)
 
 
 def _without_fences(raw: str) -> str:

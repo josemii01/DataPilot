@@ -8,6 +8,7 @@ import type {
   PeriodIntervals,
   PeriodValue,
   SheetPeriodComparison,
+  SheetPeriodsResult,
 } from "../shared/sheetPeriods";
 import { PeriodsRequestError } from "./periodsRequestError";
 
@@ -74,14 +75,25 @@ export function isSheetPeriodComparison(value: unknown): value is SheetPeriodCom
   if (!isRecord(value)) {
     return false;
   }
+  const referenceIsValid =
+    value.summaryReference === undefined ||
+    (typeof value.summaryReference === "string" && value.summaryReference.trim() !== "");
   return (
     typeof value.sheetName === "string" &&
     typeof value.address === "string" &&
     isColumnName(value.dateColumn) &&
     isColumnName(value.measureColumn) &&
     Array.isArray(value.comparisons) &&
-    value.comparisons.every(isPeriodComparison)
+    value.comparisons.every(isPeriodComparison) &&
+    referenceIsValid
   );
+}
+
+export function isSheetPeriodsResult(value: unknown): value is SheetPeriodsResult {
+  if (!isSheetPeriodComparison(value)) {
+    return false;
+  }
+  return typeof value.summaryReference === "string" && value.summaryReference.trim() !== "";
 }
 
 function buildRequest(
@@ -111,7 +123,7 @@ export async function comparePeriods(
     throw new PeriodsRequestError("backend-unreachable", error);
   }
 
-  if (!isSheetPeriodComparison(comparison)) {
+  if (!isSheetPeriodsResult(comparison)) {
     throw new PeriodsRequestError("backend-unreachable");
   }
   return comparison;

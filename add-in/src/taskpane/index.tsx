@@ -15,6 +15,7 @@ import { askQuestion } from "../services/askQuestion";
 import type { AnalyzeSheetRequest } from "../services/analyzeSheet";
 import type { ComparePeriodsInput, ComparePeriodsOptions } from "../services/comparePeriods";
 import type { SheetPayload } from "../shared/sheetPayload";
+import type { ChatQuestionContext } from "../shared/chat";
 
 /* global document, Office, module, require, HTMLElement */
 
@@ -43,7 +44,8 @@ const requestChat = (
   payload: SheetPayload,
   question: string,
   options?: ComparePeriodsOptions,
-  hasHeader = true
+  hasHeader = true,
+  context?: ChatQuestionContext
 ) =>
   askQuestion(
     httpAskQuestion,
@@ -51,7 +53,8 @@ const requestChat = (
     question,
     options?.granularity,
     options?.intervals ?? null,
-    hasHeader
+    hasHeader,
+    context
   );
 
 const rootElement: HTMLElement | null = document.getElementById("container");

@@ -1,32 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatAnswer, ChatRequest } from "../../src/shared/chat";
-import type { SheetPayload } from "../../src/shared/sheetPayload";
 import { ChatRequestError } from "../../src/services/chatRequestError";
 import { CHAT_ENDPOINT, httpAskQuestion } from "../../src/excel/httpAskQuestion";
-import { withoutFormulas } from "../../src/shared/sheetPayload";
 
 /* global Response, AbortSignal, DOMException */
 
 function makeRequest(): ChatRequest {
-  const payload: SheetPayload = {
-    sheetName: "Ventas",
-    address: "A1:E4",
-    values: [
-      ["fecha", "producto", "unidades"],
-      ["2026-01-03", "Teclado", 3],
-    ],
-    formulas: [
-      ["", "", ""],
-      ["", "", ""],
-    ],
-    text: [
-      ["fecha", "producto", "unidades"],
-      ["2026-01-03", "Teclado", "3"],
-    ],
-    rowCount: 2,
-    columnCount: 3,
+  return {
+    summaryReference: "resumen-ventas",
+    question: "¿Cuántas celdas vacías hay?",
   };
-  return { ...payload, hasHeader: true, question: "¿Cuántas celdas vacías hay?" };
 }
 
 function makeAnswer(): ChatAnswer {
@@ -76,12 +59,43 @@ describe("httpAskQuestion", () => {
       expect.objectContaining({
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // RF-13: solo /quality envía formulas; /chat las omite.
-        body: JSON.stringify(withoutFormulas(request)),
+        // RF-03: /chat transporta solo la referencia y la pregunta.
+        body: JSON.stringify(request),
       })
     );
-    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty("formulas");
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty(
+      "formulas"
+    );
     expect(result).toBe(answer);
+  });
+
+  it("envía la petición por referencia sin la rejilla de la hoja", async () => {
+    // RF-03 / escenario 3: las preguntas sucesivas por referencia no llevan
+    // `values`, `text` ni `formulas`; solo la referencia y el contexto mínimo.
+    const request: ChatRequest = {
+      summaryReference: "resumen-ventas",
+      question: "¿y en febrero?",
+      previousEvidenceId: "periods.latest.current-value",
+      truncated: true,
+    };
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => jsonResponse(makeAnswer())
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await httpAskQuestion(request);
+
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body).toEqual({
+      summaryReference: "resumen-ventas",
+      question: "¿y en febrero?",
+      previousEvidenceId: "periods.latest.current-value",
+      truncated: true,
+    });
+    expect(body).not.toHaveProperty("values");
+    expect(body).not.toHaveProperty("text");
+    expect(body).not.toHaveProperty("formulas");
+    expect(body).not.toHaveProperty("sheetName");
   });
 
   it("lanza invalid-request cuando la respuesta es 4xx", async () => {

@@ -27,6 +27,7 @@ export type DetectAnomaliesRequest = SheetPayload &
 
 export type Anomaly = {
   column: string;
+  columnIndex: number;
   row: number;
   value: number;
   method: AnomalyMethod;

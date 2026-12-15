@@ -1,4 +1,4 @@
-import type { ChatAnswer, ChatRequest } from "../shared/chat";
+import type { ChatAnswer, ChatQuestionContext, ChatRequest } from "../shared/chat";
 import type { SheetPayload } from "../shared/sheetPayload";
 import type { PeriodGranularity, PeriodIntervals } from "../shared/sheetPeriods";
 import { INSIGHT_SOURCES } from "../shared/sheetInsights";
@@ -29,34 +29,55 @@ function isChatAnswer(value: unknown): value is ChatAnswer {
   );
 }
 
-export function buildChatRequest(
-  payload: SheetPayload,
-  question: string,
-  granularity?: PeriodGranularity,
-  intervals?: PeriodIntervals | null,
-  hasHeader = true
-): ChatRequest {
-  const request: ChatRequest = { ...payload, hasHeader, question };
-  if (granularity !== undefined) {
-    request.granularity = granularity;
+function addQuestionContext(request: ChatRequest, context: ChatQuestionContext): ChatRequest {
+  const previousEvidenceId = context.previousEvidenceId?.trim();
+  if (previousEvidenceId !== undefined && previousEvidenceId !== "") {
+    request.previousEvidenceId = previousEvidenceId;
   }
-  if (intervals !== undefined) {
-    request.intervals = intervals;
+  if (context.truncated !== undefined) {
+    request.truncated = context.truncated;
   }
   return request;
 }
 
+export function buildChatRequest(
+  _payload: SheetPayload | null,
+  question: string,
+  _granularity?: PeriodGranularity,
+  _intervals?: PeriodIntervals | null,
+  _hasHeader?: boolean,
+  context: ChatQuestionContext = {}
+): ChatRequest {
+  const summaryReference = context.summaryReference?.trim();
+  if (summaryReference === undefined || summaryReference === "") {
+    throw new Error(
+      "Falta summaryReference: el chat exige la referencia vigente del resumen y no se envía la rejilla"
+    );
+  }
+  // La referencia identifica la hoja y la configuración; la rejilla nunca
+  // viaja al chat ni se usa como alternativa cuando falta la referencia.
+  return addQuestionContext({ summaryReference, question }, context);
+}
+
 export async function askQuestion(
   port: AskQuestion,
-  payload: SheetPayload,
+  payload: SheetPayload | null,
   question: string,
   granularity?: PeriodGranularity,
   intervals?: PeriodIntervals | null,
-  hasHeader = true
+  hasHeader = true,
+  context: ChatQuestionContext = {}
 ): Promise<ChatAnswer> {
+  let request: ChatRequest;
+  try {
+    request = buildChatRequest(payload, question, granularity, intervals, hasHeader, context);
+  } catch (error) {
+    throw new ChatRequestError("invalid-request", error);
+  }
+
   let answer: ChatAnswer;
   try {
-    answer = await port(buildChatRequest(payload, question, granularity, intervals, hasHeader));
+    answer = await port(request);
   } catch (error) {
     if (error instanceof ChatRequestError) {
       throw error;

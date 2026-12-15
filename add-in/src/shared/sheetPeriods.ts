@@ -47,4 +47,11 @@ export type SheetPeriodComparison = {
   dateColumn: string | null;
   measureColumn: string | null;
   comparisons: PeriodComparison[];
+  // Referencia del resumen cacheado para la granularidad e intervalos de la
+  // comparación; `/periods` la devuelve siempre y el servicio la valida.
+  summaryReference?: string;
+};
+
+export type SheetPeriodsResult = SheetPeriodComparison & {
+  summaryReference: string;
 };

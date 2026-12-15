@@ -19,8 +19,8 @@ export type SheetPayload = {
 };
 
 /** Payload sin la rejilla de fórmulas: solo el diagnóstico de calidad la usa. */
-export function withoutFormulas<T extends SheetPayload>(payload: T): Omit<T, "formulas"> {
-  const body: Record<string, unknown> = { ...payload };
+export function withoutFormulas<T extends object>(payload: T): Omit<T, "formulas"> {
+  const body = { ...payload } as Record<string, unknown>;
   delete body.formulas;
   return body as Omit<T, "formulas">;
 }

@@ -19,7 +19,7 @@ Documento de trabajo para el producto mínimo viable. No hay calendario: cada fa
 Excel (Add-in Task Pane)
   Office.js → payload { sheetName, address, values, formulas?, text, rowCount, columnCount, truncation? }
        (formulas van a POST /analyze y POST /quality; tope de 50.000 filas o 500.000 celdas con «Hoja recortada»)
-       Los clientes HTTP añaden hasHeader al construir la petición.
+        Las peticiones que envían datos de la hoja incluyen hasHeader.
        ↓ HTTPS + CORS
 FastAPI (Pydantic)
        ↓
@@ -77,7 +77,7 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 | Issue | DP-02, DP-03 |
 | Entregable | Lectura automática de la hoja activa, sin backend |
 
-- Office.js: nombre de hoja, `usedRange`, `values`, `text`, `formulas` (para `POST /analyze` y `POST /quality`), dirección, `rowCount`, `columnCount`. Lectura con tope de 50.000 filas o 500.000 celdas; si se supera, el payload lleva `truncation` y el panel muestra «Hoja recortada». Los clientes HTTP añaden `hasHeader` al construir la petición al backend.
+- Office.js: nombre de hoja, `usedRange`, `values`, `text`, `formulas` (para `POST /analyze` y `POST /quality`), dirección, `rowCount`, `columnCount`. Lectura con tope de 50.000 filas o 500.000 celdas; si se supera, el payload lleva `truncation` y el panel muestra «Hoja recortada». Las peticiones que envían datos de la hoja incluyen `hasHeader` al enviarse al backend.
 - Confirmación del usuario si no hay certeza sobre la fila de encabezados.
 - Estados para hoja vacía o rango inválido.
 
@@ -153,11 +153,11 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 | Entregable | Informe en lenguaje natural con evidencias y chat sobre el resumen calculado |
 
 - LangGraph + Ollama (Qwen 4B o 9B según hardware).
-- El modelo recibe solo el resumen estructurado ya calculado.
+- El informe usa el resumen estructurado ya calculado; el chat exige la referencia vigente de ese resumen y no reenvía la rejilla. `/analyze` devuelve la referencia inicial y `/periods` devuelve la referencia correspondiente a la granularidad e intervalos solicitados.
 - Salida JSON con esquema, validada con Pydantic.
 - Cada conclusión incluye evidencias (métricas, periodos, columnas).
 - El contenido de las celdas se trata como datos, no como instrucciones.
-- Chat sobre el resumen: el modelo no ve las filas. Si la pregunta pide una cifra, la obtiene código determinista sobre el resumen y el modelo solo la explica; no se ejecuta código generado por el modelo.
+- Chat sobre el resumen cacheado: la referencia vigente vincula la pregunta con la hoja y la granularidad e intervalos activos. Al cambiar esa configuración, el panel espera la referencia nueva que devuelve `/periods` antes de permitir otra consulta. El chat envía la pregunta, la referencia y solo el contexto mínimo de seguimiento (`previousEvidenceId`, `truncated`), nunca la rejilla. El código determinista selecciona todas las cifras solicitadas que estén disponibles; las preguntas de seguimiento reutilizan la evidencia anterior. Si Ollama está disponible, recibe solo las evidencias elegidas y como máximo uno o dos titulares pertinentes para redactar la explicación. Sin Ollama, la respuesta se construye de forma determinista desde el resumen. No se ejecuta código generado por el modelo. Si la lectura de la hoja se recortó, el chat avisa que las cifras corresponden solo a la parte leída.
 
 **Criterio de hecho:** las cifras del texto coinciden con el backend y no hay cantidades ni causas inventadas; el chat responde con la cifra calculada y su fuente, y no responde con nada que no esté en el resumen.
 

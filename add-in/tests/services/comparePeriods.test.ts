@@ -68,6 +68,7 @@ function makeComparison(): SheetPeriodComparison {
         percentageChange: 183.33,
       },
     ],
+    summaryReference: "resumen-ventas-mes",
   };
 }
 
@@ -250,7 +251,11 @@ describe("comparePeriods", () => {
       "dateColumn",
       "measureColumn",
       "sheetName",
+      "summaryReference",
     ]);
+    // RF-03 / ronda 4: la referencia devuelta por /periods queda disponible
+    // para el chat con la configuración pedida.
+    expect(result.summaryReference).toBe("resumen-ventas-mes");
     expect(result.comparisons.map((item) => item.kind)).toEqual(["latest", "intervals"]);
     for (const item of result.comparisons) {
       expect(Object.keys(item).sort()).toEqual([
@@ -298,6 +303,40 @@ describe("comparePeriods", () => {
         options: { granularity: "year" },
       })
     ).resolves.toBe(comparison);
+  });
+
+  it("rechaza una respuesta sin la referencia del resumen", async () => {
+    // Ronda 4: /periods debe devolver summaryReference para que el chat use
+    // la configuración pedida; sin ella el resultado no es válido.
+    const comparison = makeComparison();
+    delete (comparison as Partial<SheetPeriodComparison>).summaryReference;
+    const port = vi.fn(async () => comparison);
+
+    const error = await capturePeriodsError(
+      comparePeriods(port, {
+        payload: makePayload(),
+        hasHeader: true,
+        options: { granularity: "month" },
+      })
+    );
+
+    expect(error.kind).toBe("backend-unreachable");
+  });
+
+  it("rechaza una referencia solo con espacios", async () => {
+    const comparison = makeComparison();
+    comparison.summaryReference = "   ";
+    const port = vi.fn(async () => comparison);
+
+    const error = await capturePeriodsError(
+      comparePeriods(port, {
+        payload: makePayload(),
+        hasHeader: true,
+        options: { granularity: "month" },
+      })
+    );
+
+    expect(error.kind).toBe("backend-unreachable");
   });
 
   it.each(invalidComparisons)("lanza backend-unreachable con %s", async (_label, mutate) => {

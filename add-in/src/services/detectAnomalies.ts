@@ -25,6 +25,10 @@ function isOneBasedRow(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1;
 }
 
+function isColumnIndex(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
 function isAnomalyMethod(value: unknown): value is AnomalyMethod {
   return typeof value === "string" && ANOMALY_METHODS.includes(value as AnomalyMethod);
 }
@@ -35,6 +39,7 @@ function isAnomaly(value: unknown): value is Anomaly {
   }
   return (
     typeof value.column === "string" &&
+    isColumnIndex(value.columnIndex) &&
     isOneBasedRow(value.row) &&
     typeof value.value === "number" &&
     isAnomalyMethod(value.method) &&

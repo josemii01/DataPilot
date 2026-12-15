@@ -64,8 +64,17 @@ def test_anomalies_returns_the_findings_contract(anomalies_client: TestClient) -
     assert len(body["anomalies"]) == 4
     assert [anomaly["method"] for anomaly in body["anomalies"]] == METHODS
     for anomaly in body["anomalies"]:
-        assert set(anomaly) == {"column", "row", "value", "method", "deviation", "reason"}
+        assert set(anomaly) == {
+            "column",
+            "columnIndex",
+            "row",
+            "value",
+            "method",
+            "deviation",
+            "reason",
+        }
         assert anomaly["column"] == "unidades"
+        assert anomaly["columnIndex"] == 2
         assert anomaly["row"] == 13
         assert anomaly["value"] == 500
         assert anomaly["reason"]

@@ -52,6 +52,21 @@ function makeAnswerWithSuggestions(
   };
 }
 
+function makeAnswerWithFigure(): ChatAnswer {
+  return {
+    ...makeAnswer(),
+    figures: [
+      {
+        id: "periods.latest.current-value",
+        source: "periods",
+        label: "Suma de unidades del último periodo 2026-03",
+        value: "9",
+        number: 9,
+      },
+    ],
+  };
+}
+
 const options: ComparePeriodsOptions = { granularity: "year", intervals: null };
 
 afterEach(cleanup);
@@ -267,5 +282,204 @@ describe("useChat", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("prefill guarda la evidencia y ask la envía como previousEvidenceId", async () => {
+    // RF-02 / escenario 2: la pregunta prellenada no se envía sola; al
+    // enviarla, la evidencia elegida viaja como contexto de la pregunta.
+    const askQuestion = vi.fn(async () => makeAnswer());
+    const { result } = renderHook(() => useChat(askQuestion));
+
+    act(() => {
+      result.current.prefill("¿Cuántas celdas vacías hay?", "quality.empty-cell");
+    });
+    expect(result.current.question).toBe("¿Cuántas celdas vacías hay?");
+    expect(askQuestion).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.ask(
+        makePayload(),
+        result.current.question,
+        options,
+        { summaryReference: "resumen-ventas" }
+      );
+    });
+
+    expect(askQuestion).toHaveBeenCalledTimes(1);
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makePayload(),
+      "¿Cuántas celdas vacías hay?",
+      options,
+      {
+        summaryReference: "resumen-ventas",
+        previousEvidenceId: "quality.empty-cell",
+      }
+    );
+  });
+
+  it("la cifra respondida se convierte en la evidencia anterior de la siguiente pregunta", async () => {
+    // RF-01 / escenario 1: tras responder una cifra, el seguimiento reutiliza
+    // esa evidencia sin que el historial vuelva a viajar.
+    const answered: ChatAnswer = {
+      ...makeAnswer(),
+      figures: [
+        {
+          id: "periods.latest.current-value",
+          source: "periods",
+          label: "Suma de unidades del último periodo 2026-03",
+          value: "9",
+          number: 9,
+        },
+      ],
+    };
+    const askQuestion = vi.fn(async () => answered);
+    const { result } = renderHook(() => useChat(askQuestion));
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron en marzo?", options);
+    });
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makePayload(),
+      "¿Cuántas unidades se vendieron en marzo?",
+      options
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿y en febrero?", options);
+    });
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makePayload(),
+      "¿y en febrero?",
+      options,
+      { previousEvidenceId: "periods.latest.current-value" }
+    );
+  });
+
+  it("escribir de nuevo descarta la evidencia pendiente del prellenado", async () => {
+    const askQuestion = vi.fn(async () => makeAnswer());
+    const { result } = renderHook(() => useChat(askQuestion));
+
+    act(() => {
+      result.current.prefill("¿Cuántas celdas vacías hay?", "quality.empty-cell");
+    });
+    act(() => {
+      result.current.setQuestion("¿y en febrero?");
+    });
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿y en febrero?", options);
+    });
+
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makePayload(),
+      "¿y en febrero?",
+      options
+    );
+  });
+
+  it("una hoja leída con recorte marca la petición como truncated", async () => {
+    // RF-06 / escenario 5: el indicador de recorte de la hoja viaja con la
+    // pregunta para que la respuesta aclare el alcance del análisis.
+    const askQuestion = vi.fn(async () => makeAnswer());
+    const { result } = renderHook(() => useChat(askQuestion));
+    const trimmedPayload = {
+      ...makePayload(),
+      truncation: { usedRowCount: 1200, maxRows: 500, maxCells: 10_000 },
+    };
+
+    await act(async () => {
+      await result.current.ask(trimmedPayload, "¿Cuántas celdas vacías hay?", options);
+    });
+
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      trimmedPayload,
+      "¿Cuántas celdas vacías hay?",
+      options,
+      { truncated: true }
+    );
+  });
+
+  it("restaura la evidencia anterior al reabrir el panel y la envía en el seguimiento", async () => {
+    // El panel se cierra y se reabre en la misma sesión: el identificador de
+    // la última evidencia sobrevive y «¿y en febrero?» sigue el hilo anterior.
+    const { result, unmount } = renderHook(() =>
+      useChat(vi.fn(async () => makeAnswerWithFigure()))
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron en marzo?", options);
+    });
+    unmount();
+
+    const askQuestion = vi.fn(async () => makeAnswer());
+    const { result: restored } = renderHook(() => useChat(askQuestion));
+
+    await act(async () => {
+      await restored.current.ask(makePayload(), "¿y en febrero?", options);
+    });
+
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makePayload(),
+      "¿y en febrero?",
+      options,
+      { previousEvidenceId: "periods.latest.current-value" }
+    );
+  });
+
+  it("la lectura inicial del panel no borra el contexto restaurado", async () => {
+    // Al reabrir el panel, la lectura inicial llama a clear() antes de
+    // mostrar la hoja: sin preguntas en esta instancia no borra ni el
+    // historial ni su última evidencia.
+    const { result, unmount } = renderHook(() =>
+      useChat(vi.fn(async () => makeAnswerWithFigure()))
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron en marzo?", options);
+    });
+    unmount();
+
+    const askQuestion = vi.fn(async (_payload: unknown, question: string) => makeAnswer(question));
+    const { result: restored } = renderHook(() => useChat(askQuestion));
+    act(() => {
+      restored.current.clear();
+    });
+
+    await act(async () => {
+      await restored.current.ask(makePayload(), "¿y en febrero?", options);
+    });
+
+    expect(restored.current.turns).toHaveLength(2);
+    expect(restored.current.turns[1]?.question).toBe("¿y en febrero?");
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makePayload(),
+      "¿y en febrero?",
+      options,
+      { previousEvidenceId: "periods.latest.current-value" }
+    );
+  });
+
+  it("la sesión guarda solo el identificador de la evidencia, sin valores de celdas", async () => {
+    // RNF-01/RNF-03: del contexto de seguimiento se persiste únicamente el
+    // identificador; ni la rejilla ni sus cifras llegan al almacenamiento.
+    const { result, unmount } = renderHook(() =>
+      useChat(vi.fn(async () => makeAnswerWithFigure()))
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron en marzo?", options);
+    });
+    unmount();
+
+    const keys = Object.keys(sessionStorage);
+    expect(keys.every((key) => key.startsWith("datapilot.chat."))).toBe(true);
+    const evidenceKey = keys.find((key) => key.startsWith("datapilot.chat.evidence."));
+    expect(evidenceKey).toBe("datapilot.chat.evidence.Ventas");
+    expect(sessionStorage.getItem(evidenceKey ?? "")).toBe("periods.latest.current-value");
+
+    const rawTurns = sessionStorage.getItem("datapilot.chat.turns.Ventas") ?? "";
+    expect(rawTurns).not.toContain("2026-02-01");
+    expect(rawTurns).not.toContain("columnCount");
+    expect(rawTurns).not.toContain("figures");
   });
 });
