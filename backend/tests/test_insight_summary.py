@@ -1048,7 +1048,9 @@ def test_aliases_seleccionan_la_misma_evidencia_canonica(
         ("¿Cuál es la facturación?", "¿Cuáles son los ingresos?"),
         ("¿Cuántas celdas vacías hay?", "¿Cuántos valores nulos hay?"),
         ("¿Cuántas celdas vacías hay?", "¿Cuántos datos faltantes hay?"),
+        ("¿Cuántas celdas vacías hay?", "¿Cuántas celdas huecas hay?"),
         ("¿Cuántas filas duplicadas hay?", "¿Cuántas filas repetidas hay?"),
+        ("¿Cuántas incoherencias hay?", "¿Cuántas inconsistencias hay?"),
     ]
     for canonica, alias in pares_alias:
         figura_canonica = figure_for_question(sales_summary, canonica)

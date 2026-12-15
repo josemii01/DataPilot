@@ -48,13 +48,34 @@ const HABITUAL_METRICS: string[] = [
 const WORD_END = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]+$/;
 const WORD_ANY = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]/g;
 
+// El motor normaliza estas formas al mismo canónico. Las columnas del perfil
+// van primero: si ya cubren el concepto, no se ofrece la métrica equivalente.
+const CANONICAL_METRICS: Record<string, string> = {
+  facturacion: "facturacion",
+  "facturación": "facturacion",
+  ingreso: "facturacion",
+  ingresos: "facturacion",
+  "celdas vacías": "vacio",
+  "valores nulos": "vacio",
+  "filas duplicadas": "duplicado",
+  "filas repetidas": "duplicado",
+  "errores de excel": "error",
+  fallos: "error",
+  "tipos incorrectos": "incorrecto",
+  "tipos erróneos": "incorrecto",
+  "categorías inconsistentes": "inconsistente",
+  incoherencias: "inconsistente",
+  inconsistencias: "inconsistente",
+};
+
 function autocompleteOptions(columns: string[]): string[] {
   const options: string[] = [];
   const seen = new Set<string>();
   for (const candidate of [...columns, ...HABITUAL_METRICS]) {
     const value = candidate.trim();
     if (value === "") continue;
-    const key = value.toLowerCase();
+    const lower = value.toLowerCase();
+    const key = CANONICAL_METRICS[lower] ?? lower;
     if (seen.has(key)) continue;
     seen.add(key);
     options.push(value);

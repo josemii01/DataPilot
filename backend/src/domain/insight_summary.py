@@ -118,6 +118,8 @@ _ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "blancas",
             "hueco",
             "huecos",
+            "hueca",
+            "huecas",
         ),
     ),
     (
@@ -141,6 +143,8 @@ _ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "incoherentes",
             "incoherencia",
             "incoherencias",
+            "inconsistencia",
+            "inconsistencias",
         ),
     ),
     ("error", ("fallo", "fallos", "falla", "fallas")),

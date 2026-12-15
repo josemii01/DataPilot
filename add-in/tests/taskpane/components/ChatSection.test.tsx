@@ -459,6 +459,23 @@ describe("ChatSection", () => {
     expect(onQuestionChange).toHaveBeenLastCalledWith("¿Cuál es la facturación");
   });
 
+  it("no ofrece la métrica habitual cuando el perfil ya cubre el alias", () => {
+    // Revisión de la PR: «ingresos» y «facturación» son el mismo canónico;
+    // basta la columna del perfil, sin un segundo botón equivalente.
+    render(
+      <ChatSection
+        columns={["facturación"]}
+        status="idle"
+        question="ing"
+        onQuestionChange={vi.fn()}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(screen.queryByLabelText("Sugerencias de autocompletado")).toBeNull();
+  });
+
   // CB-01 y CB-02: sin coincidencias no hay sugerencias irrelevantes y el
   // campo sigue editable; completar se limita a 500 caracteres.
   it("filtra sugerencias y respeta el límite de pregunta", () => {
