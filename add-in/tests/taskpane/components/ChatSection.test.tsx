@@ -7,7 +7,7 @@ import ChatSection from "../../../src/taskpane/components/ChatSection";
 import { ChatRequestError } from "../../../src/services/chatRequestError";
 import type { ComparePeriodsOptions } from "../../../src/services/comparePeriods";
 import type { SheetAnomalies } from "../../../src/shared/sheetAnomalies";
-import type { ChatAnswer } from "../../../src/shared/chat";
+import type { ChatAnswer, ChatFallbackReason, ChatTurn } from "../../../src/shared/chat";
 import type { InsightsReport } from "../../../src/shared/sheetInsights";
 import type { SheetPayload } from "../../../src/shared/sheetPayload";
 import type { SheetPeriodComparison } from "../../../src/shared/sheetPeriods";
@@ -278,9 +278,7 @@ describe("ChatSection", () => {
 
     fireEvent.change(input, { target: { value: answer.question } });
     fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
-    await waitFor(() =>
-      expect(within(chat).getByText(answer.answer)).toBeTruthy()
-    );
+    await waitFor(() => expect(within(chat).getByText(answer.answer)).toBeTruthy());
 
     fireEvent.change(input, { target: { value: "¿Cuántas celdas vacías hay?" } });
     fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
@@ -354,7 +352,9 @@ describe("ChatSection", () => {
       { summaryReference: "resumen-ventas" }
     );
     await waitFor(() =>
-      expect(within(chat).getByText("La media de filas es 3 según el resumen calculado.")).toBeTruthy()
+      expect(
+        within(chat).getByText("La media de filas es 3 según el resumen calculado.")
+      ).toBeTruthy()
     );
     const history = within(chat).getByLabelText("Historial del chat");
     expect(within(history).getByText(answer.question)).toBeTruthy();
@@ -375,5 +375,308 @@ describe("ChatSection", () => {
 
     expect(within(chat).queryByLabelText("Sugerencias del chat")).toBeNull();
     expect(within(chat).getByLabelText("Historial del chat")).toBeTruthy();
+  });
+
+  // RF-01 / escenario 1: el campo sugiere columnas del perfil y métricas
+  // habituales del selector determinista, y al elegirlas completa la pregunta.
+  it("muestra y completa sugerencias de columna y métrica sin superar el límite", () => {
+    const onQuestionChange = vi.fn();
+    const { rerender } = render(
+      <ChatSection
+        columns={["facturación", "unidades"]}
+        status="idle"
+        question="¿Cuál es la fac"
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+
+    const sugerencias = screen.getByLabelText("Sugerencias de autocompletado");
+    expect(within(sugerencias).getByRole("button", { name: "facturación" })).toBeTruthy();
+    fireEvent.click(within(sugerencias).getByRole("button", { name: "facturación" }));
+    expect(onQuestionChange).toHaveBeenLastCalledWith("¿Cuál es la facturación");
+
+    // Métrica habitual reconocida por el selector determinista.
+    rerender(
+      <ChatSection
+        columns={["facturación", "unidades"]}
+        status="idle"
+        question="¿Cuántas cel"
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+    const metricas = screen.getByLabelText("Sugerencias de autocompletado");
+    fireEvent.click(within(metricas).getByRole("button", { name: "celdas vacías" }));
+    expect(onQuestionChange).toHaveBeenLastCalledWith("¿Cuántas celdas vacías");
+
+    // Completar cerca del tope no supera los 500 caracteres.
+    const largo = "a".repeat(488) + " fac";
+    rerender(
+      <ChatSection
+        columns={["facturación"]}
+        status="idle"
+        question={largo}
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+    fireEvent.click(
+      within(screen.getByLabelText("Sugerencias de autocompletado")).getByRole("button", {
+        name: "facturación",
+      })
+    );
+    expect(onQuestionChange).toHaveBeenLastCalledWith("a".repeat(488) + " facturación");
+    const completada = onQuestionChange.mock.calls.at(-1)?.[0] as string;
+    expect(completada.length).toBeLessThanOrEqual(500);
+    expect(screen.getByLabelText("Pregunta sobre la hoja")).toHaveAttribute("maxlength", "500");
+  });
+
+  // CB-01 y CB-02: sin coincidencias no hay sugerencias irrelevantes y el
+  // campo sigue editable; completar se limita a 500 caracteres.
+  it("filtra sugerencias y respeta el límite de pregunta", () => {
+    const onQuestionChange = vi.fn();
+    const { rerender } = render(
+      <ChatSection
+        columns={["facturación", "unidades"]}
+        status="idle"
+        question="¿Qué color tiene la hoja?"
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+
+    // Ninguna columna ni métrica coincide con el texto escrito.
+    expect(screen.queryByLabelText("Sugerencias de autocompletado")).toBeNull();
+    expect(screen.getByLabelText("Pregunta sobre la hoja")).toBeEnabled();
+
+    rerender(
+      <ChatSection
+        columns={[]}
+        status="idle"
+        question="¿Qué color tiene la hoja?"
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+    // Sin perfil disponible el campo sigue editable y sin sugerencias.
+    expect(screen.queryByLabelText("Sugerencias de autocompletado")).toBeNull();
+    expect(screen.getByLabelText("Pregunta sobre la hoja")).toBeEnabled();
+
+    rerender(
+      <ChatSection
+        columns={["facturación", "unidades"]}
+        status="idle"
+        question="¿Cuál es la uni"
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+    const filtradas = screen.getByLabelText("Sugerencias de autocompletado");
+    expect(within(filtradas).getByRole("button", { name: "unidades" })).toBeTruthy();
+    expect(within(filtradas).queryByRole("button", { name: "facturación" })).toBeNull();
+
+    // CB-02: completar una sugerencia que superaría 500 se trunca al máximo.
+    const cercaDelTope = "a".repeat(490) + " fac";
+    rerender(
+      <ChatSection
+        columns={["facturación"]}
+        status="idle"
+        question={cercaDelTope}
+        onQuestionChange={onQuestionChange}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+    fireEvent.click(
+      within(screen.getByLabelText("Sugerencias de autocompletado")).getByRole("button", {
+        name: "facturación",
+      })
+    );
+    const completada = onQuestionChange.mock.calls.at(-1)?.[0] as string;
+    expect(completada.length).toBe(500);
+    expect(completada.startsWith("a".repeat(490))).toBe(true);
+  });
+
+  // RF-03 / escenario 3: etiquetas distintas para falta de cifra, rechazo de
+  // redacción y modelo no disponible, junto a la etiqueta de fuente normal.
+  it("distingue etiquetas por motivo", () => {
+    const motivo: ChatFallbackReason[] = [
+      "sin-cifra-determinista",
+      "modelo-no-disponible",
+      "redaccion-rechazada",
+    ];
+    const etiquetas = [
+      "Respuesta sin cifra determinista",
+      "Respaldo del resumen: modelo local no disponible",
+      "Respaldo del resumen: redacción del modelo rechazada",
+    ];
+    const turns: ChatTurn[] = [
+      ...motivo.map((fallbackReason, index) => ({
+        question: `Pregunta ${index}`,
+        answer: {
+          ...answer,
+          question: `Pregunta ${index}`,
+          answer: `Respuesta ${index}`,
+          source: "resumen-sin-cifra" as const,
+          figures: [],
+          fallbackReason,
+        },
+      })),
+      {
+        question: "Pregunta sin motivo",
+        answer: {
+          ...answer,
+          question: "Pregunta sin motivo",
+          answer: "Respuesta sin motivo",
+          source: "resumen-calculado",
+          figures: [],
+        },
+      },
+    ];
+
+    render(
+      <ChatSection
+        turns={turns}
+        status="idle"
+        question=""
+        onQuestionChange={() => undefined}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+      />
+    );
+
+    const history = screen.getByLabelText("Historial del chat");
+    for (const etiqueta of etiquetas) {
+      expect(within(history).getByText(etiqueta)).toBeTruthy();
+    }
+    expect(within(history).getByText("Cifra calculada por el motor")).toBeTruthy();
+  });
+
+  // RF-04 / escenario 4: la copia escribe pregunta, respuesta, cifras y
+  // fuente del turno elegido, sin mezclar datos de otro turno.
+  it("copia la pregunta, respuesta, cifras y fuente del turno elegido", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const turnoUno: ChatTurn = {
+      question: "¿Cuántas unidades se vendieron en marzo?",
+      answer: {
+        ...answer,
+        question: "¿Cuántas unidades se vendieron en marzo?",
+        answer: "Suma de unidades del último periodo 2026-03: 9.",
+        figures: [
+          {
+            id: "periods.latest.current-value",
+            source: "periods",
+            label: "Suma de unidades del último periodo 2026-03",
+            value: "9",
+            number: 9,
+          },
+        ],
+        source: "resumen-calculado",
+      },
+    };
+    const turnoDos: ChatTurn = {
+      question: "¿Cuál es la facturación?",
+      answer: {
+        ...answer,
+        question: "¿Cuál es la facturación?",
+        answer: "Suma de facturación en toda la hoja: 651.25.",
+        figures: [
+          {
+            id: "profile.column-4.total",
+            source: "profile",
+            label: "Suma de facturación en toda la hoja",
+            value: "651.25",
+            number: 651.25,
+          },
+        ],
+        source: "resumen-calculado",
+      },
+    };
+
+    try {
+      render(
+        <ChatSection
+          turns={[turnoUno, turnoDos]}
+          status="idle"
+          question=""
+          onQuestionChange={() => undefined}
+          onAsk={() => undefined}
+          onRetry={() => undefined}
+        />
+      );
+
+      const history = screen.getByLabelText("Historial del chat");
+      const botonesCopiar = within(history).getAllByRole("button", { name: "Copiar" });
+      expect(botonesCopiar).toHaveLength(2);
+      fireEvent.click(botonesCopiar[1] as HTMLElement);
+
+      await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+      const texto = writeText.mock.calls[0]?.[0] as string;
+      expect(texto).toContain("Pregunta: ¿Cuál es la facturación?");
+      expect(texto).toContain("Respuesta: Suma de facturación en toda la hoja: 651.25.");
+      expect(texto).toContain("Suma de facturación en toda la hoja: 651.25");
+      expect(texto).toContain("Fuente: Cifra calculada por el motor (resumen-calculado)");
+      // Nada del otro turno.
+      expect(texto).not.toContain("¿Cuántas unidades se vendieron en marzo?");
+      expect(texto).not.toContain("unidades");
+
+      expect(await screen.findByRole("status")).toHaveTextContent("Turno copiado.");
+      // La copia no cambia el historial ni las respuestas.
+      expect(within(history).getByText(turnoUno.question)).toBeTruthy();
+      expect(within(history).getByText(turnoDos.question)).toBeTruthy();
+    } finally {
+      if (originalClipboard === undefined) {
+        delete (window.navigator as { clipboard?: unknown }).clipboard;
+      } else {
+        Object.defineProperty(window.navigator, "clipboard", originalClipboard);
+      }
+    }
+  });
+
+  // CB-04: sin portapapeles la copia informa que no se completó y el turno
+  // se conserva.
+  it("informa si el portapapeles no está disponible", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+    if (originalClipboard !== undefined) {
+      delete (window.navigator as { clipboard?: unknown }).clipboard;
+    }
+
+    try {
+      render(
+        <ChatSection
+          turns={[{ question: answer.question, answer }]}
+          status="idle"
+          question=""
+          onQuestionChange={() => undefined}
+          onAsk={() => undefined}
+          onRetry={() => undefined}
+        />
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Copiar" }));
+
+      const aviso = await screen.findByRole("alert");
+      expect(aviso).toHaveTextContent("No se pudo copiar el turno");
+      // El turno se conserva con su pregunta y su respuesta.
+      expect(screen.getByText(answer.question)).toBeTruthy();
+      expect(screen.getByText(answer.answer)).toBeTruthy();
+    } finally {
+      if (originalClipboard !== undefined) {
+        Object.defineProperty(window.navigator, "clipboard", originalClipboard);
+      }
+    }
   });
 });

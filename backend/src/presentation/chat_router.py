@@ -95,7 +95,12 @@ class ChatRequest(BaseModel):
 
 
 class ChatAnswerResponse(BaseModel):
-    """Respuesta con la cifra calculada, su fuente, la redacción y los titulares."""
+    """Respuesta con la cifra calculada, su fuente, la redacción y los titulares.
+
+    `fallbackReason` indica por qué la respuesta no es la redacción del modelo:
+    ausencia de cifra determinista, modelo no disponible o redacción rechazada.
+    Es `null` cuando la respuesta no es un respaldo.
+    """
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -104,6 +109,7 @@ class ChatAnswerResponse(BaseModel):
     figures: list[EvidenceResponse]
     source: str
     suggestions: list[EvidenceResponse]
+    fallback_reason: str | None = Field(default=None, alias="fallbackReason")
 
 
 def create_chat_router(answer_cached: AnswerCachedChat) -> APIRouter:
@@ -140,4 +146,5 @@ def _answer_response(answer: ChatAnswer) -> ChatAnswerResponse:
         suggestions=[
             evidence_response(suggestion) for suggestion in answer.suggestions
         ],
+        fallback_reason=answer.fallback_reason,
     )

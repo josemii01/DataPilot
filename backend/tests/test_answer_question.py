@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from src.application.answer_question import answer_question
+from src.application.answer_question import (
+    FALLBACK_REASON_DRAFT_REJECTED,
+    FALLBACK_REASON_MODEL_UNAVAILABLE,
+    FALLBACK_REASON_WITHOUT_FIGURE,
+    answer_question,
+)
 from src.domain.explanation import Explanation, ExplanationUnavailable
 from src.domain.insight_summary import (
     SOURCE_MODEL,
@@ -434,3 +439,108 @@ def test_the_scope_notice_also_accompanies_the_model_answer(
     assert answer.source == SOURCE_MODEL
     assert answer.answer.startswith("Hay 0 celdas vacías.")
     assert "corresponden solo a la parte leída." in answer.answer
+
+
+def test_distingue_motivos_de_respaldo(sales_summary: InsightSummary) -> None:
+    # RF-03 / escenario 3: el caso de uso distingue ausencia de cifra,
+    # modelo no disponible y redacción rechazada; la redacción válida no
+    # lleva motivo. El rechazo conserva la cifra y su fuente del resumen.
+    sin_cifra = answer_question(
+        sales_summary,
+        "¿De qué color es la hoja?",
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+    assert sin_cifra.fallback_reason == FALLBACK_REASON_WITHOUT_FIGURE
+    assert sin_cifra.figures == ()
+
+    sin_modelo = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+    assert sin_modelo.fallback_reason == FALLBACK_REASON_MODEL_UNAVAILABLE
+    assert [figure.id for figure in sin_modelo.figures] == ["quality.empty-cell"]
+    assert sin_modelo.source == SOURCE_SUMMARY
+
+    rechazada = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(Explanation(text="Hay 99 celdas vacías.")),
+    )
+    assert rechazada.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert [figure.id for figure in rechazada.figures] == ["quality.empty-cell"]
+    assert rechazada.source == SOURCE_SUMMARY
+    assert "Celdas vacías: 0." in rechazada.answer
+
+    valida = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(Explanation(text="Hay 0 celdas vacías.")),
+    )
+    assert valida.fallback_reason is None
+    assert valida.source == SOURCE_MODEL
+
+
+def test_no_inventa_comparaciones_mensuales_sin_evidencia(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-05 / escenario 5 y CB-03: «abril» no está en el resumen; la
+    # comparación con marzo no usa el total de la hoja ni otra evidencia.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    variacion = answer_question(
+        sales_summary,
+        "¿Cuál es la variación de unidades entre abril y marzo?",
+        explainer,
+    )
+    assert explainer.requests == []
+    assert variacion.figures == ()
+    assert variacion.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+    assert variacion.fallback_reason == FALLBACK_REASON_WITHOUT_FIGURE
+    # El listado de titulares del respaldo no es una cifra atribuida a abril.
+    assert "Suma de unidades en toda la hoja:" not in variacion.answer
+
+    dos_meses = answer_question(
+        sales_summary,
+        "¿Cuántas unidades se vendieron en abril y marzo?",
+        explainer,
+    )
+    assert dos_meses.figures == ()
+    assert dos_meses.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+
+    # Con evidencia para los dos meses, la variación del resumen responde.
+    comparacion = answer_question(
+        sales_summary,
+        "¿Cuál es la variación de unidades entre febrero y marzo?",
+        explainer,
+    )
+    assert [figure.id for figure in comparacion.figures] == [
+        "periods.latest.percentage-change"
+    ]
+    assert comparacion.source == SOURCE_SUMMARY
+    assert "Variación porcentual" in comparacion.answer
+
+
+def test_modelo_no_disponible_y_respuesta_de_varias_cifras_no_son_rechazos(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-05: la falta de modelo y la respuesta determinista de varias cifras
+    # no se etiquetan como redacción rechazada.
+    sin_modelo = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+    assert sin_modelo.fallback_reason == FALLBACK_REASON_MODEL_UNAVAILABLE
+    assert sin_modelo.fallback_reason != FALLBACK_REASON_DRAFT_REJECTED
+
+    varias = answer_question(
+        sales_summary,
+        "¿Cuál es la media de unidades y la mediana?",
+        RecordingExplain(Explanation(text="La media es 5,33 y la mediana es 4,50.")),
+    )
+    assert varias.fallback_reason is None
+    assert [figure.id for figure in varias.figures] == [
+        "profile.column-3.mean",
+        "profile.column-3.median",
+    ]

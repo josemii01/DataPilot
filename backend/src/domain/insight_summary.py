@@ -89,6 +89,103 @@ _DIRECTION_DOWN = (
 )
 _WORD_PATTERN = re.compile(r"[a-z0-9]+")
 
+# Alias fijos en español para la selección determinista de evidencias. La tabla
+# es local: no consulta servicios externos ni tesauros y no añade evidencias.
+_ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "facturacion",
+        (
+            "ingreso",
+            "ingresos",
+            "ingresa",
+            "ingresan",
+            "ingresar",
+            "ingresaron",
+            "ingresamos",
+            "ingresado",
+            "ingresada",
+            "ingresados",
+            "ingresadas",
+            "ingresando",
+            "ingresaba",
+            "ingresaban",
+            "ingresaria",
+            "ingresarian",
+        ),
+    ),
+    (
+        "vacio",
+        (
+            "vacio",
+            "vacia",
+            "vacios",
+            "vacias",
+            "nulo",
+            "nula",
+            "nulos",
+            "nulas",
+            "blanco",
+            "blanca",
+            "blancos",
+            "blancas",
+            "hueco",
+            "huecos",
+        ),
+    ),
+    (
+        "duplicado",
+        (
+            "duplicado",
+            "duplicada",
+            "duplicados",
+            "duplicadas",
+            "repetido",
+            "repetida",
+            "repetidos",
+            "repetidas",
+        ),
+    ),
+    ("incorrecto", ("erroneo", "erronea", "erroneos", "erroneas")),
+    (
+        "inconsistent",
+        (
+            "incoherente",
+            "incoherentes",
+            "incoherencia",
+            "incoherencias",
+        ),
+    ),
+    ("error", ("fallo", "fallos", "falla", "fallas")),
+    ("total", ("totales",)),
+    ("suma", ("sumas",)),
+)
+_ALIAS_WORDS = {
+    alias: canonical for canonical, aliases in _ALIAS_GROUPS for alias in aliases
+}
+_ALIAS_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"(?<![a-z0-9])sin (?:ningun |ninguna )?"
+            r"(?:dato|datos|valor|valores|contenido|rellenar)(?![a-z0-9])"
+        ),
+        "vacio",
+    ),
+    (
+        re.compile(
+            r"(?<![a-z0-9])(?:datos|valores|celdas) (?:faltantes|ausentes)"
+            r"(?![a-z0-9])"
+        ),
+        "vacio",
+    ),
+    (
+        re.compile(
+            r"(?<![a-z0-9])(?:incidencias?|fallos?|errores?) de excel"
+            r"(?![a-z0-9])"
+        ),
+        "error",
+    ),
+)
+
 
 @dataclass(frozen=True)
 class Evidence:
@@ -259,6 +356,8 @@ _GENERIC_LABEL_WORDS = frozenset(
         "unicas",
         "distintos",
         "potenciales",
+        "incidencia",
+        "incidencias",
         "total",
         "suma",
         "sumas",
@@ -286,6 +385,8 @@ _GENERIC_LABEL_WORDS = frozenset(
         "con",
         "esta",
         "este",
+        "estan",
+        "son",
         "que",
         "por",
         "solo",
@@ -312,7 +413,8 @@ def _names_unbacked_word(words: set[str], summary: InsightSummary) -> bool:
     label_words: set[str] = set()
     for evidence in summary.evidence:
         label_words.update(
-            _stem(word) for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+            _stem(word)
+            for word in _WORD_PATTERN.findall(_normalize_label(evidence.label))
         )
     return any(word not in label_words for word in words)
 
@@ -363,6 +465,59 @@ def _named_year(normalized: str) -> str | None:
 def _period_reference(normalized: str) -> tuple[str | None, str | None]:
     """Mes y año que nombra la pregunta; los dos a `None` si no nombra ninguno."""
     return _named_month(normalized), _named_year(normalized)
+
+
+def _month_references(
+    normalized: str,
+) -> tuple[tuple[str, str | None], ...]:
+    """Meses nombrados con su año, en orden de aparición y sin repetidos.
+
+    Si la pregunta nombra un único año, se aplica a todos los meses; con varios
+    años, cada año se asigna al mes más cercano (a igual distancia, el anterior).
+    La comparación entre dos meses exige que los años de las etiquetas coincidan
+    con los pedidos.
+    """
+    tokens = [
+        (match.group(0), match.start())
+        for match in _WORD_PATTERN.finditer(normalized)
+    ]
+    months = [
+        (index, _MONTH_NUMBERS[token])
+        for index, (token, _) in enumerate(tokens)
+        if token in _MONTH_NUMBERS
+    ]
+    if not months:
+        return ()
+    years = [
+        (index, token)
+        for index, (token, _) in enumerate(tokens)
+        if _YEAR_WORD_PATTERN.fullmatch(token)
+    ]
+    if len(years) <= 1:
+        year = years[0][1] if years else None
+        references = [(number, year) for _, number in months]
+    else:
+        assigned: dict[int, str] = {}
+        for year_index, year in years:
+            owner = min(
+                months,
+                key=lambda item: (
+                    abs(item[0] - year_index),
+                    0 if item[0] <= year_index else 1,
+                ),
+            )[0]
+            if owner in assigned and assigned[owner] != year:
+                assigned[owner] = ""
+            else:
+                assigned[owner] = year
+        references = [
+            (number, assigned.get(index)) for index, number in months
+        ]
+    unique: list[tuple[str, str | None]] = []
+    for reference in references:
+        if reference not in unique:
+            unique.append(reference)
+    return tuple(unique)
 
 
 def _month_from_label(label: str) -> str | None:
@@ -526,7 +681,7 @@ def _skips_sale_verbs(normalized: str, summary: InsightSummary) -> bool:
     la de la columna de facturación: las reglas del total genérico dejan paso a
     la regla de la venta.
     """
-    return not any(_mentions(normalized, keyword) for keyword in _SALE_VERBS)
+    return not any(_mentions(normalized, keyword) for keyword in _SALE_PERIOD_TERMS)
 
 
 def _bare_total(normalized: str, summary: InsightSummary) -> bool:
@@ -550,7 +705,7 @@ def _names_total_column(normalized: str, summary: InsightSummary) -> bool:
         return False
     words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
     return any(
-        word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+        word in _WORD_PATTERN.findall(_normalize_label(evidence.label))
         for evidence in summary.evidence
         if evidence.id.endswith(".total")
         for word in words
@@ -594,7 +749,7 @@ def _named_column(normalized: str, summary: InsightSummary) -> set[str]:
             continue
         columns.update(
             word
-            for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+            for word in _WORD_PATTERN.findall(_normalize_label(evidence.label))
             if word not in _TOTAL_LABEL_STOP_WORDS and len(word) >= 3
         )
     words = {word for word in _WORD_PATTERN.findall(normalized) if len(word) >= 3}
@@ -611,7 +766,7 @@ def _guard_period_column(evidence_id: str) -> _QuestionGuard:
         figure = find_evidence(summary, evidence_id)
         if figure is None:
             return True
-        label_words = set(_WORD_PATTERN.findall(normalize_text(figure.label)))
+        label_words = set(_WORD_PATTERN.findall(_normalize_label(figure.label)))
         return all(word in label_words for word in named)
 
     return guard
@@ -649,7 +804,9 @@ _FACTURACION_VERBS = (
     "facturamos*",
     "facturando*",
 )
+_FACTURACION_TERMS = (*_FACTURACION_VERBS, "facturacion*")
 _SALE_VERBS = (*_VENDER_VERBS, *_FACTURACION_VERBS)
+_SALE_PERIOD_TERMS = (*_SALE_VERBS, "facturacion*")
 
 
 def _guard_sale_measure(evidence_id: str) -> _QuestionGuard:
@@ -659,7 +816,7 @@ def _guard_sale_measure(evidence_id: str) -> _QuestionGuard:
         if not _mentions(normalized, "factur*"):
             return True
         figure = find_evidence(summary, evidence_id)
-        return figure is not None and "factur" in normalize_text(figure.label)
+        return figure is not None and "factur" in _normalize_label(figure.label)
 
     return guard
 
@@ -669,7 +826,7 @@ def _sale_period_rule(
 ) -> tuple[tuple[str, ...], _FigureSelector, _QuestionGuard]:
     """Regla de una cifra por periodo para una pregunta con voz de venta."""
     return (
-        _SALE_VERBS,
+        _SALE_PERIOD_TERMS,
         lambda item: item.id == evidence_id,
         _both(
             _both(preference, _mentions_period),
@@ -732,6 +889,51 @@ def _anomaly_method_selector(method: str) -> _FigureSelector:
     return lambda item: item.id == total_id or item.id.startswith(column_prefix)
 
 
+_ABSOLUTE_VARIATION_KEYWORDS = ("variacion absoluta", "absoluta", "cambio absoluto")
+_PERCENTAGE_VARIATION_KEYWORDS = (
+    "variacion*",
+    "varia*",
+    "vario",
+    "cambio*",
+    "cambia*",
+    "porcentaje",
+    "porcentual",
+)
+_NON_PERIOD_STAT_KEYWORDS = (
+    "fecha maxima*",
+    "fecha minima*",
+    "iqr",
+    "modified",
+    "z-score",
+    "zscore",
+    "media movil",
+    "movil",
+    "mediana",
+    "media",
+    "promedio",
+    "minimo",
+    "minima",
+    "menor",
+    "maximo",
+    "maxima",
+    "mayor",
+    "desviacion*",
+    "vacio*",
+    "vacia*",
+    "nulo*",
+    "blanco*",
+    "duplicad*",
+    "error*",
+    "tipo*",
+    "incorrect*",
+    "categoria*",
+    "inconsistent*",
+    "unicos*",
+    "unicas*",
+    "distintos*",
+    "anomal*",
+    "atip*",
+)
 # Un keyword con `*` admite sufijos («duplicad*» cubre «duplicadas»); sin él,
 # exige palabra completa para que «media» no absorba «mediana». El guard, si
 # existe, descarta la regla cuando la pregunta no habla del tipo de dato.
@@ -780,20 +982,12 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         None,
     ),
     (
-        ("variacion absoluta", "absoluta", "cambio absoluto"),
+        _ABSOLUTE_VARIATION_KEYWORDS,
         lambda item: item.id.endswith(".absolute-change"),
         _granularity_matches,
     ),
     (
-        (
-            "variacion*",
-            "varia*",
-            "vario",
-            "cambio*",
-            "cambia*",
-            "porcentaje",
-            "porcentual",
-        ),
+        _PERCENTAGE_VARIATION_KEYWORDS,
         lambda item: item.id.endswith(".percentage-change"),
         _granularity_matches,
     ),
@@ -823,7 +1017,7 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         # deja paso a las reglas de periodo.
         ("facturacion",),
         lambda item: item.id.endswith(".total")
-        and "factur" in normalize_text(item.label),
+        and "factur" in _normalize_label(item.label),
         lambda normalized, summary: not _mentions_period(normalized, summary),
     ),
     (
@@ -835,9 +1029,9 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
     *_SALE_PERIOD_RULES,
     (
         # «Facturó» sin periodo pide la suma de facturación de toda la hoja.
-        _FACTURACION_VERBS,
+        _FACTURACION_TERMS,
         lambda item: item.id.endswith(".total")
-        and "factur" in normalize_text(item.label),
+        and "factur" in _normalize_label(item.label),
         lambda normalized, summary: not _mentions_period(normalized, summary),
     ),
     (
@@ -845,10 +1039,171 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
         # que «facturó» pide la de facturación.
         _VENDER_VERBS,
         lambda item: item.id.endswith(".total")
-        and "unidad" in normalize_text(item.label),
+        and "unidad" in _normalize_label(item.label),
         lambda normalized, summary: not _mentions_period(normalized, summary),
     ),
 )
+
+
+def _asks_variation(normalized: str) -> str | None:
+    """Tipo de variación pedida: `absolute`, `percentage` o nada."""
+    if any(_mentions(normalized, keyword) for keyword in _ABSOLUTE_VARIATION_KEYWORDS):
+        return "absolute"
+    if any(
+        _mentions(normalized, keyword) for keyword in _PERCENTAGE_VARIATION_KEYWORDS
+    ):
+        return "percentage"
+    if _mentions(normalized, "diferencia*"):
+        return "absolute"
+    return None
+
+
+def _matched_period_figures(
+    summary: InsightSummary,
+    references: Sequence[tuple[str, str | None]],
+    metric: str,
+) -> tuple[Evidence, ...] | None:
+    """Las cifras de periodo de cada mes pedido, o nada si falta o es ambiguo."""
+    matched: list[tuple[str, Evidence]] = []
+    for month, year in references:
+        candidates: list[tuple[str, Evidence]] = []
+        for evidence in summary.evidence:
+            match = _PERIOD_METRIC_PATTERN.fullmatch(evidence.id)
+            if match is None:
+                continue
+            kind, candidate_metric = _period_metric(match)
+            if candidate_metric != metric or not _is_single_period(evidence):
+                continue
+            if not _named_period_matches(evidence, month, year):
+                continue
+            candidates.append((kind, evidence))
+        if len(candidates) != 1:
+            return None
+        matched.append(candidates[0])
+    if len({kind for kind, _ in matched}) != 1:
+        return None
+    return tuple(evidence for _, evidence in matched)
+
+
+def _change_matches_two_months(
+    evidence: Evidence, references: Sequence[tuple[str, str | None]]
+) -> bool:
+    """Los dos periodos de la variación son exactamente los meses pedidos."""
+    parts = [
+        part.strip()
+        for part in re.split(r"\s+y\s+", (evidence.motor_label or "").strip())
+    ]
+    if len(parts) != 2 or not all(parts):
+        return False
+    (month_a, year_a), (month_b, year_b) = references
+    direct = _period_label_matches(
+        parts[0], month_a, year_a
+    ) and _period_label_matches(parts[1], month_b, year_b)
+    reverse = _period_label_matches(
+        parts[0], month_b, year_b
+    ) and _period_label_matches(parts[1], month_a, year_a)
+    return direct or reverse
+
+
+def _period_measure_matches(
+    normalized: str, summary: InsightSummary, evidence: Evidence
+) -> bool:
+    """La cifra de periodo corresponde a la medida nombrada en la pregunta."""
+    return _guard_period_column(evidence.id)(
+        normalized, summary
+    ) and _guard_sale_measure(evidence.id)(normalized, summary)
+
+
+def _variation_measure_matches(
+    normalized: str,
+    summary: InsightSummary,
+    references: Sequence[tuple[str, str | None]],
+) -> bool:
+    """La variación es de la medida pedida, comprobada en sus dos periodos."""
+    named = _named_column(normalized, summary)
+    if not named and not _mentions(normalized, "factur*"):
+        return True
+    values = _matched_period_figures(summary, references, "value")
+    if values is None:
+        return False
+    return all(_period_measure_matches(normalized, summary, item) for item in values)
+
+
+def _variation_for_two_months(
+    summary: InsightSummary,
+    normalized: str,
+    references: Sequence[tuple[str, str | None]],
+    kind: str,
+) -> tuple[Evidence, ...]:
+    """Variación única del resumen que cubre los dos meses pedidos."""
+    suffix = "percentage-change" if kind == "percentage" else "absolute-change"
+    matches = [
+        evidence
+        for evidence in summary.evidence
+        if (match := _PERIOD_METRIC_PATTERN.fullmatch(evidence.id)) is not None
+        and _period_metric(match)[1] == suffix
+        and _change_matches_two_months(evidence, references)
+    ]
+    if len(matches) != 1:
+        return ()
+    if not _variation_measure_matches(normalized, summary, references):
+        return ()
+    return (matches[0],)
+
+
+def _compare_two_months(
+    summary: InsightSummary,
+    normalized: str,
+    references: Sequence[tuple[str, str | None]],
+) -> tuple[Evidence, ...]:
+    """Variación o las dos cifras de periodo de los dos meses nombrados."""
+    if any(_mentions(normalized, keyword) for keyword in _NON_PERIOD_STAT_KEYWORDS):
+        return ()
+    variation = _asks_variation(normalized)
+    if variation is not None:
+        selected = _variation_for_two_months(summary, normalized, references, variation)
+        if selected:
+            return selected
+        raw = _matched_period_figures(summary, references, "value")
+        if raw is None or not all(
+            _period_measure_matches(normalized, summary, item) for item in raw
+        ):
+            return ()
+        return raw
+    metric = (
+        "rows"
+        if any(
+            _mentions(normalized, keyword) for keyword in ("filas*", "registro*")
+        )
+        else "value"
+    )
+    raw = _matched_period_figures(summary, references, metric)
+    if raw is not None:
+        if not all(
+            _period_measure_matches(normalized, summary, item) for item in raw
+        ):
+            return ()
+        return raw
+    if metric == "value":
+        for kind in ("percentage", "absolute"):
+            selected = _variation_for_two_months(
+                summary, normalized, references, kind
+            )
+            if selected:
+                return selected
+    return ()
+
+
+def _two_month_comparison(
+    summary: InsightSummary, normalized: str
+) -> tuple[Evidence, ...] | None:
+    """Selecciona la comparación si la pregunta nombra dos meses; si no, nada."""
+    references = _month_references(normalized)
+    if len(references) < 2:
+        return None
+    if len(references) != 2:
+        return ()
+    return _compare_two_months(summary, normalized, references)
 
 
 def figures_for_question(
@@ -863,7 +1218,10 @@ def figures_for_question(
     con la misma métrica, y no devuelve nada si esa evidencia no existe en el
     resumen. Una pregunta por dos cifras devuelve ambas evidencias disponibles.
     """
-    normalized = normalize_text(question)
+    normalized = _normalize_question(question)
+    comparison = _two_month_comparison(summary, normalized)
+    if comparison is not None:
+        return comparison
     if asks_multiple_figures(question):
         return _multiple_figures(summary, normalized)
     if _is_follow_up_question(normalized):
@@ -884,7 +1242,10 @@ def figure_for_question(
     la etiqueta. El resultado no depende del modelo. Un mes o un año concreto
     que el resumen no tiene como periodo no se responde con la hoja entera.
     """
-    normalized = normalize_text(question)
+    normalized = _normalize_question(question)
+    comparison = _two_month_comparison(summary, normalized)
+    if comparison is not None:
+        return comparison[0] if comparison else None
     if _is_follow_up_question(normalized):
         figures = _follow_up_figures(summary, normalized, previous_evidence_id)
         return figures[0] if figures else None
@@ -894,7 +1255,7 @@ def figure_for_question(
 def _single_figure_for_question(
     summary: InsightSummary, question: str
 ) -> Evidence | None:
-    normalized = normalize_text(question)
+    normalized = _normalize_question(question)
     month, year = _period_reference(normalized)
     if not _has_named_period(summary, month, year):
         return None
@@ -941,7 +1302,7 @@ def _single_figure_for_question(
         def score(candidate: tuple[int, Evidence]) -> tuple[int, int]:
             label_words = {
                 _stem(word)
-                for word in _WORD_PATTERN.findall(normalize_text(candidate[1].label))
+                for word in _WORD_PATTERN.findall(_normalize_label(candidate[1].label))
             }
             return (sum(1 for word in words if word in label_words), -candidate[0])
 
@@ -1023,7 +1384,7 @@ def _column_name_stems(summary: InsightSummary) -> dict[int, frozenset[str]]:
         match = _PROFILE_COLUMN_PATTERN.fullmatch(evidence.id)
         if match is None or match.group(2) != "unique-count":
             continue
-        label = normalize_text(evidence.label)
+        label = _normalize_label(evidence.label)
         if not label.startswith(_PROFILE_UNIQUE_COUNT_LABEL):
             continue
         name = label[len(_PROFILE_UNIQUE_COUNT_LABEL) :]
@@ -1060,7 +1421,7 @@ def _named_column_indexes(normalized: str, summary: InsightSummary) -> list[int]
 def _label_matches_column(evidence: Evidence, column_stems: frozenset[str]) -> bool:
     """La etiqueta de la evidencia nombra esa columna."""
     label_stems = {
-        _stem(word) for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+        _stem(word) for word in _WORD_PATTERN.findall(_normalize_label(evidence.label))
     }
     return bool(label_stems & column_stems)
 
@@ -1289,7 +1650,8 @@ def _names_other_evidence(
         if evidence.id in candidate_ids:
             continue
         label_words = {
-            _stem(word) for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+            _stem(word)
+            for word in _WORD_PATTERN.findall(_normalize_label(evidence.label))
         }
         if any(word in label_words for word in words):
             return True
@@ -1322,6 +1684,26 @@ def normalize_text(text: str) -> str:
         for character in decomposed
         if unicodedata.category(character) != "Mn"
     )
+
+
+def _apply_aliases(normalized: str) -> str:
+    """Sustituye alias fijos por su término canónico, sin tocar otras palabras."""
+    text = normalized
+    for pattern, replacement in _ALIAS_PHRASES:
+        text = pattern.sub(replacement, text)
+    return _WORD_PATTERN.sub(
+        lambda match: _ALIAS_WORDS.get(match.group(0), match.group(0)), text
+    )
+
+
+def _normalize_question(question: str) -> str:
+    """Pregunta normalizada con la tabla local de alias resuelta."""
+    return _apply_aliases(normalize_text(question))
+
+
+def _normalize_label(label: str) -> str:
+    """Etiqueta normalizada con los mismos alias que la pregunta."""
+    return _apply_aliases(normalize_text(label))
 
 
 def _mentions(normalized: str, keyword: str) -> bool:
@@ -1388,7 +1770,7 @@ def asks_multiple_figures(question: str) -> bool:
     Dos estadísticas («media y mediana») o una estadística sobre dos columnas
     («media de unidades y de facturación») no se responden con una sola cifra.
     """
-    normalized = normalize_text(question)
+    normalized = _normalize_question(question)
     statistics = [
         group
         for group in _FIGURE_WORD_GROUPS[:7]

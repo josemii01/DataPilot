@@ -55,7 +55,14 @@ def test_chat_returns_the_answer_contract(
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"question", "answer", "figures", "source", "suggestions"}
+    assert set(body) == {
+        "question",
+        "answer",
+        "figures",
+        "source",
+        "suggestions",
+        "fallbackReason",
+    }
     assert body["question"] == QUESTION
     assert body["answer"]
     assert body["source"] in {"modelo-local", "resumen-calculado"}
@@ -63,6 +70,30 @@ def test_chat_returns_the_answer_contract(
         assert set(figure) == {"id", "source", "label", "value", "number"}
     for suggestion in body["suggestions"]:
         assert set(suggestion) == {"id", "source", "label", "value", "number"}
+
+
+def test_chat_expone_el_motivo_de_respaldo(
+    insights_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    # RF-03 / escenario 3: el motivo del respaldo viaja en `fallbackReason` y
+    # distingue sin cifra, modelo no disponible y respuesta determinista.
+    con_cifra = _chat_with_reference(insights_client, sales_sheet_payload)
+    assert con_cifra.status_code == 200
+    assert con_cifra.json()["fallbackReason"] == "modelo-no-disponible"
+
+    sin_cifra = _chat_with_reference(
+        insights_client, sales_sheet_payload, "¿De qué color es la hoja?"
+    )
+    assert sin_cifra.status_code == 200
+    assert sin_cifra.json()["fallbackReason"] == "sin-cifra-determinista"
+
+    # Respuesta determinista de varias cifras: no es un respaldo.
+    varias = _chat_with_reference(
+        insights_client, sales_sheet_payload, "¿Cuál es la media de unidades y la mediana?"
+    )
+    assert varias.status_code == 200
+    assert varias.json()["fallbackReason"] is None
+    assert varias.json()["source"] == "resumen-calculado"
 
 
 def test_the_figure_and_its_source_come_from_the_summary(

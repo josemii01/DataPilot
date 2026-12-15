@@ -10,7 +10,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { MAX_QUESTION_LENGTH } from "../../shared/chat";
-import type { ChatAnswer, ChatTurn } from "../../shared/chat";
+import type { ChatAnswer, ChatFallbackReason, ChatTurn } from "../../shared/chat";
 import type { Evidence } from "../../shared/sheetInsights";
 
 export type ChatStatus =
@@ -20,6 +20,7 @@ interface ChatSectionProps {
   answer?: ChatAnswer | null;
   turns?: ChatTurn[];
   suggestions?: Evidence[];
+  columns?: string[];
   status: ChatStatus;
   question: string;
   disabled?: boolean;
@@ -29,11 +30,89 @@ interface ChatSectionProps {
   onSuggestion?: (question: string) => void;
 }
 
+// Métricas habituales que reconoce el selector determinista del motor, además
+// de los nombres de columna del perfil disponible.
+const HABITUAL_METRICS: string[] = [
+  "celdas vacías",
+  "filas duplicadas",
+  "errores de Excel",
+  "tipos incorrectos",
+  "categorías inconsistentes",
+  "ingresos",
+  "media",
+  "mediana",
+  "valores únicos",
+  "anomalías",
+];
+
+const WORD_END = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]+$/;
+const WORD_ANY = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]/g;
+
+function autocompleteOptions(columns: string[]): string[] {
+  const options: string[] = [];
+  const seen = new Set<string>();
+  for (const candidate of [...columns, ...HABITUAL_METRICS]) {
+    const value = candidate.trim();
+    if (value === "") continue;
+    const key = value.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push(value);
+  }
+  return options;
+}
+
+function autocompleteQuery(question: string): string {
+  const trimmed = question.trimEnd();
+  if (trimmed === "") return "";
+  const tokens = trimmed.split(/\s+/);
+  const last = tokens[tokens.length - 1] ?? "";
+  const word = WORD_END.exec(last);
+  if (word !== null) return word[0].toLowerCase();
+  return last.replace(WORD_ANY, "").toLowerCase();
+}
+
+function completeQuestion(question: string, option: string): string {
+  const word = WORD_END.exec(question);
+  const completed =
+    word !== null && option.toLowerCase().startsWith(word[0].toLowerCase())
+      ? `${question.slice(0, word.index)}${option}`
+      : `${question}${option}`;
+  return completed.slice(0, MAX_QUESTION_LENGTH);
+}
+
+function formatTurnForClipboard(turn: ChatTurn): string {
+  const lines = [`Pregunta: ${turn.question}`, `Respuesta: ${turn.answer.answer}`];
+  const figures = turn.answer.figures ?? [];
+  if (figures.length > 0) {
+    lines.push("Cifras:");
+    for (const figure of figures) {
+      lines.push(`- ${figure.label}: ${figure.value}`);
+    }
+  }
+  lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  return lines.join("\n");
+}
+
 const SOURCE_LABELS: Record<string, string> = {
   "modelo-local": "Explicado por el modelo local",
   "resumen-calculado": "Cifra calculada por el motor",
   "resumen-sin-cifra": "Respuesta sin cifra determinista",
 };
+
+const FALLBACK_REASON_LABELS: Record<ChatFallbackReason, string> = {
+  "sin-cifra-determinista": "Respuesta sin cifra determinista",
+  "modelo-no-disponible": "Respaldo del resumen: modelo local no disponible",
+  "redaccion-rechazada": "Respaldo del resumen: redacción del modelo rechazada",
+};
+
+function turnLabel(answer: ChatAnswer): string {
+  const reason = answer.fallbackReason;
+  if (reason !== undefined && reason !== null) {
+    return FALLBACK_REASON_LABELS[reason] ?? SOURCE_LABELS[answer.source] ?? answer.source;
+  }
+  return SOURCE_LABELS[answer.source] ?? answer.source;
+}
 
 const useStyles = makeStyles({
   root: {
@@ -140,6 +219,21 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     wordBreak: "break-word",
   },
+  autocomplete: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+  },
+  turnActions: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "8px",
+    minWidth: 0,
+  },
 });
 
 function questionForSuggestion(suggestion: Evidence): string {
@@ -152,6 +246,7 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     answer,
     turns,
     suggestions: suggestionsProp,
+    columns = [],
     status,
     question,
     disabled = false,
@@ -160,6 +255,8 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onRetry,
     onSuggestion,
   } = props;
+  const [copyErrorTurn, setCopyErrorTurn] = React.useState<number | null>(null);
+  const [copiedTurn, setCopiedTurn] = React.useState<number | null>(null);
 
   const history = React.useMemo<ChatTurn[]>(() => {
     if (turns !== undefined) {
@@ -178,6 +275,42 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     const latest = history[history.length - 1];
     return latest?.answer.suggestions ?? [];
   }, [suggestionsProp, history]);
+
+  const options = React.useMemo<string[]>(() => autocompleteOptions(columns), [columns]);
+  const query = autocompleteQuery(question);
+  const matchingOptions = React.useMemo<string[]>(
+    () =>
+      query === ""
+        ? []
+        : options.filter((option) => option.toLowerCase().startsWith(query)),
+    [options, query]
+  );
+
+  const changeQuestion = (value: string) => {
+    onQuestionChange(value.slice(0, MAX_QUESTION_LENGTH));
+  };
+
+  const applyAutocomplete = (option: string) => {
+    if (disabled) {
+      return;
+    }
+    changeQuestion(completeQuestion(question, option));
+  };
+
+  const copyTurn = async (turn: ChatTurn, index: number) => {
+    setCopyErrorTurn(null);
+    setCopiedTurn(null);
+    try {
+      const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+      if (clipboard === undefined || typeof clipboard.writeText !== "function") {
+        throw new Error("El portapapeles no está disponible");
+      }
+      await clipboard.writeText(formatTurnForClipboard(turn));
+      setCopiedTurn(index);
+    } catch {
+      setCopyErrorTurn(index);
+    }
+  };
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -212,7 +345,7 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
           className={styles.input}
           value={question}
           maxLength={MAX_QUESTION_LENGTH}
-          onChange={(_event, data) => onQuestionChange(data.value)}
+          onChange={(_event, data) => changeQuestion(data.value)}
           placeholder="¿Cuántas celdas vacías hay?"
           aria-label="Pregunta sobre la hoja"
         />
@@ -225,6 +358,24 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
           Preguntar
         </Button>
       </form>
+
+      {matchingOptions.length > 0 ? (
+        <div className={styles.autocomplete} aria-label="Sugerencias de autocompletado">
+          <div className={styles.suggestionList}>
+            {matchingOptions.map((option) => (
+              <Button
+                key={option}
+                size="small"
+                className={styles.suggestionButton}
+                disabled={disabled}
+                onClick={() => applyAutocomplete(option)}
+              >
+                {option}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {status === "requesting" ? <Spinner label="Consultando el resumen" /> : null}
 
@@ -261,7 +412,7 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
               </Text>
               <Card className={styles.answer}>
                 <Badge appearance="tint" color="brand">
-                  {SOURCE_LABELS[turn.answer.source] ?? turn.answer.source}
+                  {turnLabel(turn.answer)}
                 </Badge>
                 <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
                 {(turn.answer.figures ?? []).length > 0 ? (
@@ -272,6 +423,22 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
                       </Badge>
                     ))}
                   </div>
+                ) : null}
+                <div className={styles.turnActions}>
+                  <Button size="small" onClick={() => void copyTurn(turn, index)}>
+                    Copiar
+                  </Button>
+                  {copiedTurn === index ? (
+                    <Text className={styles.note} role="status">
+                      Turno copiado.
+                    </Text>
+                  ) : null}
+                </div>
+                {copyErrorTurn === index ? (
+                  <Text className={styles.note} role="alert">
+                    No se pudo copiar el turno: el portapapeles no está disponible o rechazó la
+                    escritura.
+                  </Text>
                 ) : null}
               </Card>
             </div>

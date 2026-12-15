@@ -35,9 +35,7 @@ function makeAnswer(question = "¿Cuántas unidades se vendieron?"): ChatAnswer 
   };
 }
 
-function makeAnswerWithSuggestions(
-  question = "¿Cuántas unidades se vendieron?"
-): ChatAnswer {
+function makeAnswerWithSuggestions(question = "¿Cuántas unidades se vendieron?"): ChatAnswer {
   return {
     ...makeAnswer(question),
     suggestions: [
@@ -90,9 +88,7 @@ describe("useChat", () => {
   });
 
   it("conserva el texto de la pregunta tras ask y clear", async () => {
-    const { result } = renderHook(() =>
-      useChat(vi.fn(async () => makeAnswer()))
-    );
+    const { result } = renderHook(() => useChat(vi.fn(async () => makeAnswer())));
 
     act(() => {
       result.current.setQuestion("¿Cuántas unidades se vendieron?");
@@ -190,6 +186,36 @@ describe("useChat", () => {
     expect(restored.current.turns[0]?.answer.source).toBe("resumen-calculado");
   });
 
+  it("conserva el motivo del respaldo en los turnos restaurados", async () => {
+    // RF-03 / ronda 2: el motivo viaja con el turno guardado y vuelve con él
+    // al reabrir el panel; nunca se guardan cifras ni sugerencias.
+    const conMotivo: ChatAnswer = {
+      ...makeAnswer(),
+      source: "resumen-sin-cifra",
+      fallbackReason: "modelo-no-disponible",
+    };
+    const { result, unmount } = renderHook(() => useChat(vi.fn(async () => conMotivo)));
+
+    await act(async () => {
+      await result.current.ask(makePayload(), conMotivo.question, options);
+    });
+    expect(result.current.turns[0]?.answer.fallbackReason).toBe("modelo-no-disponible");
+    unmount();
+
+    const keys = Object.keys(sessionStorage);
+    const sheetKey = keys.find((key) => key.startsWith("datapilot.chat.turns."));
+    expect(sheetKey).toBeDefined();
+    const stored = sessionStorage.getItem(sheetKey ?? "");
+    expect(stored).toContain("modelo-no-disponible");
+    expect(stored).not.toContain("figures");
+    expect(stored).not.toContain("suggestions");
+
+    const { result: restored } = renderHook(() => useChat(vi.fn<AskQuestionPort>()));
+    expect(restored.current.turns).toHaveLength(1);
+    expect(restored.current.turns[0]?.answer.fallbackReason).toBe("modelo-no-disponible");
+    expect(restored.current.turns[0]?.answer.source).toBe("resumen-sin-cifra");
+  });
+
   it("no persiste cifras, sugerencias ni datos de la hoja: solo pregunta y respuesta con su fuente", async () => {
     const { result, unmount } = renderHook(() =>
       useChat(vi.fn(async (_payload, question: string) => makeAnswerWithSuggestions(question)))
@@ -201,9 +227,7 @@ describe("useChat", () => {
     unmount();
 
     const keys = Object.keys(sessionStorage);
-    expect(
-      keys.every((key) => key.startsWith("datapilot.chat."))
-    ).toBe(true);
+    expect(keys.every((key) => key.startsWith("datapilot.chat."))).toBe(true);
     const sheetKey = keys.find((key) => key.startsWith("datapilot.chat.turns."));
     expect(sheetKey).toBeDefined();
 
@@ -297,12 +321,9 @@ describe("useChat", () => {
     expect(askQuestion).not.toHaveBeenCalled();
 
     await act(async () => {
-      await result.current.ask(
-        makePayload(),
-        result.current.question,
-        options,
-        { summaryReference: "resumen-ventas" }
-      );
+      await result.current.ask(makePayload(), result.current.question, options, {
+        summaryReference: "resumen-ventas",
+      });
     });
 
     expect(askQuestion).toHaveBeenCalledTimes(1);
@@ -347,12 +368,9 @@ describe("useChat", () => {
     await act(async () => {
       await result.current.ask(makePayload(), "¿y en febrero?", options);
     });
-    expect(askQuestion).toHaveBeenLastCalledWith(
-      makePayload(),
-      "¿y en febrero?",
-      options,
-      { previousEvidenceId: "periods.latest.current-value" }
-    );
+    expect(askQuestion).toHaveBeenLastCalledWith(makePayload(), "¿y en febrero?", options, {
+      previousEvidenceId: "periods.latest.current-value",
+    });
   });
 
   it("escribir de nuevo descarta la evidencia pendiente del prellenado", async () => {
@@ -370,11 +388,7 @@ describe("useChat", () => {
       await result.current.ask(makePayload(), "¿y en febrero?", options);
     });
 
-    expect(askQuestion).toHaveBeenLastCalledWith(
-      makePayload(),
-      "¿y en febrero?",
-      options
-    );
+    expect(askQuestion).toHaveBeenLastCalledWith(makePayload(), "¿y en febrero?", options);
   });
 
   it("una hoja leída con recorte marca la petición como truncated", async () => {
@@ -418,12 +432,9 @@ describe("useChat", () => {
       await restored.current.ask(makePayload(), "¿y en febrero?", options);
     });
 
-    expect(askQuestion).toHaveBeenLastCalledWith(
-      makePayload(),
-      "¿y en febrero?",
-      options,
-      { previousEvidenceId: "periods.latest.current-value" }
-    );
+    expect(askQuestion).toHaveBeenLastCalledWith(makePayload(), "¿y en febrero?", options, {
+      previousEvidenceId: "periods.latest.current-value",
+    });
   });
 
   it("la lectura inicial del panel no borra el contexto restaurado", async () => {
@@ -451,12 +462,9 @@ describe("useChat", () => {
 
     expect(restored.current.turns).toHaveLength(2);
     expect(restored.current.turns[1]?.question).toBe("¿y en febrero?");
-    expect(askQuestion).toHaveBeenLastCalledWith(
-      makePayload(),
-      "¿y en febrero?",
-      options,
-      { previousEvidenceId: "periods.latest.current-value" }
-    );
+    expect(askQuestion).toHaveBeenLastCalledWith(makePayload(), "¿y en febrero?", options, {
+      previousEvidenceId: "periods.latest.current-value",
+    });
   });
 
   it("la sesión guarda solo el identificador de la evidencia, sin valores de celdas", async () => {
