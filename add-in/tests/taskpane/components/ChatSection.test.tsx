@@ -1,5 +1,5 @@
 import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "../../../src/taskpane/components/App";
@@ -114,6 +114,13 @@ function renderApp(askQuestion: AskQuestionPort) {
 }
 
 afterEach(cleanup);
+
+// La persistencia del chat en sessionStorage sobrevive al cleanup de React:
+// sin esta limpieza, el historial de un test anterior se restaura en el
+// siguiente y duplica los textos del historial.
+beforeEach(() => {
+  sessionStorage.clear();
+});
 
 describe("ChatSection", () => {
   // RF-03 / escenario 3: con la prop `disabled` activa (encabezado pendiente),

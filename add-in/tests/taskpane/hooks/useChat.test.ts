@@ -1,5 +1,5 @@
 import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ChatAnswer } from "../../../src/shared/chat";
 import type { SheetPayload } from "../../../src/shared/sheetPayload";
@@ -35,9 +35,11 @@ function makeAnswer(question = "¿Cuántas unidades se vendieron?"): ChatAnswer 
   };
 }
 
-function makeAnswerWithSuggestions(): ChatAnswer {
+function makeAnswerWithSuggestions(
+  question = "¿Cuántas unidades se vendieron?"
+): ChatAnswer {
   return {
-    ...makeAnswer(),
+    ...makeAnswer(question),
     suggestions: [
       {
         id: "profile.rows.mean",
@@ -53,6 +55,12 @@ function makeAnswerWithSuggestions(): ChatAnswer {
 const options: ComparePeriodsOptions = { granularity: "year", intervals: null };
 
 afterEach(cleanup);
+
+// La persistencia en sessionStorage es global al entorno jsdom: sin esta
+// limpieza, el historial escrito en un test se restaura en el siguiente.
+beforeEach(() => {
+  sessionStorage.clear();
+});
 
 describe("useChat", () => {
   it("devuelve un objeto con identidad estable entre renders sin cambios de estado", () => {
@@ -148,5 +156,116 @@ describe("useChat", () => {
     expect(result.current.status).toBe("backend-unreachable");
     expect(result.current.turns).toHaveLength(1);
     expect(result.current.turns[0]?.question).toBe("¿Cuántas unidades se vendieron?");
+  });
+
+  it("restaura el historial de la hoja activa al desmontar y montar de nuevo el hook", async () => {
+    const { result, unmount } = renderHook(() =>
+      useChat(vi.fn(async (_payload, question: string) => makeAnswer(question)))
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?", options);
+    });
+    unmount();
+
+    const { result: restored } = renderHook(() => useChat(vi.fn<AskQuestionPort>()));
+    expect(restored.current.turns).toHaveLength(1);
+    expect(restored.current.turns[0]?.question).toBe("¿Cuántas unidades se vendieron?");
+    expect(restored.current.turns[0]?.answer.answer).toBe(makeAnswer().answer);
+    expect(restored.current.turns[0]?.answer.source).toBe("resumen-calculado");
+  });
+
+  it("no persiste cifras, sugerencias ni datos de la hoja: solo pregunta y respuesta con su fuente", async () => {
+    const { result, unmount } = renderHook(() =>
+      useChat(vi.fn(async (_payload, question: string) => makeAnswerWithSuggestions(question)))
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?", options);
+    });
+    unmount();
+
+    const keys = Object.keys(sessionStorage);
+    expect(
+      keys.every((key) => key.startsWith("datapilot.chat."))
+    ).toBe(true);
+    const sheetKey = keys.find((key) => key.startsWith("datapilot.chat.turns."));
+    expect(sheetKey).toBeDefined();
+
+    const stored: unknown = JSON.parse(sessionStorage.getItem(sheetKey ?? "") ?? "[]");
+    expect(Array.isArray(stored)).toBe(true);
+    const storedTurns = stored as { question: unknown; answer: Record<string, unknown> }[];
+    for (const turn of storedTurns) {
+      expect(Object.keys(turn)).toEqual(["question", "answer"]);
+      expect(Object.keys(turn.answer).sort()).toEqual(["answer", "question", "source"]);
+      expect("suggestions" in turn).toBe(false);
+    }
+    expect(sessionStorage.getItem(sheetKey ?? "")).not.toContain("2026-02-01");
+    expect(sessionStorage.getItem(sheetKey ?? "")).not.toContain("columnCount");
+
+    const { result: restored } = renderHook(() => useChat(vi.fn<AskQuestionPort>()));
+    const turn = restored.current.turns[0];
+    expect(turn).toBeDefined();
+    expect(turn?.answer.figures).toEqual([]);
+    expect(turn?.answer).not.toHaveProperty("suggestions");
+  });
+
+  it("cambiar de hoja borra el historial de la hoja anterior", async () => {
+    const { result } = renderHook(() =>
+      useChat(vi.fn(async (_payload, question: string) => makeAnswer(question)))
+    );
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?", options);
+    });
+    expect(result.current.turns).toHaveLength(1);
+
+    await act(async () => {
+      await result.current.ask(
+        { ...makePayload(), sheetName: "Gastos" },
+        "¿Cuántas unidades se gastaron?",
+        options
+      );
+    });
+
+    expect(result.current.turns).toHaveLength(1);
+    expect(result.current.turns[0]?.question).toBe("¿Cuántas unidades se gastaron?");
+    expect(sessionStorage.getItem("datapilot.chat.turns.Ventas")).toBeNull();
+    expect(sessionStorage.getItem("datapilot.chat.active-sheet")).toBe("Gastos");
+    expect(sessionStorage.getItem("datapilot.chat.turns.Gastos")).not.toBeNull();
+  });
+
+  it("un sessionStorage que lanza excepciones no rompe el hook", async () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => {
+        throw new Error("storage denegado");
+      },
+      setItem: () => {
+        throw new Error("storage denegado");
+      },
+      removeItem: () => {
+        throw new Error("storage denegado");
+      },
+    });
+
+    try {
+      const { result } = renderHook(() =>
+        useChat(vi.fn(async (_payload, question: string) => makeAnswer(question)))
+      );
+
+      await act(async () => {
+        await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?", options);
+      });
+      expect(result.current.status).toBe("ready");
+      expect(result.current.turns).toHaveLength(1);
+
+      await act(async () => {
+        await result.current.ask(makePayload(), "¿Cuántas celdas vacías hay?", options);
+      });
+      expect(result.current.status).toBe("ready");
+      expect(result.current.turns).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
