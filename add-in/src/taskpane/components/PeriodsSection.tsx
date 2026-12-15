@@ -30,7 +30,12 @@ import type {
 } from "../../shared/sheetPeriods";
 import { formatNumber } from "./formatNumber";
 
-export type PeriodsStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+export type PeriodsStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
 
 interface PeriodsSectionProps {
   payload: SheetPayload;
@@ -249,6 +254,15 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           <Button appearance="primary" onClick={onRetry}>
             Reintentar
           </Button>
+        </Card>
+      ) : null}
+
+      {status === "invalid-request" ? (
+        <Card>
+          <Badge appearance="filled" color="warning">
+            Petición no válida
+          </Badge>
+          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
         </Card>
       ) : null}
 

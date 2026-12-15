@@ -309,6 +309,60 @@ describe("PeriodsSection", () => {
     expect(onCompare).not.toHaveBeenCalled();
   });
 
+  // Regresión: un 422 de /periods muestra «Petición no válida», no el estado
+  // sin motor ni su botón de reintentar, y un cambio manual de granularidad
+  // sigue pidiendo la comparación.
+  it("muestra Petición no válida sin reintento y sigue comparando al cambiar la granularidad", () => {
+    const onCompare = vi.fn();
+    const onRetry = vi.fn();
+    render(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="invalid-request"
+        initialPeriods={null}
+        onCompare={onCompare}
+        onRetry={onRetry}
+      />
+    );
+
+    expect(screen.getByText("Petición no válida")).toBeTruthy();
+    expect(screen.queryByText("Motor local no disponible")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+    expect(onRetry).not.toHaveBeenCalled();
+    // Al montar con «sin periodos» ya pidió la comparación por mes.
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onCompare).toHaveBeenCalledWith({ granularity: "month", intervals: null });
+
+    fireEvent.change(screen.getByLabelText("Granularidad"), { target: { value: "year" } });
+
+    expect(onCompare).toHaveBeenCalledTimes(2);
+    expect(onCompare).toHaveBeenLastCalledWith({ granularity: "year", intervals: null });
+  });
+
+  // Contraste: un motor sin responder mantiene el mensaje y el reintento de
+  // siempre.
+  it("muestra el mensaje sin motor y reintenta al pulsar el botón", () => {
+    const onRetry = vi.fn();
+    render(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="backend-unreachable"
+        initialPeriods={null}
+        onCompare={vi.fn()}
+        onRetry={onRetry}
+      />
+    );
+
+    expect(screen.getByText("Motor local no disponible")).toBeTruthy();
+    expect(screen.queryByText("Petición no válida")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   // Regresión: los intervalos elegidos a mano piden la comparación aunque el
   // análisis siga pendiente de traer periodos.
   it("pide la comparación al confirmar intervalos con el análisis pendiente", () => {

@@ -16,7 +16,7 @@ from src.main import SUMMARY_CACHE_SIZE, _reuse_or_compute, create_app
 from src.application.summarize_sheet import summarize_sheet
 from src.domain.anomaly_rules import DEFAULT_ANOMALY_THRESHOLDS
 from src.domain.period_comparison import PeriodGranularity
-from tests.conftest import sales_payload
+from tests.conftest import UnavailableExplain, sales_payload
 
 
 @pytest.fixture
@@ -446,3 +446,84 @@ def test_analyze_computes_the_fingerprint_once_and_reuses_it(
         (fingerprint, PeriodGranularity.MONTH, None),
     ]
     assert counting_analyses == {"profile": 1, "quality": 1, "compare": 1, "detect": 1}
+
+
+@pytest.fixture
+def counting_slow_quality(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    """Cuenta los recálculos de los cuatro análisis y alarga la calidad para forzar solape."""
+    counts = {"profile": 0, "quality": 0, "compare": 0, "detect": 0}
+
+    def counted(name: str, real: Any, delay: float) -> Any:
+        def wrapper(*args: Any) -> Any:
+            counts[name] += 1
+            if delay > 0:
+                time.sleep(delay)
+            return real(*args)
+
+        return wrapper
+
+    monkeypatch.setattr(
+        main_module, "profile_sheet", counted("profile", main_module.profile_sheet, 0.0)
+    )
+    monkeypatch.setattr(
+        main_module,
+        "diagnose_quality",
+        counted("quality", main_module.diagnose_quality, 0.05),
+    )
+    monkeypatch.setattr(
+        main_module, "compare_periods", counted("compare", main_module.compare_periods, 0.0)
+    )
+    monkeypatch.setattr(
+        main_module, "detect_anomalies", counted("detect", main_module.detect_anomalies, 0.0)
+    )
+    return counts
+
+
+def test_twelve_parallel_cold_analyze_requests_compute_each_analysis_once(
+    counting_slow_quality: dict[str, int],
+) -> None:
+    # Regresión: con la caché fría, 12 peticiones paralelas a /analyze con la
+    # misma hoja calculan perfil, calidad, anomalías y periodos una sola vez;
+    # las que llegan después esperan el primer cálculo y leen la caché. Al
+    # terminar no queda ningún candado de cálculo.
+    locks_before = dict(main_module._COMPUTE_LOCKS)
+    client = TestClient(create_app())
+    payload = sales_payload()
+
+    def request(_: int) -> int:
+        return client.post("/analyze", json=payload).status_code
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        statuses = list(pool.map(request, range(12)))
+
+    assert statuses == [200] * 12
+    assert counting_slow_quality == {
+        "profile": 1,
+        "quality": 1,
+        "compare": 1,
+        "detect": 1,
+    }
+    assert main_module._COMPUTE_LOCKS == locks_before
+    assert main_module._COMPUTE_LOCK_USERS == {}
+
+
+def test_quality_read_without_formulas_is_recomputed_and_then_reused(
+    counting_analyses: dict[str, int],
+) -> None:
+    # Regla reads_formulas: una calidad calculada sin fórmulas no sirve para
+    # una petición que las trae (se recalcula para no perder incidencias);
+    # una calculada con fórmulas reutiliza el diagnóstico en las siguientes
+    # peticiones, traigan fórmulas o no.
+    client = TestClient(create_app(UnavailableExplain()))
+    payload = sales_payload()
+    without_formulas = {field: value for field, value in payload.items() if field != "formulas"}
+
+    assert _post_insights(client, without_formulas)["sheetName"] == "Ventas"
+    assert counting_analyses["quality"] == 1
+
+    assert client.post("/quality", json=payload).status_code == 200
+    assert counting_analyses["quality"] == 2
+
+    assert client.post("/quality", json=payload).status_code == 200
+    assert _post_insights(client, without_formulas)["sheetName"] == "Ventas"
+    assert counting_analyses["quality"] == 2

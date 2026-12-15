@@ -5,6 +5,7 @@ import type { SheetPayload } from "../../../src/shared/sheetPayload";
 import type { SheetPeriodComparison } from "../../../src/shared/sheetPeriods";
 import type { ComparePeriodsOptions } from "../../../src/services/comparePeriods";
 import { usePeriods, type ComparePeriodsPort } from "../../../src/taskpane/hooks/usePeriods";
+import { PeriodsRequestError } from "../../../src/services/periodsRequestError";
 
 function makePayload(): SheetPayload {
   return {
@@ -74,5 +75,73 @@ describe("usePeriods", () => {
     expect(result.current.comparison).toBeNull();
     expect(result.current.options).toBeNull();
     expect(result.current.status).toBe("idle");
+  });
+
+  // Regresión: un 422 de /periods llega como `invalid-request`; el estado no
+  // puede confundirse con un motor sin responder y un cambio de granularidad
+  // posterior sigue pidiendo la comparación.
+  it("marca invalid-request cuando el motor rechaza la petición y vuelve a pedir al cambiar la granularidad", async () => {
+    const outcomes: Array<SheetPeriodComparison | PeriodsRequestError> = [
+      new PeriodsRequestError("invalid-request"),
+      makeComparison(),
+    ];
+    const comparePeriods: ComparePeriodsPort = vi.fn(async () => {
+      const outcome = outcomes.shift();
+      if (outcome instanceof PeriodsRequestError) {
+        throw outcome;
+      }
+      return outcome as SheetPeriodComparison;
+    });
+    const onChanged = vi.fn();
+    const { result } = renderHook(() => usePeriods(comparePeriods, onChanged));
+
+    await act(async () => {
+      await result.current.request(makePayload(), options);
+    });
+
+    expect(result.current.status).toBe("invalid-request");
+    expect(result.current.comparison).toBeNull();
+
+    const nextYear: ComparePeriodsOptions = { granularity: "year", intervals: null };
+    await act(async () => {
+      await result.current.request(makePayload(), nextYear);
+    });
+
+    expect(comparePeriods).toHaveBeenCalledTimes(2);
+    expect(comparePeriods).toHaveBeenLastCalledWith(makePayload(), nextYear);
+    expect(result.current.status).toBe("ready");
+  });
+
+  // Regresión: un motor sin responder sigue marcando `backend-unreachable` y
+  // el reintento repite la petición con las opciones guardadas.
+  it("marca backend-unreachable cuando el motor no responde y reintenta con las mismas opciones", async () => {
+    const outcomes: Array<SheetPeriodComparison | PeriodsRequestError> = [
+      new PeriodsRequestError("backend-unreachable"),
+      makeComparison(),
+    ];
+    const comparePeriods: ComparePeriodsPort = vi.fn(async () => {
+      const outcome = outcomes.shift();
+      if (outcome instanceof PeriodsRequestError) {
+        throw outcome;
+      }
+      return outcome as SheetPeriodComparison;
+    });
+    const onChanged = vi.fn();
+    const { result } = renderHook(() => usePeriods(comparePeriods, onChanged));
+
+    await act(async () => {
+      await result.current.request(makePayload(), options);
+    });
+
+    expect(result.current.status).toBe("backend-unreachable");
+    expect(result.current.comparison).toBeNull();
+
+    await act(async () => {
+      result.current.retry(makePayload());
+    });
+
+    expect(comparePeriods).toHaveBeenCalledTimes(2);
+    expect(comparePeriods).toHaveBeenLastCalledWith(makePayload(), options);
+    expect(result.current.status).toBe("ready");
   });
 });

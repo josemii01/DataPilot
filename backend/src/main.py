@@ -187,14 +187,35 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         """
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
         reads_formulas = bool(payload.formulas)
+        lock_key = (id(qualities), key)
         with _CACHE_LOCK:
             cached = qualities.get(key)
             if cached is not None and (cached.reads_formulas or not reads_formulas):
                 qualities.move_to_end(key)
                 return cached.quality
-        diagnosed = diagnose_quality(payload, date_text)
-        _keep(qualities, key, _CachedQuality(diagnosed, reads_formulas))
-        return diagnosed
+            key_lock = _COMPUTE_LOCKS.get(lock_key)
+            if key_lock is None:
+                key_lock = Lock()
+                _COMPUTE_LOCKS[lock_key] = key_lock
+            _COMPUTE_LOCK_USERS[lock_key] = _COMPUTE_LOCK_USERS.get(lock_key, 0) + 1
+        try:
+            with key_lock:
+                with _CACHE_LOCK:
+                    cached = qualities.get(key)
+                    if cached is not None and (cached.reads_formulas or not reads_formulas):
+                        qualities.move_to_end(key)
+                        return cached.quality
+                diagnosed = diagnose_quality(payload, date_text)
+                _keep(qualities, key, _CachedQuality(diagnosed, reads_formulas))
+                return diagnosed
+        finally:
+            with _CACHE_LOCK:
+                users = _COMPUTE_LOCK_USERS.get(lock_key, 0) - 1
+                if users <= 0:
+                    _COMPUTE_LOCK_USERS.pop(lock_key, None)
+                    _COMPUTE_LOCKS.pop(lock_key, None)
+                else:
+                    _COMPUTE_LOCK_USERS[lock_key] = users
 
     def compare(
         payload: SheetPayload,
