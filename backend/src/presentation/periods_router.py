@@ -100,7 +100,7 @@ class PeriodComparisonResponse(BaseModel):
 
 
 class SheetPeriodComparisonResponse(BaseModel):
-    """Comparaciones de la hoja y columnas usadas como fecha y medida."""
+    """Comparaciones de la hoja, columnas usadas y referencia del resumen cacheado."""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -109,27 +109,41 @@ class SheetPeriodComparisonResponse(BaseModel):
     date_column: str | None = Field(alias="dateColumn")
     measure_column: str | None = Field(alias="measureColumn")
     comparisons: list[PeriodComparisonResponse]
+    summary_reference: str = Field(alias="summaryReference")
 
 
+Fingerprint = Callable[[SheetPayload], int]
 ComparePeriods = Callable[
-    [SheetPayload, PeriodGranularity, PeriodIntervals | None], SheetPeriodComparison
+    [SheetPayload, PeriodGranularity, PeriodIntervals | None, int | None],
+    SheetPeriodComparison,
+]
+SummaryReference = Callable[
+    [SheetPayload, PeriodGranularity, PeriodIntervals | None, int | None], str
 ]
 
 
-def create_periods_router(compare: ComparePeriods) -> APIRouter:
-    """Crea el router que sirve POST /periods con el caso de uso recibido."""
+def create_periods_router(
+    compare: ComparePeriods,
+    summary_reference: SummaryReference,
+    sheet_fingerprint: Fingerprint,
+) -> APIRouter:
+    """Crea el router que sirve POST /periods con los casos de uso recibidos."""
     router = APIRouter()
 
     @router.post("/periods", response_model=SheetPeriodComparisonResponse)
     def compare_periods_handler(request: PeriodsRequest) -> SheetPeriodComparisonResponse:
         payload, granularity, intervals = request.to_domain()
-        return _comparison_response(compare(payload, granularity, intervals))
+        fingerprint = sheet_fingerprint(payload)
+        comparison = compare(payload, granularity, intervals, fingerprint)
+        reference = summary_reference(payload, granularity, intervals, fingerprint)
+        return _comparison_response(comparison, reference)
 
     return router
 
 
 def _comparison_response(
     sheet_comparison: SheetPeriodComparison,
+    summary_reference: str,
 ) -> SheetPeriodComparisonResponse:
     return SheetPeriodComparisonResponse(
         sheet_name=sheet_comparison.sheet_name,
@@ -140,6 +154,7 @@ def _comparison_response(
             _period_comparison_response(comparison)
             for comparison in sheet_comparison.comparisons
         ],
+        summary_reference=summary_reference,
     )
 
 

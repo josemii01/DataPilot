@@ -16,6 +16,7 @@ from src.domain.insight_summary import (
     figure_for_question,
     figure_in_text,
     figures_match_evidence,
+    figures_for_question,
     find_evidence,
     has_causal_language,
     direction_matches,
@@ -838,3 +839,81 @@ def test_figures_must_come_from_the_cited_evidence(sales_summary: InsightSummary
     assert not figures_match_evidence(
         "Hay 0 celdas vacías.", ("no-existe",), sales_summary
     )
+
+
+def test_follow_up_reuses_previous_evidence_for_named_period(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01 / escenario 1: tras responder marzo, «¿y en febrero?» responde la
+    # evidencia de febrero con la misma métrica (suma de unidades), no otra
+    # cifra de la hoja.
+    figures = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.current-value",
+    )
+
+    assert [figure.id for figure in figures] == ["periods.latest.previous-value"]
+    assert figures[0].number == 6.0
+    assert figures[0].motor_label == "2026-02"
+
+
+def test_follow_up_reuses_previous_evidence_for_named_column(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: el seguimiento también cambia de columna manteniendo la métrica.
+    figures = figures_for_question(
+        sales_summary,
+        "¿y de facturación?",
+        previous_evidence_id="profile.column-3.mean",
+    )
+
+    assert [figure.id for figure in figures] == ["profile.column-4.mean"]
+
+
+def test_a_follow_up_without_previous_evidence_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # Sin evidencia anterior no hay métrica que conservar: no se inventa el
+    # contexto ni se cifra.
+    assert figures_for_question(sales_summary, "¿y en febrero?") == ()
+
+
+def test_a_follow_up_with_an_unknown_previous_id_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figures_for_question(
+        sales_summary, "¿y en febrero?", previous_evidence_id="no-existe"
+    ) == ()
+
+
+def test_a_follow_up_naming_a_missing_period_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-03: enero no está en el resumen (enero queda fuera del intervalo de
+    # periodos); el seguimiento no responde con otra cifra.
+    assert figures_for_question(
+        sales_summary, "¿y en enero?", previous_evidence_id="periods.latest.current-value"
+    ) == ()
+
+
+def test_selects_two_requested_figures(sales_summary: InsightSummary) -> None:
+    # RF-05 / escenario 4: una pregunta por dos cifras devuelve las dos
+    # evidencias disponibles del resumen.
+    media_and_median = figures_for_question(
+        sales_summary, "¿Cuál es la media y la mediana de unidades?"
+    )
+
+    assert [figure.id for figure in media_and_median] == [
+        "profile.column-3.mean",
+        "profile.column-3.median",
+    ]
+
+    mean_by_two_columns = figures_for_question(
+        sales_summary, "¿Cuál es la media de unidades y de facturación?"
+    )
+
+    assert [figure.id for figure in mean_by_two_columns] == [
+        "profile.column-3.mean",
+        "profile.column-4.mean",
+    ]

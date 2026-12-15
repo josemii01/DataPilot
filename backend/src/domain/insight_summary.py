@@ -826,7 +826,32 @@ _FIGURE_RULES: tuple[tuple[tuple[str, ...], _FigureSelector, _QuestionGuard | No
 )
 
 
-def figure_for_question(summary: InsightSummary, question: str) -> Evidence | None:
+def figures_for_question(
+    summary: InsightSummary,
+    question: str,
+    previous_evidence_id: str | None = None,
+) -> tuple[Evidence, ...]:
+    """Evidencias deterministas que responden a la pregunta.
+
+    Una pregunta de seguimiento («¿y en febrero?», «¿y la facturación?»)
+    reutiliza la evidencia anterior: responde el periodo o la columna nombrada
+    con la misma métrica, y no devuelve nada si esa evidencia no existe en el
+    resumen. Una pregunta por dos cifras devuelve ambas evidencias disponibles.
+    """
+    normalized = normalize_text(question)
+    if asks_multiple_figures(question):
+        return _multiple_figures(summary, normalized)
+    if _is_follow_up_question(normalized):
+        return _follow_up_figures(summary, normalized, previous_evidence_id)
+    figure = _single_figure_for_question(summary, question)
+    return (figure,) if figure is not None else ()
+
+
+def figure_for_question(
+    summary: InsightSummary,
+    question: str,
+    previous_evidence_id: str | None = None,
+) -> Evidence | None:
     """Cifra determinista que responde a la pregunta, o nada si no hay una.
 
     La pregunta elige primero el tipo de dato con palabras clave fijas y
@@ -834,6 +859,16 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
     la etiqueta. El resultado no depende del modelo. Un mes o un año concreto
     que el resumen no tiene como periodo no se responde con la hoja entera.
     """
+    normalized = normalize_text(question)
+    if _is_follow_up_question(normalized):
+        figures = _follow_up_figures(summary, normalized, previous_evidence_id)
+        return figures[0] if figures else None
+    return _single_figure_for_question(summary, question)
+
+
+def _single_figure_for_question(
+    summary: InsightSummary, question: str
+) -> Evidence | None:
     normalized = normalize_text(question)
     month, year = _period_reference(normalized)
     if not _has_named_period(summary, month, year):
@@ -899,6 +934,277 @@ def figure_for_question(summary: InsightSummary, question: str) -> Evidence | No
     return None
 
 
+_FOLLOW_UP_PATTERN = re.compile(r"^[^a-z0-9]*y(?![a-z0-9])")
+_PERIOD_METRIC_PATTERN = re.compile(
+    r"periods\.(latest|intervals)\.(?:current|previous)-(value|rows)"
+)
+_PROFILE_COLUMN_PATTERN = re.compile(r"profile\.column-(\d+)\.([a-z-]+)")
+_PROFILE_UNIQUE_COUNT_LABEL = "valores unicos de "
+
+_STAT_QUESTION_WORDS = frozenset(
+    {
+        "media",
+        "promedio",
+        "mediana",
+        "minimo",
+        "minima",
+        "menor",
+        "maximo",
+        "maxima",
+        "mayor",
+        "desviacion",
+        "variacion",
+        "varia",
+        "vario",
+        "cambio",
+        "cambia",
+        "porcentaje",
+        "porcentual",
+        "absoluta",
+        "absoluto",
+        "total",
+        "suma",
+    }
+)
+
+_MULTI_STAT_RULES: tuple[
+    tuple[str, tuple[str, ...], Callable[[Evidence], bool]], ...
+] = (
+    ("media", ("media", "promedio"), lambda item: item.id.endswith(".mean")),
+    ("mediana", ("mediana",), lambda item: item.id.endswith(".median")),
+    ("minimo", ("minimo", "minima", "menor"), lambda item: item.id.endswith(".min")),
+    ("maximo", ("maximo", "maxima", "mayor"), lambda item: item.id.endswith(".max")),
+    ("desviacion", ("desviacion",), lambda item: item.id.endswith(".std")),
+    (
+        "variacion",
+        ("variacion", "porcentaje"),
+        lambda item: item.id.endswith(".percentage-change"),
+    ),
+    ("total", ("total", "suma"), lambda item: item.id.endswith(".total")),
+)
+
+
+def _is_follow_up_question(normalized: str) -> bool:
+    """La pregunta empieza por «y» y continúa una conversación anterior."""
+    return _FOLLOW_UP_PATTERN.match(normalized) is not None
+
+
+def _column_name_stems(summary: InsightSummary) -> dict[int, frozenset[str]]:
+    """Nombre de cada columna del perfil, en raíces normalizadas."""
+    names: dict[int, frozenset[str]] = {}
+    for evidence in summary.evidence:
+        match = _PROFILE_COLUMN_PATTERN.fullmatch(evidence.id)
+        if match is None or match.group(2) != "unique-count":
+            continue
+        label = normalize_text(evidence.label)
+        if not label.startswith(_PROFILE_UNIQUE_COUNT_LABEL):
+            continue
+        name = label[len(_PROFILE_UNIQUE_COUNT_LABEL) :]
+        stems = frozenset(_stem(word) for word in _WORD_PATTERN.findall(name))
+        if stems:
+            names[int(match.group(1))] = stems
+    return names
+
+
+def _query_stems_with_positions(normalized: str) -> list[tuple[str, int]]:
+    """Palabras de contenido de la pregunta, con su posición y su raíz."""
+    stop_words = _GENERIC_LABEL_WORDS | _STAT_QUESTION_WORDS | set(_MONTH_NUMBERS)
+    return [
+        (_stem(match.group(0)), match.start())
+        for match in _WORD_PATTERN.finditer(normalized)
+        if len(match.group(0)) >= 3
+        and not match.group(0).isdigit()
+        and match.group(0) not in stop_words
+    ]
+
+
+def _named_column_indexes(normalized: str, summary: InsightSummary) -> list[int]:
+    """Columnas del perfil que la pregunta nombra, en orden de aparición."""
+    query = _query_stems_with_positions(normalized)
+    named: list[tuple[int, int]] = []
+    for index, stems in _column_name_stems(summary).items():
+        positions = [position for stem, position in query if stem in stems]
+        if positions:
+            named.append((min(positions), index))
+    named.sort()
+    return [index for _, index in named]
+
+
+def _label_matches_column(evidence: Evidence, column_stems: frozenset[str]) -> bool:
+    """La etiqueta de la evidencia nombra esa columna."""
+    label_stems = {
+        _stem(word) for word in _WORD_PATTERN.findall(normalize_text(evidence.label))
+    }
+    return bool(label_stems & column_stems)
+
+
+def _follow_up_figures(
+    summary: InsightSummary,
+    normalized: str,
+    previous_evidence_id: str | None,
+) -> tuple[Evidence, ...]:
+    """Evidencia del periodo o la columna nombrados, con la métrica anterior."""
+    if previous_evidence_id is None:
+        return ()
+    previous = find_evidence(summary, previous_evidence_id)
+    if previous is None:
+        return ()
+    month, year = _period_reference(normalized)
+    columns = _named_column_indexes(normalized, summary)
+    if month is None and year is None and not columns:
+        return ()
+    if month is not None or year is not None:
+        return _follow_up_period(summary, previous, month, year, columns)
+    return _follow_up_column(summary, previous, columns)
+
+
+def _follow_up_period(
+    summary: InsightSummary,
+    previous: Evidence,
+    month: str | None,
+    year: str | None,
+    columns: Sequence[int],
+) -> tuple[Evidence, ...]:
+    """Mismo tipo de evidencia de periodo para el mes o año pedidos."""
+    match = _PERIOD_METRIC_PATTERN.fullmatch(previous.id)
+    if match is None:
+        return ()
+    kind, field = match.group(1), match.group(2)
+    column_stems = _column_name_stems(summary)
+    for evidence in summary.evidence:
+        candidate = _PERIOD_METRIC_PATTERN.fullmatch(evidence.id)
+        if candidate is None:
+            continue
+        if candidate.group(1) != kind or candidate.group(2) != field:
+            continue
+        if not _is_single_period(evidence):
+            continue
+        if not _named_period_matches(evidence, month, year):
+            continue
+        if columns and not any(
+            _label_matches_column(evidence, column_stems[index]) for index in columns
+        ):
+            continue
+        return (evidence,)
+    return ()
+
+
+def _follow_up_column(
+    summary: InsightSummary,
+    previous: Evidence,
+    columns: Sequence[int],
+) -> tuple[Evidence, ...]:
+    """Misma estadística de perfil para la columna nombrada."""
+    match = _PROFILE_COLUMN_PATTERN.fullmatch(previous.id)
+    if match is None:
+        return ()
+    suffix = match.group(2)
+    column_stems = _column_name_stems(summary)
+    for index in columns:
+        for evidence in summary.evidence:
+            candidate = _PROFILE_COLUMN_PATTERN.fullmatch(evidence.id)
+            if candidate is None:
+                continue
+            if int(candidate.group(1)) != index or candidate.group(2) != suffix:
+                continue
+            if index not in column_stems:
+                continue
+            if not _label_matches_column(evidence, column_stems[index]):
+                continue
+            return (evidence,)
+    return ()
+
+
+def _multiple_figures(
+    summary: InsightSummary, normalized: str
+) -> tuple[Evidence, ...]:
+    """Evidencias para una pregunta que pide dos estadísticas o dos columnas."""
+    month, year = _period_reference(normalized)
+    if month is not None or year is not None:
+        return ()
+    if not _has_named_period(summary, month, year):
+        return ()
+    columns = _named_column_indexes(normalized, summary)
+    column_stems = _column_name_stems(summary)
+    stats = [
+        (position, key, keywords, selector)
+        for key, keywords, selector in _MULTI_STAT_RULES
+        if (position := _first_mention_position(normalized, keywords)) is not None
+    ]
+    stats.sort(key=lambda item: item[0])
+    if not stats:
+        return ()
+    if len(stats) > 1 and len(columns) > 1:
+        return ()
+    figures: list[Evidence] = []
+    seen: set[str] = set()
+    for _, key, _, selector in stats:
+        chosen = _selector_for_stat(key, normalized, selector)
+        if chosen is None:
+            continue
+        if key == "variacion" and not _granularity_matches(normalized, summary):
+            continue
+        targets: list[frozenset[str] | None] = (
+            [column_stems[index] for index in columns if index in column_stems]
+            if columns
+            else [None]
+        )
+        for column in targets:
+            candidates = [
+                evidence
+                for evidence in summary.evidence
+                if chosen(evidence)
+                and (column is None or _label_matches_column(evidence, column))
+                and _keeps_named_period(evidence, month, year)
+            ]
+            if len(candidates) != 1:
+                continue
+            evidence = candidates[0]
+            if evidence.id in seen:
+                continue
+            seen.add(evidence.id)
+            figures.append(evidence)
+    return tuple(figures)
+
+
+def _first_mention_position(
+    normalized: str, keywords: Sequence[str]
+) -> int | None:
+    """Posición de la primera palabra clave de la regla que aparece."""
+    positions = [
+        position
+        for keyword in keywords
+        if (position := _mention_position(normalized, keyword)) is not None
+    ]
+    return min(positions) if positions else None
+
+
+def _mention_position(normalized: str, keyword: str) -> int | None:
+    """Posición de la palabra clave, con la misma frontera que `_mentions`."""
+    if keyword.endswith("*"):
+        pattern = rf"(?<![a-z0-9]){re.escape(keyword[:-1])}"
+    else:
+        pattern = rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])"
+    match = re.search(pattern, normalized)
+    return match.start() if match else None
+
+
+def _selector_for_stat(
+    key: str,
+    normalized: str,
+    default: Callable[[Evidence], bool],
+) -> Callable[[Evidence], bool] | None:
+    """Selector de la estadística pedida; la variación absoluta tiene regla propia."""
+    if key != "variacion":
+        return default
+    if any(
+        _mentions(normalized, keyword)
+        for keyword in ("absoluta", "absoluto", "cambio absoluto")
+    ):
+        return lambda item: item.id.endswith(".absolute-change")
+    return default
+
+
 def _names_other_evidence(
     words: set[str],
     summary: InsightSummary,
@@ -924,12 +1230,17 @@ def _names_other_evidence(
 
 def summary_as_data(summary: InsightSummary) -> str:
     """Resumen en un bloque delimitado, con el contenido neutralizado."""
+    return evidence_as_data(summary.evidence)
+
+
+def evidence_as_data(evidence: Sequence[Evidence]) -> str:
+    """Evidencias elegidas en un bloque delimitado, con el contenido neutralizado."""
     lines = ["<datos-calculados>"]
-    for evidence in summary.evidence:
+    for item in evidence:
         lines.append(
-            f"- id={as_data_text(evidence.id)} | fuente={as_data_text(evidence.source)} | "
-            f"etiqueta={as_data_text(evidence.label)} | "
-            f"valor={as_data_text(evidence_text(evidence))}"
+            f"- id={as_data_text(item.id)} | fuente={as_data_text(item.source)} | "
+            f"etiqueta={as_data_text(item.label)} | "
+            f"valor={as_data_text(evidence_text(item))}"
         )
     lines.append("</datos-calculados>")
     return "\n".join(lines)

@@ -81,6 +81,7 @@ function makeAnalyzeResponse(): AnalyzeResponse {
       measureColumn: "unidades",
       comparisons: [],
     },
+    summaryReference: "resumen-ventas",
   };
 }
 

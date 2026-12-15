@@ -33,6 +33,7 @@ interface AnomaliesSectionProps {
   anomalies: SheetAnomalies | null;
   status: AnomaliesStatus;
   onRetry: () => void;
+  onAskAbout?: (question: string, evidenceId?: string) => void;
 }
 
 const ANOMALY_METHOD_LABELS: Record<AnomalyMethod, string> = {
@@ -87,9 +88,20 @@ const useStyles = makeStyles({
   },
 });
 
+function questionForAnomaly(anomaly: Anomaly): string {
+  const method = ANOMALY_METHOD_LABELS[anomaly.method];
+  const column = anomaly.column === "" ? "" : ` en la columna ${anomaly.column}`;
+  return `¿Cuántas anomalías por ${method} hay${column}?`;
+}
+
+function evidenceIdForAnomaly(anomaly: Anomaly): string {
+  return `anomalies.method.${anomaly.method}`;
+}
+
 const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSectionProps) => {
   const styles = useStyles();
   const { payload, anomalies, status, onRetry } = props;
+  const { onAskAbout } = props;
 
   return (
     <section className={styles.root} aria-label="Anomalías potenciales de la hoja activa">
@@ -141,6 +153,7 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
                     <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
                     <TableHeaderCell className={styles.cell}>Desviación</TableHeaderCell>
                     <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -164,6 +177,19 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
                           {formatNumber(anomaly.deviation)}
                         </TableCellLayout>
                         <TableCellLayout className={styles.cell}>{anomaly.reason}</TableCellLayout>
+                        <TableCellLayout className={styles.cell}>
+                          <Button
+                            size="small"
+                            onClick={() =>
+                              onAskAbout?.(
+                                questionForAnomaly(anomaly),
+                                evidenceIdForAnomaly(anomaly)
+                              )
+                            }
+                          >
+                            Preguntar sobre esto
+                          </Button>
+                        </TableCellLayout>
                       </TableRow>
                     ))}
                 </TableBody>

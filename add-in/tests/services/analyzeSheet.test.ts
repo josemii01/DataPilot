@@ -62,6 +62,7 @@ function makeAnalyzeResponse(): AnalyzeResponse {
       measureColumn: "unidades",
       comparisons: [],
     },
+    summaryReference: "resumen-ventas",
   };
 }
 
@@ -179,6 +180,40 @@ describe("analyzeSheet", () => {
       ],
     };
     const port = vi.fn(async () => malformed);
+
+    const error = await captureAnalyzeError(
+      analyzeSheet(port, { payload: makePayload(), hasHeader: true })
+    );
+
+    expect(error.kind).toBe("backend-unreachable");
+  });
+
+  it("valida la referencia del resumen cacheado en la respuesta", async () => {
+    // RF-03 / escenario 3: la referencia es parte del contrato y se conserva
+    // para las preguntas de chat sin rejilla.
+    const port = vi.fn(async () => makeAnalyzeResponse());
+
+    const result = await analyzeSheet(port, { payload: makePayload(), hasHeader: true });
+
+    expect(result.summaryReference).toBe("resumen-ventas");
+  });
+
+  it("lanza backend-unreachable cuando la respuesta no trae la referencia del resumen", async () => {
+    const incomplete = makeAnalyzeResponse();
+    delete (incomplete as Partial<AnalyzeResponse>).summaryReference;
+    const port = vi.fn(async () => incomplete);
+
+    const error = await captureAnalyzeError(
+      analyzeSheet(port, { payload: makePayload(), hasHeader: true })
+    );
+
+    expect(error.kind).toBe("backend-unreachable");
+  });
+
+  it("lanza backend-unreachable cuando la referencia del resumen está vacía", async () => {
+    const blank = makeAnalyzeResponse();
+    blank.summaryReference = "   ";
+    const port = vi.fn(async () => blank);
 
     const error = await captureAnalyzeError(
       analyzeSheet(port, { payload: makePayload(), hasHeader: true })

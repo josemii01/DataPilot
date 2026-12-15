@@ -45,6 +45,7 @@ interface PeriodsSectionProps {
   initialPeriods?: SheetPeriodComparison | null;
   onCompare: (options: ComparePeriodsOptions) => void;
   onRetry: () => void;
+  onAskAbout?: (question: string, evidenceId?: string) => void;
 }
 
 const GRANULARITY_LABELS: Record<PeriodGranularity, string> = {
@@ -152,9 +153,20 @@ function emptyReason(comparison: SheetPeriodComparison): string {
   return "La hoja no tiene una columna numérica para la medida: no hay periodos que comparar.";
 }
 
+function questionForComparison(item: PeriodComparison): string {
+  return item.kind === "intervals"
+    ? "¿Cuál es la variación porcentual de los intervalos elegidos?"
+    : "¿Cuál es la variación porcentual del último periodo?";
+}
+
+function evidenceIdForComparison(item: PeriodComparison): string {
+  return `periods.${item.kind}.percentage-change`;
+}
+
 const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProps) => {
   const styles = useStyles();
   const { payload, hasHeader, comparison, status, initialPeriods, onCompare, onRetry } = props;
+  const { onAskAbout } = props;
   const [granularity, setGranularity] = React.useState<PeriodGranularity>("month");
   const [currentStart, setCurrentStart] = React.useState("");
   const [currentEnd, setCurrentEnd] = React.useState("");
@@ -347,6 +359,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
                     <TableHeaderCell className={styles.cell}>Filas</TableHeaderCell>
                     <TableHeaderCell className={styles.cell}>Variación</TableHeaderCell>
                     <TableHeaderCell className={styles.cell}>Variación %</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -378,6 +391,19 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
                       </TableCellLayout>
                       <TableCellLayout className={styles.cell}>
                         {formatPercentage(item.percentageChange)}
+                      </TableCellLayout>
+                      <TableCellLayout className={styles.cell}>
+                        <Button
+                          size="small"
+                          onClick={() =>
+                            onAskAbout?.(
+                              questionForComparison(item),
+                              evidenceIdForComparison(item)
+                            )
+                          }
+                        >
+                          Preguntar sobre esto
+                        </Button>
                       </TableCellLayout>
                     </TableRow>
                   ))}

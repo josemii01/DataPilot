@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import "@testing-library/jest-dom/vitest";
 import App from "../../../src/taskpane/components/App";
 import ChatSection from "../../../src/taskpane/components/ChatSection";
-import type { AskQuestionPort } from "../../../src/taskpane/hooks/useChat";
 import { ChatRequestError } from "../../../src/services/chatRequestError";
 import type { ComparePeriodsOptions } from "../../../src/services/comparePeriods";
 import type { SheetAnomalies } from "../../../src/shared/sheetAnomalies";
@@ -100,13 +99,22 @@ const suggestedAnswer: ChatAnswer = {
   ],
 };
 
-function renderApp(askQuestion: AskQuestionPort) {
+type AppAskQuestion = React.ComponentProps<typeof App>["askQuestion"];
+type AppComparePeriods = React.ComponentProps<typeof App>["comparePeriods"];
+
+function renderApp(askQuestion: AppAskQuestion, comparePeriods?: AppComparePeriods) {
   return render(
     <App
       title="DataPilot"
       loadSheet={vi.fn(async () => payload)}
-      analyzeSheet={vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }))}
-      comparePeriods={vi.fn(async () => comparison)}
+      analyzeSheet={vi.fn(async () => ({
+        profile,
+        quality,
+        anomalies,
+        periods: comparison,
+        summaryReference: "resumen-ventas",
+      }))}
+      comparePeriods={comparePeriods ?? vi.fn(async () => comparison)}
       explainInsights={vi.fn(async () => report)}
       askQuestion={askQuestion}
     />
@@ -168,12 +176,19 @@ describe("ChatSection", () => {
 
   it("reenvía la granularidad elegida al reintentar la pregunta", async () => {
     const question = "¿Cuántas unidades se vendieron?";
+    // Ronda 4: al cambiar la granularidad, /periods devuelve la referencia
+    // nueva y el chat solo se envía con esa referencia vigente.
+    const yearComparison: SheetPeriodComparison = {
+      ...comparison,
+      summaryReference: "resumen-ventas-year",
+    };
+    const comparePeriods = vi.fn(async () => yearComparison);
     const askQuestion = vi
-      .fn<AskQuestionPort>()
+      .fn<AppAskQuestion>()
       .mockRejectedValueOnce(new ChatRequestError("backend-unreachable"))
       .mockResolvedValueOnce(answer);
 
-    renderApp(askQuestion);
+    renderApp(askQuestion, comparePeriods);
 
     const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
 
@@ -181,10 +196,15 @@ describe("ChatSection", () => {
       target: { value: "year" },
     });
     await waitFor(() => expect(screen.getByLabelText("Granularidad")).toHaveValue("year"));
-
+    await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(1));
+    // Sin la referencia de la configuración nueva el chat sigue bloqueado;
+    // solo se habilita cuando /periods la devuelve y hay pregunta escrita.
     fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
       target: { value: question },
     });
+    await waitFor(() =>
+      expect(within(chat).getByRole("button", { name: "Preguntar" })).toBeEnabled()
+    );
     fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
 
     await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(1));
@@ -195,7 +215,8 @@ describe("ChatSection", () => {
         granularity: "year",
         intervals: null,
       } satisfies ComparePeriodsOptions,
-      true
+      true,
+      { summaryReference: "resumen-ventas-year" }
     );
 
     fireEvent.click(await within(chat).findByRole("button", { name: "Reintentar" }));
@@ -208,7 +229,8 @@ describe("ChatSection", () => {
         granularity: "year",
         intervals: null,
       } satisfies ComparePeriodsOptions,
-      true
+      true,
+      { summaryReference: "resumen-ventas-year" }
     );
   });
 
@@ -221,7 +243,7 @@ describe("ChatSection", () => {
       figures: [],
       source: "resumen-sin-cifra",
     };
-    const askQuestion = vi.fn<AskQuestionPort>().mockResolvedValue(sinCifra);
+    const askQuestion = vi.fn<AppAskQuestion>().mockResolvedValue(sinCifra);
 
     renderApp(askQuestion);
 
@@ -241,7 +263,7 @@ describe("ChatSection", () => {
 
   it("añade cada respuesta al historial y las anteriores siguen visibles", async () => {
     const askQuestion = vi
-      .fn<AskQuestionPort>()
+      .fn<AppAskQuestion>()
       .mockResolvedValueOnce(answer)
       .mockResolvedValueOnce({
         ...answer,
@@ -272,9 +294,37 @@ describe("ChatSection", () => {
     expect(within(history).getByText(answer.answer)).toBeTruthy();
   });
 
+  // RF-06 / escenario 5: la respuesta del chat sobre una hoja recortada
+  // muestra el aviso de alcance junto a la cifra.
+  it("muestra el aviso de alcance del análisis recortado en la respuesta", async () => {
+    const conAviso: ChatAnswer = {
+      question: "¿Cuántas celdas vacías hay?",
+      answer:
+        "Celdas vacías: 0. Fuente: calidad del resumen calculado de Ventas. " +
+        "La hoja se leyó recortada por el límite de filas o celdas: las cifras " +
+        "corresponden solo a la parte leída.",
+      figures: [],
+      source: "resumen-calculado",
+    };
+    const askQuestion = vi.fn<AppAskQuestion>().mockResolvedValue(conAviso);
+
+    renderApp(askQuestion);
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
+      target: { value: conAviso.question },
+    });
+    fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
+
+    await waitFor(() => expect(within(chat).getByText(conAviso.answer)).toBeTruthy());
+    expect(within(chat).getByText(/corresponden solo a la parte leída/)).toBeTruthy();
+    // El aviso va junto a la respuesta, no como un error del motor.
+    expect(within(chat).queryByText("Motor local no disponible")).toBeNull();
+  });
+
   it("muestra las sugerencias como acciones aparte y al usarlas conserva el historial", async () => {
     const askQuestion = vi
-      .fn<AskQuestionPort>()
+      .fn<AppAskQuestion>()
       .mockResolvedValueOnce(suggestedAnswer)
       .mockResolvedValueOnce({
         ...answer,
@@ -300,7 +350,8 @@ describe("ChatSection", () => {
       payload,
       "¿Cuál es el valor de Media de filas?",
       expect.anything(),
-      true
+      true,
+      { summaryReference: "resumen-ventas" }
     );
     await waitFor(() =>
       expect(within(chat).getByText("La media de filas es 3 según el resumen calculado.")).toBeTruthy()
@@ -311,7 +362,7 @@ describe("ChatSection", () => {
   });
 
   it("sin titulares no muestra sugerencias y el historial sigue funcionando", async () => {
-    const askQuestion = vi.fn<AskQuestionPort>().mockResolvedValue(answer);
+    const askQuestion = vi.fn<AppAskQuestion>().mockResolvedValue(answer);
 
     renderApp(askQuestion);
 

@@ -2,13 +2,17 @@
 
 La cifra la elige una regla determinista sobre las evidencias; el modelo solo
 redacta. Sin modelo, o si la redacción trae otra cifra o una causa, la respuesta
-se compone con la cifra calculada y su fuente. El modelo nunca ve las filas.
+se compone con la cifra calculada y su fuente. El modelo nunca ve las filas ni
+el resumen entero: en el chat recibe solo la evidencia elegida y un par de
+titulares. Las preguntas de seguimiento reutilizan la evidencia anterior y las
+de dos cifras se responden sin modelo con las evidencias disponibles.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -21,9 +25,9 @@ from src.domain.insight_summary import (
     Evidence,
     InsightSummary,
     asks_multiple_figures,
-    evidence_text,
     direction_matches,
-    figure_for_question,
+    evidence_text,
+    figures_for_question,
     figure_in_text,
     figures_match_evidence,
     has_causal_language,
@@ -35,6 +39,15 @@ SOURCE_LABELS = {
     "periods": "periodos",
     "anomalies": "anomalías",
 }
+
+# Aviso de alcance cuando el panel leyó solo una parte de la hoja por el tope
+# de filas o celdas: la cifra no se atribuye a la hoja completa.
+TRUNCATED_SHEET_NOTICE = (
+    "La hoja se leyó recortada por el límite de filas o celdas: las cifras "
+    "corresponden solo a la parte leída."
+)
+
+_MAX_CHAT_HEADLINES = 2
 
 
 @dataclass(frozen=True)
@@ -54,26 +67,22 @@ class ChatAnswer:
 
 
 def answer_question(
-    summary: InsightSummary, question: str, explain: Explain
+    summary: InsightSummary,
+    question: str,
+    explain: Explain,
+    previous_evidence_id: str | None = None,
+    truncated: bool = False,
 ) -> ChatAnswer:
-    """Responde con una cifra del resumen y una explicación verificada."""
-    figure = figure_for_question(summary, question)
+    """Responde con una o dos cifras del resumen y una explicación verificada."""
+    figures = figures_for_question(summary, question, previous_evidence_id)
     if asks_multiple_figures(question):
-        return ChatAnswer(
-            question=question,
-            answer=(
-                "Solo respondo a una cifra por pregunta. Formula cada estadística "
-                "por separado; el resumen calculado tiene todas."
-            ),
-            figures=(),
-            source=SOURCE_SUMMARY_WITHOUT_FIGURE,
-            suggestions=headlines(summary),
-        )
-    if figure is None:
+        return _from_summary(summary, question, figures, truncated)
+    if not figures:
         # Sin cifra determinista no se llama al modelo: solo se desperdiciaría
         # una generación para descartar su salida.
         logger.info("sin cifra determinista; respuesta desde el resumen, sin modelo")
-        return _from_summary(summary, question, None)
+        return _from_summary(summary, question, (), truncated)
+    figure = figures[0]
     try:
         explanation = explain.explain(
             ExplanationRequest(
@@ -81,11 +90,12 @@ def answer_question(
                 kind="chat",
                 question=question,
                 figure=figure,
+                context=_chat_context(summary, figure),
             )
         )
     except ExplanationUnavailable as error:
         logger.warning("modelo no disponible, respaldo del resumen: %s", error)
-        return _from_summary(summary, question, figure)
+        return _from_summary(summary, question, (figure,), truncated)
 
     text = explanation.text.strip()
     if (
@@ -96,33 +106,41 @@ def answer_question(
         or not figure_in_text(text, figure)
     ):
         logger.info("salida del modelo rechazada, respaldo del resumen")
-        return _from_summary(summary, question, figure)
+        return _from_summary(summary, question, (figure,), truncated)
 
     return ChatAnswer(
         question=question,
-        answer=text,
+        answer=_with_scope_notice(text, truncated),
         figures=(figure,),
         source=SOURCE_MODEL,
         suggestions=headlines(summary),
     )
 
 
+def _chat_context(summary: InsightSummary, figure: Evidence) -> tuple[Evidence, ...]:
+    """Evidencia elegida y como máximo dos titulares pertinentes para el modelo."""
+    others = [headline for headline in headlines(summary) if headline.id != figure.id]
+    related = [headline for headline in others if headline.source == figure.source]
+    remaining = [headline for headline in others if headline.source != figure.source]
+    selected = (related + remaining)[:_MAX_CHAT_HEADLINES]
+    return (figure, *selected)
+
+
 def _from_summary(
-    summary: InsightSummary, question: str, figure: Evidence | None
+    summary: InsightSummary,
+    question: str,
+    figures: Sequence[Evidence],
+    truncated: bool,
 ) -> ChatAnswer:
-    """Respuesta sin modelo: con la cifra calculada o con las alternativas.
+    """Respuesta sin modelo: con las cifras calculadas o con las alternativas.
 
     Sin cifra, la fuente es `SOURCE_SUMMARY_WITHOUT_FIGURE`: el panel no debe
     presentar el listado como una cantidad calculada. Si el resumen no tiene
     titulares, la respuesta no deja el listado vacío tras los dos puntos.
     """
-    if figure is not None:
-        answer = (
-            f"{figure.label}: {evidence_text(figure)}. "
-            f"Fuente: {SOURCE_LABELS.get(figure.source, figure.source)} "
-            f"del resumen calculado de {summary.sheet_name}."
-        )
-        figures = (figure,)
+    if figures:
+        answer = _calculated_answer(summary, figures)
+        selected = tuple(figures)
         source = SOURCE_SUMMARY
     else:
         listing = "; ".join(
@@ -138,12 +156,47 @@ def _from_summary(
                 f"Sobre {summary.sheet_name} no tengo una cifra que responder: "
                 "el resumen calculado no tiene titulares."
             )
-        figures = ()
+        selected = ()
         source = SOURCE_SUMMARY_WITHOUT_FIGURE
     return ChatAnswer(
         question=question,
-        answer=answer,
-        figures=figures,
+        answer=_with_scope_notice(answer, truncated),
+        figures=selected,
         source=source,
         suggestions=headlines(summary),
     )
+
+
+def _calculated_answer(
+    summary: InsightSummary, figures: Sequence[Evidence]
+) -> str:
+    """Texto determinista con una o varias cifras y su procedencia."""
+    if len(figures) == 1:
+        figure = figures[0]
+        return (
+            f"{figure.label}: {evidence_text(figure)}. "
+            f"Fuente: {SOURCE_LABELS.get(figure.source, figure.source)} "
+            f"del resumen calculado de {summary.sheet_name}."
+        )
+    items = "; ".join(
+        f"{figure.label}: {evidence_text(figure)}" for figure in figures
+    )
+    labels: list[str] = []
+    for figure in figures:
+        label = SOURCE_LABELS.get(figure.source, figure.source)
+        if label not in labels:
+            labels.append(label)
+    if len(labels) == 1:
+        sources = labels[0]
+    else:
+        sources = f"{', '.join(labels[:-1])} y {labels[-1]}"
+    return (
+        f"{items}. Fuente: {sources} del resumen calculado de {summary.sheet_name}."
+    )
+
+
+def _with_scope_notice(answer: str, truncated: bool) -> str:
+    """Añade el aviso de lectura parcial cuando la hoja se leyó recortada."""
+    if not truncated:
+        return answer
+    return f"{answer} {TRUNCATED_SHEET_NOTICE}"

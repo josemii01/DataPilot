@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import AnomaliesSection from "../../../src/taskpane/components/AnomaliesSection";
 import type { SheetPayload } from "../../../src/shared/sheetPayload";
@@ -89,6 +89,68 @@ describe("AnomaliesSection", () => {
     renderAnomalies({ sheetName: "Ventas", address: "A1:C4", anomalies: [] });
 
     expect(screen.getByText("La hoja no tiene anomalías potenciales.")).toBeTruthy();
+  });
+
+  // RF-02 / escenario 2: «Preguntar sobre esto» prellena la pregunta del chat
+  // con la evidencia del método; no envía nada por sí misma.
+  it("ofrece preguntar sobre una anomalía con su pregunta y su evidencia", async () => {
+    const onAskAbout = vi.fn();
+    render(
+      <AnomaliesSection
+        payload={makePayload()}
+        anomalies={makeAnomalies(1)}
+        status="ready"
+        onRetry={vi.fn()}
+        onAskAbout={onAskAbout}
+      />
+    );
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    fireEvent.click(within(section).getByRole("button", { name: "Preguntar sobre esto" }));
+
+    expect(onAskAbout).toHaveBeenCalledTimes(1);
+    expect(onAskAbout).toHaveBeenCalledWith(
+      "¿Cuántas anomalías por IQR hay en la columna unidades?",
+      "anomalies.method.iqr"
+    );
+  });
+
+  it("con una anomalía sin columna nombra el método sin columna", async () => {
+    const onAskAbout = vi.fn();
+    render(
+      <AnomaliesSection
+        payload={makePayload()}
+        anomalies={{
+          sheetName: "Ventas",
+          address: "A1:C4",
+          anomalies: [
+            {
+              column: "",
+              row: 2,
+              value: 500,
+              method: "moving-average",
+              deviation: 490,
+              reason: "El valor 500 se aleja de la media móvil.",
+            },
+          ],
+        }}
+        status="ready"
+        onRetry={vi.fn()}
+        onAskAbout={onAskAbout}
+      />
+    );
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    fireEvent.click(within(section).getByRole("button", { name: "Preguntar sobre esto" }));
+
+    expect(onAskAbout).toHaveBeenCalledWith(
+      "¿Cuántas anomalías por Media móvil hay?",
+      "anomalies.method.moving-average"
+    );
   });
 
   // Regresión (revisión PR 35, punto 1): con el estado `invalid-request`
