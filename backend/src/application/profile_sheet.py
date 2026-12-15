@@ -98,33 +98,48 @@ def profile_sheet(
     column_statistics: ColumnStatistics,
 ) -> SheetProfile:
     """Perfila la hoja del payload con los adaptadores recibidos."""
+    header_row = 0 if payload.has_header else None
+    first_data_row = 1 if payload.has_header else 0
     names = column_names(
-        _cell_row(payload.text, 0),
-        _cell_row(payload.values, 0),
+        _cell_row(payload.text, header_row),
+        _cell_row(payload.values, header_row),
         payload.column_count,
     )
     columns = tuple(
-        _column_profile(names[index], _column_cells(payload, index, date_text), column_statistics)
+        _column_profile(
+            names[index],
+            _column_cells(payload, index, date_text, first_data_row),
+            column_statistics,
+        )
         for index in range(payload.column_count)
     )
     return SheetProfile(sheet_name=payload.sheet_name, address=payload.address, columns=columns)
 
 
-def _cell_row(grid: Sequence[Sequence[object]], index: int) -> Sequence[object] | None:
-    """Fila de una rejilla, o nada si la rejilla no llega tan lejos."""
-    if index >= len(grid):
+def _cell_row(
+    grid: Sequence[Sequence[object]], index: int | None
+) -> Sequence[object] | None:
+    """Fila de una rejilla, o nada si no hay encabezado o la rejilla no llega."""
+    if index is None:
         return None
+    if index >= len(grid):
+        return ()
     return grid[index]
 
 
-def _column_cells(payload: SheetPayload, index: int, date_text: DateTextParser) -> list[ClassifiedCell | None]:
+def _column_cells(
+    payload: SheetPayload,
+    index: int,
+    date_text: DateTextParser,
+    first_data_row: int,
+) -> list[ClassifiedCell | None]:
     return [
         classify_cell(
             cell_at(_cell_row(payload.values, row), index),
             _text_cell(payload, row, index),
             date_text,
         )
-        for row in range(1, payload.row_count)
+        for row in range(first_data_row, payload.row_count)
     ]
 
 

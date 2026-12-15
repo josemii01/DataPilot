@@ -57,6 +57,7 @@ def sales_payload() -> dict[str, Any]:
         "text": text,
         "rowCount": len(values),
         "columnCount": len(SALES_HEADER),
+        "hasHeader": True,
     }
 
 
@@ -115,6 +116,7 @@ def make_summary(
         text=tuple(tuple(row) for row in payload["text"]),
         row_count=payload["rowCount"],
         column_count=payload["columnCount"],
+        has_header=payload["hasHeader"],
     )
     date_text = PandasDateText()
     return build_summary(
@@ -123,6 +125,7 @@ def make_summary(
         compare_periods(sheet, granularity, None, date_text),
         detect_anomalies(sheet, DEFAULT_ANOMALY_THRESHOLDS, date_text),
         sheet.row_count,
+        sheet.has_header,
     )
 
 

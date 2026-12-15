@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "../../../src/taskpane/components/App";
+import ChatSection from "../../../src/taskpane/components/ChatSection";
 import type { AskQuestionPort } from "../../../src/taskpane/hooks/useChat";
 import { ChatRequestError } from "../../../src/services/chatRequestError";
 import type { ComparePeriodsOptions } from "../../../src/services/comparePeriods";
@@ -91,9 +92,7 @@ function renderApp(askQuestion: AskQuestionPort) {
     <App
       title="DataPilot"
       loadSheet={vi.fn(async () => payload)}
-      profileSheet={vi.fn(async () => profile)}
-      diagnoseQuality={vi.fn(async () => quality)}
-      detectAnomalies={vi.fn(async () => anomalies)}
+      analyzeSheet={vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }))}
       comparePeriods={vi.fn(async () => comparison)}
       explainInsights={vi.fn(async () => report)}
       askQuestion={askQuestion}
@@ -104,6 +103,49 @@ function renderApp(askQuestion: AskQuestionPort) {
 afterEach(cleanup);
 
 describe("ChatSection", () => {
+  // RF-03 / escenario 3: con la prop `disabled` activa (encabezado pendiente),
+  // el botón de enviar queda deshabilitado y el envío no procesa la pregunta.
+  it("deshabilita el botón de enviar cuando la prop disabled es true", () => {
+    const onAsk = vi.fn();
+    render(
+      <ChatSection
+        answer={null}
+        status="idle"
+        question="¿Cuántas unidades se vendieron?"
+        disabled
+        onQuestionChange={() => undefined}
+        onAsk={onAsk}
+        onRetry={() => undefined}
+      />
+    );
+
+    const send = screen.getByRole("button", { name: "Preguntar" });
+    expect(send).toBeDisabled();
+
+    const form = send.closest("form");
+    if (form === null) {
+      throw new Error("Se esperaba un formulario alrededor del botón Preguntar");
+    }
+    fireEvent.submit(form);
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
+  it("habilita el botón de enviar con la prop disabled a false", () => {
+    const onAsk = vi.fn();
+    render(
+      <ChatSection
+        answer={null}
+        status="idle"
+        question="¿Cuántas unidades se vendieron?"
+        onQuestionChange={() => undefined}
+        onAsk={onAsk}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "Preguntar" })).toBeEnabled();
+  });
+
   it("reenvía la granularidad elegida al reintentar la pregunta", async () => {
     const question = "¿Cuántas unidades se vendieron?";
     const askQuestion = vi
@@ -118,9 +160,7 @@ describe("ChatSection", () => {
     fireEvent.change(await screen.findByLabelText("Granularidad"), {
       target: { value: "year" },
     });
-    await waitFor(() =>
-      expect(screen.getByLabelText("Granularidad")).toHaveValue("year")
-    );
+    await waitFor(() => expect(screen.getByLabelText("Granularidad")).toHaveValue("year"));
 
     fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
       target: { value: question },
@@ -128,18 +168,28 @@ describe("ChatSection", () => {
     fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
 
     await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(1));
-    expect(askQuestion).toHaveBeenLastCalledWith(payload, question, {
-      granularity: "year",
-      intervals: null,
-    } satisfies ComparePeriodsOptions);
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      payload,
+      question,
+      {
+        granularity: "year",
+        intervals: null,
+      } satisfies ComparePeriodsOptions,
+      true
+    );
 
     fireEvent.click(await within(chat).findByRole("button", { name: "Reintentar" }));
 
     await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(2));
-    expect(askQuestion).toHaveBeenLastCalledWith(payload, question, {
-      granularity: "year",
-      intervals: null,
-    } satisfies ComparePeriodsOptions);
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      payload,
+      question,
+      {
+        granularity: "year",
+        intervals: null,
+      } satisfies ComparePeriodsOptions,
+      true
+    );
   });
 
   it("muestra la insignia de respuesta sin cifra determinista", async () => {

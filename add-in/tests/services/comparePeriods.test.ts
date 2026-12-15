@@ -186,15 +186,25 @@ describe("comparePeriods", () => {
       return comparison;
     });
 
-    const result = await comparePeriods(port, payload, { granularity: "month" });
+    const result = await comparePeriods(port, {
+      payload,
+      hasHeader: true,
+      options: { granularity: "month" },
+    });
 
     expect(port).toHaveBeenCalledTimes(1);
-    expect(requests[0]).toEqual({ ...payload, granularity: "month", intervals: null });
+    expect(requests[0]).toEqual({
+      ...payload,
+      hasHeader: true,
+      granularity: "month",
+      intervals: null,
+    });
     expect(Object.keys(requests[0]).sort()).toEqual([
       "address",
       "columnCount",
       "formulas",
       "granularity",
+      "hasHeader",
       "intervals",
       "rowCount",
       "sheetName",
@@ -213,7 +223,11 @@ describe("comparePeriods", () => {
       return comparison;
     });
 
-    await comparePeriods(port, makePayload(), { granularity: "quarter", intervals });
+    await comparePeriods(port, {
+      payload: makePayload(),
+      hasHeader: true,
+      options: { granularity: "quarter", intervals },
+    });
 
     expect(requests[0].granularity).toBe("quarter");
     expect(requests[0].intervals).toEqual(intervals);
@@ -223,7 +237,11 @@ describe("comparePeriods", () => {
     const comparison = makeComparison();
     const port = vi.fn(async () => comparison);
 
-    const result = await comparePeriods(port, makePayload(), { granularity: "month" });
+    const result = await comparePeriods(port, {
+      payload: makePayload(),
+      hasHeader: true,
+      options: { granularity: "month" },
+    });
 
     expect(result).toBe(comparison);
     expect(Object.keys(result).sort()).toEqual([
@@ -257,9 +275,13 @@ describe("comparePeriods", () => {
     first.percentageChange = null;
     const port = vi.fn(async () => comparison);
 
-    await expect(comparePeriods(port, makePayload(), { granularity: "month" })).resolves.toBe(
-      comparison
-    );
+    await expect(
+      comparePeriods(port, {
+        payload: makePayload(),
+        hasHeader: true,
+        options: { granularity: "month" },
+      })
+    ).resolves.toBe(comparison);
   });
 
   it("acepta comparaciones vacías con las columnas a nulo", async () => {
@@ -269,9 +291,13 @@ describe("comparePeriods", () => {
     comparison.measureColumn = null;
     const port = vi.fn(async () => comparison);
 
-    await expect(comparePeriods(port, makePayload(), { granularity: "year" })).resolves.toBe(
-      comparison
-    );
+    await expect(
+      comparePeriods(port, {
+        payload: makePayload(),
+        hasHeader: true,
+        options: { granularity: "year" },
+      })
+    ).resolves.toBe(comparison);
   });
 
   it.each(invalidComparisons)("lanza backend-unreachable con %s", async (_label, mutate) => {
@@ -280,7 +306,11 @@ describe("comparePeriods", () => {
     const port = vi.fn(async () => comparison);
 
     const error = await capturePeriodsError(
-      comparePeriods(port, makePayload(), { granularity: "month" })
+      comparePeriods(port, {
+        payload: makePayload(),
+        hasHeader: true,
+        options: { granularity: "month" },
+      })
     );
 
     expect(error.kind).toBe("backend-unreachable");
@@ -295,7 +325,11 @@ describe("comparePeriods", () => {
     });
 
     const error = await capturePeriodsError(
-      comparePeriods(port, makePayload(), { granularity: "month" })
+      comparePeriods(port, {
+        payload: makePayload(),
+        hasHeader: true,
+        options: { granularity: "month" },
+      })
     );
 
     expect(error.kind).toBe("backend-unreachable");
@@ -308,9 +342,13 @@ describe("comparePeriods", () => {
       throw original;
     });
 
-    await expect(comparePeriods(port, makePayload(), { granularity: "month" })).rejects.toBe(
-      original
-    );
+    await expect(
+      comparePeriods(port, {
+        payload: makePayload(),
+        hasHeader: true,
+        options: { granularity: "month" },
+      })
+    ).rejects.toBe(original);
   });
 });
 

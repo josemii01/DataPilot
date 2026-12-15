@@ -65,23 +65,25 @@ export const officeJsFindActiveSheet: FindActiveSheet = async (): Promise<SheetP
       const keptRowCount = rowsWithinLimit(usedRowCount, columnCount);
       // Una hoja enorme no se carga entera: se lee la cabecera de la tabla y
       // el panel avisa de que el análisis usa solo esa parte.
-      const source =
-        keptRowCount < usedRowCount
-          ? usedRange.getAbsoluteResizedRange(keptRowCount, columnCount)
-          : usedRange;
-      source.load(["values", "text", "formulas"]);
+      const truncated = keptRowCount < usedRowCount;
+      const source = truncated
+        ? usedRange.getAbsoluteResizedRange(keptRowCount, columnCount)
+        : usedRange;
+      source.load(
+        truncated ? ["address", "values", "text", "formulas"] : ["values", "text", "formulas"]
+      );
       await context.sync();
 
       const payload: SheetPayload = {
         sheetName: sheet.name,
-        address: usedRange.address,
+        address: truncated ? source.address : usedRange.address,
         values: asValueGrid(source.values),
         formulas: asStringGrid(source.formulas),
         text: asStringGrid(source.text),
         rowCount: keptRowCount,
         columnCount,
       };
-      if (keptRowCount < usedRowCount) {
+      if (truncated) {
         payload.truncation = {
           usedRowCount,
           maxRows: MAX_SHEET_ROWS,

@@ -1,0 +1,114 @@
+import * as React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import AnomaliesSection from "../../../src/taskpane/components/AnomaliesSection";
+import type { SheetPayload } from "../../../src/shared/sheetPayload";
+import type { SheetAnomalies } from "../../../src/shared/sheetAnomalies";
+
+function makePayload(): SheetPayload {
+  return {
+    sheetName: "Ventas",
+    address: "A1:C4",
+    values: [
+      ["fecha", "unidades", "total"],
+      ["2026-01-03", 3, 46.5],
+      ["2026-01-10", 10, 200],
+      ["2026-01-17", 4, 60],
+    ],
+    formulas: [
+      ["", "", ""],
+      ["", "", ""],
+      ["", "", ""],
+      ["", "", ""],
+    ],
+    text: [
+      ["fecha", "unidades", "total"],
+      ["2026-01-03", "3", "46.5"],
+      ["2026-01-10", "10", "200"],
+      ["2026-01-17", "4", "60"],
+    ],
+    rowCount: 4,
+    columnCount: 3,
+  };
+}
+
+function makeAnomalies(anomalyCount: number): SheetAnomalies {
+  return {
+    sheetName: "Ventas",
+    address: "A1:C4",
+    anomalies: Array.from({ length: anomalyCount }, (_, anomalyIndex) => ({
+      column: "unidades",
+      row: anomalyIndex + 2,
+      value: 500 + anomalyIndex,
+      method: "iqr",
+      deviation: 490,
+      reason: `El valor ${500 + anomalyIndex} se aleja 490 de la mediana 10.`,
+    })),
+  };
+}
+
+function renderAnomalies(anomalies: SheetAnomalies | null) {
+  return render(
+    <AnomaliesSection
+      payload={makePayload()}
+      anomalies={anomalies}
+      status="ready"
+      onRetry={vi.fn()}
+    />
+  );
+}
+
+describe("AnomaliesSection", () => {
+  afterEach(cleanup);
+
+  // RF-02 / escenario 4: con más de 100 hallazgos, la tabla muestra los
+  // primeros 100 y añade un texto «y N más».
+  it("muestra como mucho 100 anomalías y añade «y N más»", async () => {
+    renderAnomalies(makeAnomalies(300));
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    await waitFor(() => expect(within(section).getAllByRole("row")).toHaveLength(101));
+    expect(within(section).getByText("y 200 más")).toBeTruthy();
+  });
+
+  // CB-02: con exactamente 100 hallazgos se muestran todos sin «y N más».
+  it("muestra 100 anomalías sin el texto «y N más»", async () => {
+    renderAnomalies(makeAnomalies(100));
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    await waitFor(() => expect(within(section).getAllByRole("row")).toHaveLength(101));
+    expect(within(section).queryByText(/^y \d+ más$/)).toBeNull();
+  });
+
+  it("avisa cuando la hoja no tiene anomalías potenciales", () => {
+    renderAnomalies({ sheetName: "Ventas", address: "A1:C4", anomalies: [] });
+
+    expect(screen.getByText("La hoja no tiene anomalías potenciales.")).toBeTruthy();
+  });
+
+  // Regresión (revisión PR 35, punto 1): con el estado `invalid-request`
+  // (HTTP 422 de /analyze) la sección muestra «Petición no válida», no el
+  // aviso de motor caído ni el botón de reintento.
+  it("muestra «Petición no válida» sin reintento con el estado invalid-request", async () => {
+    render(
+      <AnomaliesSection
+        payload={makePayload()}
+        anomalies={null}
+        status="invalid-request"
+        onRetry={vi.fn()}
+      />
+    );
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    expect(within(section).getByText("Petición no válida")).toBeTruthy();
+    expect(within(section).queryByText("Motor local no disponible")).toBeNull();
+    expect(within(section).queryByRole("button", { name: "Reintentar" })).toBeNull();
+  });
+});

@@ -52,6 +52,8 @@ _CAUSAL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _SIGNED_EVIDENCE_SUFFIXES = (".percentage-change", ".absolute-change")
+# Formas en prosa de afirmar que la evidencia vale cero.
+_ZERO_SYNONYMS = ("no hay", "ninguna", "cero")
 
 # Palabras de dirección en español, ya normalizadas (sin acentos).
 _DIRECTION_UP = (
@@ -1071,7 +1073,8 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
         return False
     figure_number = figure.number
     shown_number = _as_number(shown)
-    for token in _number_tokens(text):
+    tokens = _number_tokens(text)
+    for token in tokens:
         number = _as_number(token)
         if number is None:
             continue
@@ -1089,6 +1092,12 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
             return True
         if token == shown:
             return True
+    # Un sinónimo de cero solo vale si el texto no trae ninguna cifra: «No hay
+    # 12 celdas vacías» contradice la evidencia 0 y se rechaza.
+    if not tokens and figure_number == 0.0 and any(
+        _mentions(normalized, keyword) for keyword in _ZERO_SYNONYMS
+    ):
+        return True
     return False
 
 

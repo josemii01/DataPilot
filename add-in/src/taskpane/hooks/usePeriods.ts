@@ -2,6 +2,7 @@ import * as React from "react";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
 import type { ComparePeriodsOptions } from "../../services/comparePeriods";
+import { PeriodsRequestError } from "../../services/periodsRequestError";
 import type { PeriodsStatus } from "../components/PeriodsSection";
 
 export type ComparePeriodsPort = (
@@ -35,9 +36,13 @@ export function usePeriods(comparePeriods: ComparePeriodsPort, onChanged: () => 
         if (current !== run.current) return;
         setComparison(result);
         setStatus("ready");
-      } catch {
+      } catch (error) {
         if (current !== run.current) return;
-        setStatus("backend-unreachable");
+        setStatus(
+          error instanceof PeriodsRequestError && error.kind === "invalid-request"
+            ? "invalid-request"
+            : "backend-unreachable"
+        );
       }
     },
     [comparePeriods, onChanged]

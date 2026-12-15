@@ -4,11 +4,11 @@ import type { ChartRecommendation, ChartType } from "../../src/services/recommen
 import { CHART_PRIORITY, PIE_MAX_CATEGORIES, recommendCharts } from "../../src/services/recommendCharts";
 import { BAR_MODERATE_MAX, BAR_MODERATE_MIN } from "../../src/services/recommendCharts";
 
-function numericColumn(name: string): ColumnProfile {
+function numericColumn(name: string, uniqueCount = 4): ColumnProfile {
   return {
     name,
     type: "numeric",
-    uniqueCount: 4,
+    uniqueCount,
     uniqueSample: [],
     statistics: { mean: 0, median: 0, min: 0, max: 0, std: null },
   };
@@ -59,7 +59,7 @@ describe("recommendCharts", () => {
     expect(recommendation.applicable).toEqual([
       { type: "line", xColumn: 0, yColumn: 3 },
       { type: "bar", categoryColumn: 1, measureColumn: 3 },
-      { type: "pie", categoryColumn: 1 },
+      { type: "pie", categoryColumn: 1, measureColumn: 3 },
       { type: "histogram", valueColumn: 3 },
       { type: "scatter", xColumn: 3, yColumn: 4 },
     ]);
@@ -148,7 +148,7 @@ describe("recommendCharts", () => {
       // RF-11: entre las categóricas de cardinalidad moderada gana la de menos
       // valores únicos, «producto» (6), no la primera que aparece.
       { type: "bar", categoryColumn: 3, measureColumn: 1 },
-      { type: "pie", categoryColumn: 3 },
+      { type: "pie", categoryColumn: 3, measureColumn: 1 },
       { type: "histogram", valueColumn: 1 },
       { type: "scatter", xColumn: 1, yColumn: 4 },
     ]);
@@ -210,6 +210,28 @@ describe("recommendCharts", () => {
     // CB-01: con el perfil caído la sección no se monta; sin columnas no hay gráfico.
     const perfilSinColumnas = recommendCharts(makeProfile([]));
     expect(perfilSinColumnas).toEqual({ applicable: [], recommended: null });
+  });
+
+  it("elige medida moderada frente a id en línea, histograma, dispersión y circular", () => {
+    // Escenario 3: una columna numérica con casi tantos valores únicos como
+    // filas no sirve de medida; gana la de cardinalidad moderada.
+    const profile = makeProfile([
+      temporalColumn("fecha"),
+      numericColumn("id", 500),
+      numericColumn("unidades"),
+      categoricalColumn("producto", 4),
+    ]);
+
+    const recommendation = recommendCharts(profile);
+    const planOf = (type: ChartType) =>
+      recommendation.applicable.find((plan) => plan.type === type);
+
+    expect(planOf("line")).toEqual({ type: "line", xColumn: 0, yColumn: 2 });
+    expect(planOf("histogram")).toEqual({ type: "histogram", valueColumn: 2 });
+    expect(planOf("pie")).toEqual({ type: "pie", categoryColumn: 3, measureColumn: 2 });
+    // En dispersión la medida es la segunda columna; la primera puede ser la
+    // numérica que no sirve de medida.
+    expect(planOf("scatter")).toEqual({ type: "scatter", xColumn: 1, yColumn: 2 });
   });
 
   it("recalcula la recomendación al releer la hoja", () => {

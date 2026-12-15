@@ -3,7 +3,12 @@ import { QUALITY_ISSUE_TYPES } from "../shared/sheetQuality";
 import type { QualityIssue, QualityIssueType, SheetQuality } from "../shared/sheetQuality";
 import { QualityRequestError } from "./qualityRequestError";
 
-export type DiagnoseQuality = (payload: SheetPayload) => Promise<SheetQuality>;
+export type DiagnoseQualityRequest = {
+  payload: SheetPayload;
+  hasHeader: boolean;
+};
+
+export type DiagnoseQuality = (request: DiagnoseQualityRequest) => Promise<SheetQuality>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -40,7 +45,7 @@ function isQualitySummary(value: unknown): boolean {
   return QUALITY_ISSUE_TYPES.every((type) => isNonNegativeInteger(value[type]));
 }
 
-function isSheetQuality(value: unknown): value is SheetQuality {
+export function isSheetQuality(value: unknown): value is SheetQuality {
   if (!isRecord(value)) {
     return false;
   }
@@ -55,11 +60,11 @@ function isSheetQuality(value: unknown): value is SheetQuality {
 
 export async function diagnoseQuality(
   port: DiagnoseQuality,
-  payload: SheetPayload
+  request: DiagnoseQualityRequest
 ): Promise<SheetQuality> {
   let quality: SheetQuality;
   try {
-    quality = await port(payload);
+    quality = await port(request);
   } catch (error) {
     if (error instanceof QualityRequestError) {
       throw error;

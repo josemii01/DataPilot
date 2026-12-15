@@ -1,6 +1,7 @@
 {
   "sheetName": "Ventas",
   "address": "A1:C13",
+  "hasHeader": true,
   "values": [
     [
       "fecha",

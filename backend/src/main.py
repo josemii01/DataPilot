@@ -41,6 +41,7 @@ from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 from src.infrastructure.ollama_explainer import OllamaExplainer
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
 from src.infrastructure.pandas_date_text import PandasDateText
+from src.presentation.analyze_router import create_analyze_router
 from src.presentation.anomalies_router import create_anomalies_router
 from src.presentation.chat_router import create_chat_router
 from src.presentation.insights_router import create_insights_router
@@ -58,8 +59,17 @@ Value = TypeVar("Value")
 
 # Las rutas síncronas corren en hilos distintos: comprobar y mover una entrada,
 # o insertar y desalojar, debe hacerse como una sola operación. El cálculo queda
-# fuera del bloqueo para no frenar los análisis largos.
+# fuera del bloqueo para no frenar los análisis largos; cada clave tiene su
+# propio candado de cálculo para que las peticiones sobre otras claves no se
+# esperen entre sí.
 _CACHE_LOCK = Lock()
+# El candado se identifica por caché y clave: dos cachés distintas pueden
+# compartir el mismo valor de clave (el resumen y la comparación usan la
+# misma tupla) y no deben esperarse entre sí ni bloquearse en anidamiento.
+_COMPUTE_LOCKS: dict[tuple[int, object], Lock] = {}
+# Usuarios activos de cada candado para retirarlo cuando nadie lo espera ni lo
+# usa; sin esto el diccionario crecería con cada clave única.
+_COMPUTE_LOCK_USERS: dict[tuple[int, object], int] = {}
 
 
 @dataclass(frozen=True)
@@ -74,8 +84,10 @@ def _sheet_fingerprint(payload: SheetPayload) -> int:
     """Huella de la rejilla: compara por hash y no guarda las filas en la caché.
 
     Deja fuera las fórmulas porque solo `/quality` las recibe: la hoja es la
-    misma si coinciden nombre, dirección, valores, texto y dimensiones, y así
-    el informe reutiliza el análisis que pidió el panel.
+    misma si coinciden nombre, dirección, valores, texto, dimensiones y la
+    decisión de encabezado, y así el informe reutiliza el análisis que pidió
+    el panel. `has_header` entra en la huella porque cambia los nombres de
+    columna y el rango de filas de datos.
     """
     return hash(
         (
@@ -85,6 +97,7 @@ def _sheet_fingerprint(payload: SheetPayload) -> int:
             payload.text,
             payload.row_count,
             payload.column_count,
+            payload.has_header,
         )
     )
 
@@ -100,14 +113,39 @@ def _keep(cache: OrderedDict[Key, Value], key: Key, value: Value) -> None:
 def _reuse_or_compute(
     cache: OrderedDict[Key, Value], key: Key, compute: Callable[[], Value]
 ) -> Value:
-    """Devuelve lo guardado para la clave y, si no está, lo calcula y lo guarda."""
+    """Devuelve lo guardado para la clave y, si no está, lo calcula y lo guarda.
+
+    El cálculo se serializa con un candado por clave: varias peticiones con la
+    misma clave esperan al primer cálculo y leen la caché después, mientras que
+    claves distintas se calculan en paralelo.
+    """
+    lock_key = (id(cache), key)
     with _CACHE_LOCK:
         if key in cache:
             cache.move_to_end(key)
             return cache[key]
-    value = compute()
-    _keep(cache, key, value)
-    return value
+        key_lock = _COMPUTE_LOCKS.get(lock_key)
+        if key_lock is None:
+            key_lock = Lock()
+            _COMPUTE_LOCKS[lock_key] = key_lock
+        _COMPUTE_LOCK_USERS[lock_key] = _COMPUTE_LOCK_USERS.get(lock_key, 0) + 1
+    try:
+        with key_lock:
+            with _CACHE_LOCK:
+                if key in cache:
+                    cache.move_to_end(key)
+                    return cache[key]
+            value = compute()
+            _keep(cache, key, value)
+            return value
+    finally:
+        with _CACHE_LOCK:
+            users = _COMPUTE_LOCK_USERS.get(lock_key, 0) - 1
+            if users <= 0:
+                _COMPUTE_LOCK_USERS.pop(lock_key, None)
+                _COMPUTE_LOCKS.pop(lock_key, None)
+            else:
+                _COMPUTE_LOCK_USERS[lock_key] = users
 
 
 def create_app(explainer: Explain | None = None) -> FastAPI:
@@ -132,48 +170,75 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         tuple[int, PeriodGranularity, PeriodIntervals | None], InsightSummary
     ] = OrderedDict()
 
-    def profile(payload: SheetPayload) -> SheetProfile:
+    def profile(payload: SheetPayload, fingerprint: int | None = None) -> SheetProfile:
+        key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
         return _reuse_or_compute(
             profiles,
-            _sheet_fingerprint(payload),
+            key,
             lambda: profile_sheet(payload, date_text, column_statistics),
         )
 
-    def quality(payload: SheetPayload) -> SheetQuality:
+    def quality(payload: SheetPayload, fingerprint: int | None = None) -> SheetQuality:
         """Reutiliza la calidad ya diagnosticada si no aporta menos información.
 
         El panel solo manda las fórmulas a `/quality`, así que una petición sin
         ellas reutiliza el diagnóstico completo; con fórmulas y sin ese
         diagnóstico previo se calcula de nuevo para no perder incidencias.
         """
-        key = _sheet_fingerprint(payload)
+        key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
         reads_formulas = bool(payload.formulas)
+        lock_key = (id(qualities), key)
         with _CACHE_LOCK:
             cached = qualities.get(key)
             if cached is not None and (cached.reads_formulas or not reads_formulas):
                 qualities.move_to_end(key)
                 return cached.quality
-        diagnosed = diagnose_quality(payload, date_text)
-        _keep(qualities, key, _CachedQuality(diagnosed, reads_formulas))
-        return diagnosed
+            key_lock = _COMPUTE_LOCKS.get(lock_key)
+            if key_lock is None:
+                key_lock = Lock()
+                _COMPUTE_LOCKS[lock_key] = key_lock
+            _COMPUTE_LOCK_USERS[lock_key] = _COMPUTE_LOCK_USERS.get(lock_key, 0) + 1
+        try:
+            with key_lock:
+                with _CACHE_LOCK:
+                    cached = qualities.get(key)
+                    if cached is not None and (cached.reads_formulas or not reads_formulas):
+                        qualities.move_to_end(key)
+                        return cached.quality
+                diagnosed = diagnose_quality(payload, date_text)
+                _keep(qualities, key, _CachedQuality(diagnosed, reads_formulas))
+                return diagnosed
+        finally:
+            with _CACHE_LOCK:
+                users = _COMPUTE_LOCK_USERS.get(lock_key, 0) - 1
+                if users <= 0:
+                    _COMPUTE_LOCK_USERS.pop(lock_key, None)
+                    _COMPUTE_LOCKS.pop(lock_key, None)
+                else:
+                    _COMPUTE_LOCK_USERS[lock_key] = users
 
     def compare(
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
+        fingerprint: int | None = None,
     ) -> SheetPeriodComparison:
+        key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
         return _reuse_or_compute(
             comparisons,
-            (_sheet_fingerprint(payload), granularity, intervals),
+            (key, granularity, intervals),
             lambda: compare_periods(payload, granularity, intervals, date_text),
         )
 
     def detect(
-        payload: SheetPayload, thresholds: AnomalyThresholds
+        payload: SheetPayload,
+        thresholds: AnomalyThresholds,
+        fingerprint: int | None = None,
     ) -> SheetAnomalies:
+        key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
         return _reuse_or_compute(
             anomalies,
-            (_sheet_fingerprint(payload), thresholds),
+            (key, thresholds),
             lambda: detect_anomalies(payload, thresholds, date_text),
         )
 
@@ -235,6 +300,15 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         allow_origins=list(settings.cors_origins),
         allow_methods=["POST"],
         allow_headers=["Content-Type"],
+    )
+    app.include_router(
+        create_analyze_router(
+            profile,
+            quality,
+            detect,
+            compare,
+            lambda payload: _sheet_fingerprint(payload),
+        )
     )
     app.include_router(create_profile_router(profile))
     app.include_router(create_quality_router(quality))

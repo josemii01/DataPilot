@@ -9,6 +9,12 @@ import type {
 } from "../shared/sheetAnomalies";
 import { AnomaliesRequestError } from "./anomaliesRequestError";
 
+export type DetectAnomaliesInput = {
+  payload: SheetPayload;
+  hasHeader: boolean;
+  overrides?: AnomalyThresholdOverrides;
+};
+
 export type DetectAnomalies = (request: DetectAnomaliesRequest) => Promise<SheetAnomalies>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -37,7 +43,7 @@ function isAnomaly(value: unknown): value is Anomaly {
   );
 }
 
-function isSheetAnomalies(value: unknown): value is SheetAnomalies {
+export function isSheetAnomalies(value: unknown): value is SheetAnomalies {
   if (!isRecord(value)) {
     return false;
   }
@@ -51,9 +57,10 @@ function isSheetAnomalies(value: unknown): value is SheetAnomalies {
 
 function buildRequest(
   payload: SheetPayload,
+  hasHeader: boolean,
   overrides?: AnomalyThresholdOverrides
 ): DetectAnomaliesRequest {
-  const request: DetectAnomaliesRequest = { ...payload };
+  const request: DetectAnomaliesRequest = { ...payload, hasHeader };
   if (overrides?.iqrFactor !== undefined) {
     request.iqrFactor = overrides.iqrFactor;
   }
@@ -74,12 +81,11 @@ function buildRequest(
 
 export async function detectAnomalies(
   port: DetectAnomalies,
-  payload: SheetPayload,
-  overrides?: AnomalyThresholdOverrides
+  input: DetectAnomaliesInput
 ): Promise<SheetAnomalies> {
   let anomalies: SheetAnomalies;
   try {
-    anomalies = await port(buildRequest(payload, overrides));
+    anomalies = await port(buildRequest(input.payload, input.hasHeader, input.overrides));
   } catch (error) {
     if (error instanceof AnomaliesRequestError) {
       throw error;
