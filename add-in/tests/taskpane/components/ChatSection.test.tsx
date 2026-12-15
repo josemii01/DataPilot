@@ -92,9 +92,7 @@ function renderApp(askQuestion: AskQuestionPort) {
     <App
       title="DataPilot"
       loadSheet={vi.fn(async () => payload)}
-      profileSheet={vi.fn(async () => profile)}
-      diagnoseQuality={vi.fn(async () => quality)}
-      detectAnomalies={vi.fn(async () => anomalies)}
+      analyzeSheet={vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }))}
       comparePeriods={vi.fn(async () => comparison)}
       explainInsights={vi.fn(async () => report)}
       askQuestion={askQuestion}

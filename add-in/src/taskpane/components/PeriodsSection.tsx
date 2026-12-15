@@ -30,13 +30,19 @@ import type {
 } from "../../shared/sheetPeriods";
 import { formatNumber } from "./formatNumber";
 
-export type PeriodsStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+export type PeriodsStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
 
 interface PeriodsSectionProps {
   payload: SheetPayload;
   hasHeader?: boolean;
   comparison: SheetPeriodComparison | null;
   status: PeriodsStatus;
+  initialPeriods?: SheetPeriodComparison | null;
   onCompare: (options: ComparePeriodsOptions) => void;
   onRetry: () => void;
 }
@@ -103,13 +109,17 @@ function emptyReason(comparison: SheetPeriodComparison): string {
 
 const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProps) => {
   const styles = useStyles();
-  const { payload, hasHeader, comparison, status, onCompare, onRetry } = props;
+  const { payload, hasHeader, comparison, status, initialPeriods, onCompare, onRetry } = props;
   const [granularity, setGranularity] = React.useState<PeriodGranularity>("month");
   const [currentStart, setCurrentStart] = React.useState("");
   const [currentEnd, setCurrentEnd] = React.useState("");
   const [previousStart, setPreviousStart] = React.useState("");
   const [previousEnd, setPreviousEnd] = React.useState("");
   const requestedIntervalsRef = React.useRef<PeriodIntervals | null>(null);
+  // `undefined` significa análisis pendiente: no se pide /periods al montar ni
+  // por cambios de hoja o encabezado; solo un cambio manual de granularidad o
+  // intervalos lo hace. `null` es «sin periodos» y `object` son los de /analyze.
+  const previousGranularityRef = React.useRef(granularity);
   // El callback puede llegar con identidad nueva en cada render del padre; la
   // petición solo se repite cuando cambian la hoja o la granularidad.
   const onCompareRef = React.useRef(onCompare);
@@ -127,8 +137,20 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   }, [payload]);
 
   React.useEffect(() => {
+    const granularityChanged = granularity !== previousGranularityRef.current;
+    previousGranularityRef.current = granularity;
+    if (initialPeriods === undefined && !granularityChanged) {
+      return;
+    }
+    if (initialPeriods != null && !granularityChanged) {
+      return;
+    }
     onCompareRef.current({ granularity, intervals: requestedIntervalsRef.current });
-  }, [granularity, payload, hasHeader]);
+  }, [granularity, payload, hasHeader, initialPeriods]);
+
+  // Los periodos iniciales de /analyze no dependen del estado de una petición
+  // previa a /periods: si llegaron con datos, se muestran igualmente.
+  const displayedComparison = comparison ?? initialPeriods ?? null;
 
   const intervals: PeriodIntervals | null =
     currentStart !== "" && currentEnd !== "" && previousStart !== "" && previousEnd !== ""
@@ -235,14 +257,23 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
         </Card>
       ) : null}
 
-      {comparison !== null ? (
+      {status === "invalid-request" ? (
+        <Card>
+          <Badge appearance="filled" color="warning">
+            Petición no válida
+          </Badge>
+          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
+        </Card>
+      ) : null}
+
+      {displayedComparison !== null ? (
         <>
           <Text className={styles.note}>
-            Fecha: {comparison.dateColumn ?? "sin columna temporal"} · Medida:{" "}
-            {comparison.measureColumn ?? "sin columna numérica"}
+            Fecha: {displayedComparison.dateColumn ?? "sin columna temporal"} · Medida:{" "}
+            {displayedComparison.measureColumn ?? "sin columna numérica"}
           </Text>
-          {comparison.comparisons.length === 0 ? (
-            <Text className={styles.note}>{emptyReason(comparison)}</Text>
+          {displayedComparison.comparisons.length === 0 ? (
+            <Text className={styles.note}>{emptyReason(displayedComparison)}</Text>
           ) : (
             <div className={styles.tableWrapper}>
               <Table size="extra-small" aria-label="Comparaciones de periodos de la hoja">
@@ -260,7 +291,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {comparison.comparisons.map((item: PeriodComparison) => (
+                  {displayedComparison.comparisons.map((item: PeriodComparison) => (
                     <TableRow key={item.kind}>
                       <TableCellLayout>{COMPARISON_KIND_LABELS[item.kind]}</TableCellLayout>
                       <TableCellLayout>{item.current.period}</TableCellLayout>

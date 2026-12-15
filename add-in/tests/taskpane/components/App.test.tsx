@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import App from "../../../src/taskpane/components/App";
-import type { ComparePeriodsInput } from "../../../src/services/comparePeriods";
 import type { SheetAnomalies } from "../../../src/shared/sheetAnomalies";
 import type { ChatAnswer } from "../../../src/shared/chat";
 import type { InsightsReport } from "../../../src/shared/sheetInsights";
@@ -11,6 +10,7 @@ import type { SheetPayload } from "../../../src/shared/sheetPayload";
 import type { SheetPeriodComparison } from "../../../src/shared/sheetPeriods";
 import type { SheetProfile } from "../../../src/shared/sheetProfile";
 import type { SheetQuality } from "../../../src/shared/sheetQuality";
+import { AnalyzeRequestError } from "../../../src/services/analyzeRequestError";
 
 type AppProps = React.ComponentProps<typeof App>;
 
@@ -86,12 +86,50 @@ const anomalies: SheetAnomalies = {
   anomalies: [],
 };
 
+function qualityWithIssues(issueCount: number): SheetQuality {
+  return {
+    sheetName: "Ventas",
+    address: "A1:C4",
+    summary: {
+      "empty-cell": issueCount,
+      "duplicate-row": 0,
+      "excel-error": 0,
+      "wrong-type": 0,
+      "inconsistent-category": 0,
+    },
+    issues: Array.from({ length: issueCount }, (_, issueIndex) => ({
+      type: "empty-cell",
+      column: "unidades",
+      row: issueIndex + 2,
+      reason: `La celda B${issueIndex + 2} está vacía.`,
+    })),
+  };
+}
+
 const comparison: SheetPeriodComparison = {
   sheetName: "Ventas",
   address: "A1:C4",
   dateColumn: "fecha",
   measureColumn: "unidades",
   comparisons: [],
+};
+
+// Comparación con filas, como la que /analyze devuelve para la hoja de
+// ventas: sirve para comprobar que el panel pinta los periodos recibidos.
+const periodsFromAnalyze: SheetPeriodComparison = {
+  sheetName: "Ventas",
+  address: "A1:C4",
+  dateColumn: "fecha",
+  measureColumn: "unidades",
+  comparisons: [
+    {
+      kind: "latest",
+      current: { period: "2026-03", value: 14, rows: 2 },
+      previous: { period: "2026-02", value: 6, rows: 1 },
+      absoluteChange: 8,
+      percentageChange: 133.33,
+    },
+  ],
 };
 
 const report: InsightsReport = {
@@ -116,26 +154,27 @@ const answer: ChatAnswer = {
 
 interface AppOverrides {
   payload?: SheetPayload;
+  analyzeSheet?: AppProps["analyzeSheet"];
   explainInsights?: AppProps["explainInsights"];
   comparePeriods?: AppProps["comparePeriods"];
 }
 
 function renderApp(overrides: AppOverrides = {}) {
+  const analyzeSheet =
+    overrides.analyzeSheet ?? vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }));
   const explainInsights = overrides.explainInsights ?? vi.fn(async () => report);
   const comparePeriods = overrides.comparePeriods ?? vi.fn(async () => comparison);
   render(
     <App
       title="DataPilot"
       loadSheet={vi.fn(async () => overrides.payload ?? makeAmbiguousPayload())}
-      profileSheet={vi.fn(async () => profile)}
-      diagnoseQuality={vi.fn(async () => quality)}
-      detectAnomalies={vi.fn(async () => anomalies)}
+      analyzeSheet={analyzeSheet}
       comparePeriods={comparePeriods}
       explainInsights={explainInsights}
       askQuestion={vi.fn(async () => answer)}
     />
   );
-  return { explainInsights, comparePeriods };
+  return { analyzeSheet, explainInsights, comparePeriods };
 }
 
 afterEach(cleanup);
@@ -223,30 +262,200 @@ describe("App", () => {
     expect(explainInsights).toHaveBeenLastCalledWith(makeAmbiguousPayload(), periodsOptions, true);
   });
 
-  // RF-01 / escenario 1 en la integración completa: la comparación ya pintada
-  // con `hasHeader=false` se recalcula al confirmar «Sí, es encabezado».
-  it("relanza la comparación de periodos con el encabezado confirmado", async () => {
+  // RF-01 / escenario 1 en la integración completa: con encabezado ambiguo no
+  // se pide /periods antes de responder; al confirmarlo, /analyze devuelve los
+  // periodos y se pintan sin llamar a /periods.
+  it("no pide periodos con el encabezado pendiente y pinta los del análisis al confirmarlo", async () => {
     const payload = makeAmbiguousPayload();
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: periodsFromAnalyze,
+    }));
     const comparePeriods = vi.fn(async () => comparison);
-    renderApp({ payload, comparePeriods });
+    renderApp({ payload, analyzeSheet, comparePeriods });
 
-    await screen.findByRole("region", { name: "Comparación de periodos de la hoja activa" });
-    await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(1));
-    const firstRequest: ComparePeriodsInput = {
-      payload,
-      hasHeader: false,
-      options: { granularity: "month", intervals: null },
-    };
-    expect(comparePeriods).toHaveBeenLastCalledWith(firstRequest);
+    const periodsSection = await screen.findByRole("region", {
+      name: "Comparación de periodos de la hoja activa",
+    });
+    expect(comparePeriods).not.toHaveBeenCalled();
+    expect(analyzeSheet).not.toHaveBeenCalled();
+    expect(within(periodsSection).queryByText("2026-03")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Sí, es encabezado" }));
 
-    await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(2));
-    const secondRequest: ComparePeriodsInput = {
-      payload,
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(1));
+    expect(analyzeSheet).toHaveBeenLastCalledWith({ payload, hasHeader: true });
+    await waitFor(() => expect(within(periodsSection).getByText("2026-03")).toBeTruthy());
+    expect(comparePeriods).not.toHaveBeenCalled();
+  });
+
+  // RF-01 / escenario 1 en el panel: con encabezado cierto, el análisis
+  // agrupado se pide una sola vez con la rejilla y el `hasHeader` resuelto.
+  it("pide perfil, calidad y anomalías con una sola llamada de análisis", async () => {
+    const analyzeSheet = vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }));
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await screen.findByRole("region", { name: "Perfil de la hoja activa" });
+
+    expect(analyzeSheet).toHaveBeenCalledTimes(1);
+    expect(analyzeSheet).toHaveBeenCalledWith({
+      payload: makeCertainPayload(),
       hasHeader: true,
-      options: { granularity: "month", intervals: null },
-    };
-    expect(comparePeriods).toHaveBeenLastCalledWith(secondRequest);
+    });
+    expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(0);
+  });
+
+  // CB-01: si el análisis agrupado falla, el panel muestra «Motor local no
+  // disponible» con reintentar, y reintentar vuelve a pedir el análisis.
+  it("ofrece reintentar el análisis cuando el motor no responde", async () => {
+    const analyzeSheet = vi.fn(async () => {
+      throw new Error("timeout");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await waitFor(() =>
+      expect(screen.queryAllByText("Motor local no disponible").length).toBeGreaterThan(0)
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Reintentar" })[0]!);
+
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(2));
+  });
+
+  // Regresión (revisión PR 35, punto 1): un HTTP 422 de /analyze llega como
+  // `AnalyzeRequestError("invalid-request")`; perfil, calidad y anomalías
+  // muestran «Petición no válida» sin el aviso de motor caído ni reintento.
+  it("muestra «Petición no válida» sin reintento cuando /analyze rechaza con invalid-request", async () => {
+    const analyzeSheet = vi.fn(async () => {
+      throw new AnalyzeRequestError("invalid-request");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await waitFor(() =>
+      expect(screen.queryAllByText("Petición no válida")).toHaveLength(3)
+    );
+
+    expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Reintentar" })).toHaveLength(0);
+  });
+
+  // Regresión (revisión PR 35, punto 1): un error de motor caído sigue
+  // mostrando «Motor local no disponible» con su botón de reintento.
+  it("mantiene «Motor local no disponible» y el reintento con backend-unreachable", async () => {
+    const analyzeSheet = vi.fn(async () => {
+      throw new AnalyzeRequestError("backend-unreachable");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await waitFor(() =>
+      expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(3)
+    );
+    expect(screen.queryAllByText("Petición no válida")).toHaveLength(0);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Reintentar" })[0]!);
+
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(2));
+  });
+
+  // RF-02 / escenario 3: con más de 100 incidencias de calidad, la tabla
+  // muestra las primeras 100 y un texto «y N más».
+  it("muestra como mucho 100 incidencias de calidad y añade «y N más»", async () => {
+    renderApp({
+      payload: makeCertainPayload(),
+      analyzeSheet: vi.fn(async () => ({
+        profile,
+        quality: qualityWithIssues(105),
+        anomalies,
+        periods: comparison,
+      })),
+    });
+
+    const qualitySection = await screen.findByRole("region", {
+      name: "Diagnóstico de calidad de la hoja",
+    });
+    await waitFor(() => expect(within(qualitySection).getAllByRole("row")).toHaveLength(101));
+    expect(within(qualitySection).getByText("y 5 más")).toBeTruthy();
+  });
+
+  // CB-02: con exactamente 100 incidencias, se muestran todas sin «y N más».
+  it("muestra 100 incidencias de calidad sin el texto «y N más»", async () => {
+    renderApp({
+      payload: makeCertainPayload(),
+      analyzeSheet: vi.fn(async () => ({
+        profile,
+        quality: qualityWithIssues(100),
+        anomalies,
+        periods: comparison,
+      })),
+    });
+
+    const qualitySection = await screen.findByRole("region", {
+      name: "Diagnóstico de calidad de la hoja",
+    });
+    await waitFor(() => expect(within(qualitySection).getAllByRole("row")).toHaveLength(101));
+    expect(within(qualitySection).queryByText(/^y \d+ más$/)).toBeNull();
+  });
+
+  // Ronda 5 / RF-01: los periodos llegan de /analyze y el panel los usa sin
+  // invocar POST /periods al montar.
+  it("usa los periodos de /analyze y no pide /periods al montar", async () => {
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: periodsFromAnalyze,
+    }));
+    const comparePeriods = vi.fn(async () => comparison);
+    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods });
+
+    await screen.findByRole("region", { name: "Perfil de la hoja activa" });
+    expect(analyzeSheet).toHaveBeenCalledTimes(1);
+
+    const periodsSection = await screen.findByRole("region", {
+      name: "Comparación de periodos de la hoja activa",
+    });
+    await waitFor(() =>
+      expect(within(periodsSection).getByText("2026-03")).toBeTruthy()
+    );
+    expect(comparePeriods).not.toHaveBeenCalled();
+  });
+
+  // Regresión: el cambio manual de granularidad pide /periods; si el motor no
+  // responde, el aviso aparece en la sección pero los periodos iniciales del
+  // análisis siguen pintados.
+  it("pide /periods al cambiar la granularidad y mantiene los del análisis si falla", async () => {
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: periodsFromAnalyze,
+    }));
+    const comparePeriods = vi.fn(async () => {
+      throw new Error("timeout");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods });
+
+    const periodsSection = await screen.findByRole("region", {
+      name: "Comparación de periodos de la hoja activa",
+    });
+    await waitFor(() => expect(within(periodsSection).getByText("2026-03")).toBeTruthy());
+    expect(comparePeriods).not.toHaveBeenCalled();
+
+    fireEvent.change(within(periodsSection).getByLabelText("Granularidad"), {
+      target: { value: "year" },
+    });
+
+    await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(1));
+    expect(comparePeriods).toHaveBeenLastCalledWith({
+      payload: makeCertainPayload(),
+      hasHeader: true,
+      options: { granularity: "year", intervals: null },
+    });
+    await waitFor(() =>
+      expect(within(periodsSection).getByText("Motor local no disponible")).toBeTruthy()
+    );
+    expect(within(periodsSection).getByText("2026-03")).toBeTruthy();
   });
 });

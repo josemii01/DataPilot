@@ -45,7 +45,7 @@ function isQualitySummary(value: unknown): boolean {
   return QUALITY_ISSUE_TYPES.every((type) => isNonNegativeInteger(value[type]));
 }
 
-function isSheetQuality(value: unknown): value is SheetQuality {
+export function isSheetQuality(value: unknown): value is SheetQuality {
   if (!isRecord(value)) {
     return false;
   }

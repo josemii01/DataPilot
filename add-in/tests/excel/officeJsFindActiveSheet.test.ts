@@ -12,6 +12,7 @@ type FakeExcelOptions = {
   syncError?: Error;
   rowCount?: number;
   columnCount?: number;
+  resizedAddress?: string;
 };
 
 function makeFakeExcel(options: FakeExcelOptions = {}) {
@@ -51,6 +52,7 @@ function makeFakeExcel(options: FakeExcelOptions = {}) {
 
   const source = {
     load: vi.fn(),
+    address: options.resizedAddress ?? "'Datos'!A1:B3",
     values,
     text: usedRange.text,
     formulas: usedRange.formulas,
@@ -133,7 +135,11 @@ describe("officeJsFindActiveSheet", () => {
   });
 
   it("recorta una hoja por encima del tope de filas y avisa con la dimensión usada", async () => {
-    const fake = makeFakeExcel({ rowCount: MAX_SHEET_ROWS + 1, columnCount: 1 });
+    const fake = makeFakeExcel({
+      rowCount: MAX_SHEET_ROWS + 1,
+      columnCount: 1,
+      resizedAddress: "'Datos'!A1:A50000",
+    });
     vi.stubGlobal("Excel", fake.excel);
     const resized = vi.fn(() => fake.source);
     fake.usedRange.getAbsoluteResizedRange = resized;
@@ -141,6 +147,8 @@ describe("officeJsFindActiveSheet", () => {
     const payload = await officeJsFindActiveSheet();
 
     expect(resized).toHaveBeenCalledWith(MAX_SHEET_ROWS, 1);
+    expect(fake.source.load).toHaveBeenCalledWith(["address", "values", "text", "formulas"]);
+    expect(payload.address).toBe("'Datos'!A1:A50000");
     expect(payload.rowCount).toBe(MAX_SHEET_ROWS);
     expect(payload.truncation).toEqual({
       usedRowCount: MAX_SHEET_ROWS + 1,
@@ -150,7 +158,11 @@ describe("officeJsFindActiveSheet", () => {
   });
 
   it("recorta por celdas cuando pocas columnas grandes superan el tope de celdas", async () => {
-    const fake = makeFakeExcel({ rowCount: MAX_SHEET_ROWS, columnCount: 100 });
+    const fake = makeFakeExcel({
+      rowCount: MAX_SHEET_ROWS,
+      columnCount: 100,
+      resizedAddress: "'Datos'!A1:CV5000",
+    });
     vi.stubGlobal("Excel", fake.excel);
     const resized = vi.fn(() => fake.source);
     fake.usedRange.getAbsoluteResizedRange = resized;
@@ -159,6 +171,8 @@ describe("officeJsFindActiveSheet", () => {
 
     // 500.000 celdas / 100 columnas = 5.000 filas conservadas.
     expect(resized).toHaveBeenCalledWith(5_000, 100);
+    // La dirección describe el rango leído, no el usedRange completo.
+    expect(payload.address).toBe("'Datos'!A1:CV5000");
     expect(payload.rowCount).toBe(5_000);
     expect(payload.truncation).toEqual({
       usedRowCount: MAX_SHEET_ROWS,

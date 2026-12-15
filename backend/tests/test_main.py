@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import threading
+import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -9,9 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 import src.main as main_module
-from src.main import SUMMARY_CACHE_SIZE, create_app
+from src.main import SUMMARY_CACHE_SIZE, _reuse_or_compute, create_app
 from src.application.summarize_sheet import summarize_sheet
-from tests.conftest import sales_payload
+from src.domain.anomaly_rules import DEFAULT_ANOMALY_THRESHOLDS
+from src.domain.period_comparison import PeriodGranularity
+from tests.conftest import UnavailableExplain, sales_payload
 
 
 @pytest.fixture
@@ -227,3 +232,298 @@ def test_the_cache_key_uses_the_grid_fingerprint(counting_summarize: list[Any]) 
     _post_insights(client, dict(payload))
 
     assert len(counting_summarize) == 1
+
+
+def test_reuse_or_compute_serializes_per_key() -> None:
+    # RF-03 / escenario 5: con la caché fría, 12 hilos con la misma clave
+    # computan una sola vez; los 11 restantes esperan y leen la caché.
+    cache: OrderedDict[str, str] = OrderedDict()
+    computed: list[str] = []
+    first_started = threading.Event()
+    release = threading.Event()
+    errors: list[BaseException] = []
+
+    def compute() -> str:
+        computed.append("calculado")
+        first_started.set()
+        release.wait(5)
+        return "valor"
+
+    results: list[str] = []
+
+    def worker() -> None:
+        try:
+            results.append(_reuse_or_compute(cache, "hoja", compute))
+        except BaseException as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=worker) for _ in range(12)]
+    for thread in threads:
+        thread.start()
+    assert first_started.wait(5)
+    release.set()
+    for thread in threads:
+        thread.join(5)
+
+    assert errors == []
+    assert all(not thread.is_alive() for thread in threads)
+    assert computed == ["calculado"]
+    assert results == ["valor"] * 12
+
+
+def test_reuse_or_compute_does_not_block_distinct_keys() -> None:
+    # CB-04 / RNF-03: el candado es por clave; una clave lenta no retiene a
+    # otra que llega después.
+    cache: OrderedDict[str, str] = OrderedDict()
+    computed: list[str] = []
+    release_slow = threading.Event()
+
+    def slow() -> str:
+        computed.append("lenta")
+        release_slow.wait(5)
+        return "lenta"
+
+    def fast() -> str:
+        computed.append("rápida")
+        return "rápida"
+
+    slow_thread = threading.Thread(
+        target=lambda: _reuse_or_compute(cache, "lenta", slow)
+    )
+    slow_thread.start()
+    deadline = time.monotonic() + 5
+    while "lenta" not in computed and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert "lenta" in computed
+
+    started_at = time.monotonic()
+    value = _reuse_or_compute(cache, "rápida", fast)
+    elapsed = time.monotonic() - started_at
+
+    release_slow.set()
+    slow_thread.join(5)
+
+    assert not slow_thread.is_alive()
+    assert computed == ["lenta", "rápida"]
+    assert value == "rápida"
+    # La lenta espera hasta 5 s dentro de compute: si la rápida devolviera
+    # tras ese plazo, es que se bloqueó con la otra clave.
+    assert elapsed < 2.0
+
+
+def test_compute_locks_do_not_grow_with_each_distinct_key() -> None:
+    # Regresión: los candados de cálculo se retiran cuando nadie los espera ni
+    # los usa; antes el diccionario crecía con cada clave única.
+    cache: OrderedDict[str, str] = OrderedDict()
+    locks_before = dict(main_module._COMPUTE_LOCKS)
+
+    for index in range(24):
+        value = _reuse_or_compute(cache, f"clave-{index}", lambda: "valor")
+        assert value == "valor"
+
+    assert main_module._COMPUTE_LOCKS == locks_before
+    assert main_module._COMPUTE_LOCK_USERS == {}
+
+
+def test_twelve_parallel_requests_compute_once_and_retire_the_locks() -> None:
+    # Regresión sobre el retiro de candados: con caché fría, 12 peticiones con
+    # la misma clave calculan una sola vez, una clave distinta no espera al
+    # cálculo lento de la primera y al terminar no queda ningún candado.
+    cache: OrderedDict[str, str] = OrderedDict()
+    computed: list[str] = []
+    first_started = threading.Event()
+    release = threading.Event()
+    errors: list[BaseException] = []
+
+    def compute() -> str:
+        computed.append("calculado")
+        first_started.set()
+        release.wait(5)
+        return "valor"
+
+    results: list[str] = []
+
+    def worker() -> None:
+        try:
+            results.append(_reuse_or_compute(cache, "hoja", compute))
+        except BaseException as error:  # noqa: BLE001
+            errors.append(error)
+
+    threads = [threading.Thread(target=worker) for _ in range(12)]
+    for thread in threads:
+        thread.start()
+    assert first_started.wait(5)
+
+    started_at = time.monotonic()
+    fast = _reuse_or_compute(cache, "rápida", lambda: "rápida")
+    elapsed = time.monotonic() - started_at
+
+    release.set()
+    for thread in threads:
+        thread.join(5)
+
+    assert errors == []
+    assert all(not thread.is_alive() for thread in threads)
+    assert computed == ["calculado"]
+    assert results == ["valor"] * 12
+    assert fast == "rápida"
+    # La clave rápida no se bloquea con el cálculo lento de la otra clave.
+    assert elapsed < 2.0
+    assert main_module._COMPUTE_LOCKS == {}
+    assert main_module._COMPUTE_LOCK_USERS == {}
+
+
+@pytest.fixture
+def counting_slow_profile(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Cuenta los perfiles calculados y alarga el cálculo para forzar solape."""
+    calls: list[str] = []
+    real = main_module.profile_sheet
+
+    def counted(payload: Any, *args: Any) -> Any:
+        calls.append(payload.sheet_name)
+        time.sleep(0.05)
+        return real(payload, *args)
+
+    monkeypatch.setattr(main_module, "profile_sheet", counted)
+    return calls
+
+
+def test_twelve_parallel_cold_requests_profile_the_sheet_once(
+    counting_slow_profile: list[str],
+) -> None:
+    # RF-03 / escenario 5 sobre la ruta HTTP: 12 peticiones paralelas de
+    # /profile con la caché fría calculan el perfil una sola vez.
+    client = TestClient(create_app())
+    payload = sales_payload()
+
+    def request(_: int) -> int:
+        return client.post("/profile", json=payload).status_code
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        statuses = list(pool.map(request, range(12)))
+
+    assert statuses == [200] * 12
+    assert counting_slow_profile == ["Ventas"]
+
+
+def test_analyze_computes_the_fingerprint_once_and_reuses_it(
+    monkeypatch: pytest.MonkeyPatch,
+    counting_analyses: dict[str, int],
+) -> None:
+    # Ronda 5 / RNF-01: dentro de POST /analyze la huella de la rejilla se
+    # calcula una sola vez y los cuatro casos de uso la reciben como clave de
+    # caché: ninguno la recalcula.
+    fingerprints: list[int] = []
+    real_fingerprint = main_module._sheet_fingerprint
+
+    def counted_fingerprint(payload: Any) -> int:
+        fingerprint = real_fingerprint(payload)
+        fingerprints.append(fingerprint)
+        return fingerprint
+
+    kept_keys: list[Any] = []
+    real_keep = main_module._keep
+
+    def counted_keep(cache: Any, key: Any, value: Any) -> None:
+        kept_keys.append(key)
+        real_keep(cache, key, value)
+
+    monkeypatch.setattr(main_module, "_sheet_fingerprint", counted_fingerprint)
+    monkeypatch.setattr(main_module, "_keep", counted_keep)
+
+    client = TestClient(create_app())
+    response = client.post("/analyze", json=sales_payload())
+
+    assert response.status_code == 200, response.text
+    assert len(fingerprints) == 1
+    fingerprint = fingerprints[0]
+    # Las cuatro cachés guardan su análisis bajo la misma huella: perfil y
+    # calidad por la huella sola, anomalías y periodos con su configuración.
+    assert kept_keys == [
+        fingerprint,
+        fingerprint,
+        (fingerprint, DEFAULT_ANOMALY_THRESHOLDS),
+        (fingerprint, PeriodGranularity.MONTH, None),
+    ]
+    assert counting_analyses == {"profile": 1, "quality": 1, "compare": 1, "detect": 1}
+
+
+@pytest.fixture
+def counting_slow_quality(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    """Cuenta los recálculos de los cuatro análisis y alarga la calidad para forzar solape."""
+    counts = {"profile": 0, "quality": 0, "compare": 0, "detect": 0}
+
+    def counted(name: str, real: Any, delay: float) -> Any:
+        def wrapper(*args: Any) -> Any:
+            counts[name] += 1
+            if delay > 0:
+                time.sleep(delay)
+            return real(*args)
+
+        return wrapper
+
+    monkeypatch.setattr(
+        main_module, "profile_sheet", counted("profile", main_module.profile_sheet, 0.0)
+    )
+    monkeypatch.setattr(
+        main_module,
+        "diagnose_quality",
+        counted("quality", main_module.diagnose_quality, 0.05),
+    )
+    monkeypatch.setattr(
+        main_module, "compare_periods", counted("compare", main_module.compare_periods, 0.0)
+    )
+    monkeypatch.setattr(
+        main_module, "detect_anomalies", counted("detect", main_module.detect_anomalies, 0.0)
+    )
+    return counts
+
+
+def test_twelve_parallel_cold_analyze_requests_compute_each_analysis_once(
+    counting_slow_quality: dict[str, int],
+) -> None:
+    # Regresión: con la caché fría, 12 peticiones paralelas a /analyze con la
+    # misma hoja calculan perfil, calidad, anomalías y periodos una sola vez;
+    # las que llegan después esperan el primer cálculo y leen la caché. Al
+    # terminar no queda ningún candado de cálculo.
+    locks_before = dict(main_module._COMPUTE_LOCKS)
+    client = TestClient(create_app())
+    payload = sales_payload()
+
+    def request(_: int) -> int:
+        return client.post("/analyze", json=payload).status_code
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        statuses = list(pool.map(request, range(12)))
+
+    assert statuses == [200] * 12
+    assert counting_slow_quality == {
+        "profile": 1,
+        "quality": 1,
+        "compare": 1,
+        "detect": 1,
+    }
+    assert main_module._COMPUTE_LOCKS == locks_before
+    assert main_module._COMPUTE_LOCK_USERS == {}
+
+
+def test_quality_read_without_formulas_is_recomputed_and_then_reused(
+    counting_analyses: dict[str, int],
+) -> None:
+    # Regla reads_formulas: una calidad calculada sin fórmulas no sirve para
+    # una petición que las trae (se recalcula para no perder incidencias);
+    # una calculada con fórmulas reutiliza el diagnóstico en las siguientes
+    # peticiones, traigan fórmulas o no.
+    client = TestClient(create_app(UnavailableExplain()))
+    payload = sales_payload()
+    without_formulas = {field: value for field, value in payload.items() if field != "formulas"}
+
+    assert _post_insights(client, without_formulas)["sheetName"] == "Ventas"
+    assert counting_analyses["quality"] == 1
+
+    assert client.post("/quality", json=payload).status_code == 200
+    assert counting_analyses["quality"] == 2
+
+    assert client.post("/quality", json=payload).status_code == 200
+    assert _post_insights(client, without_formulas)["sheetName"] == "Ventas"
+    assert counting_analyses["quality"] == 2

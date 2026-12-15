@@ -25,10 +25,9 @@ import type { QualityIssueType, SheetQuality } from "../../shared/sheetQuality";
 import { detectHeader } from "../../services/detectHeader";
 import type { HeaderState } from "../../services/detectHeader";
 import { findSheetTable } from "../../services/findSheetTable";
+import type { AnalyzeSheet } from "../../services/analyzeSheet";
 import type { ComparePeriodsInput, ComparePeriodsOptions } from "../../services/comparePeriods";
-import type { DiagnoseQuality } from "../../services/diagnoseQuality";
-import type { DetectAnomaliesInput } from "../../services/detectAnomalies";
-import type { ProfileSheet } from "../../services/profileSheet";
+import { AnalyzeRequestError } from "../../services/analyzeRequestError";
 import { SheetReadError } from "../../services/sheetReadError";
 import PeriodsSection from "./PeriodsSection";
 import type { PeriodsStatus } from "./PeriodsSection";
@@ -49,9 +48,7 @@ import type { ChatStatus } from "./ChatSection";
 interface AppProps {
   title: string;
   loadSheet: () => Promise<SheetPayload>;
-  profileSheet: ProfileSheet;
-  diagnoseQuality: DiagnoseQuality;
-  detectAnomalies: (input: DetectAnomaliesInput) => Promise<SheetAnomalies>;
+  analyzeSheet: AnalyzeSheet;
   comparePeriods: (input: ComparePeriodsInput) => Promise<SheetPeriodComparison>;
   explainInsights: (
     payload: SheetPayload,
@@ -68,9 +65,26 @@ interface AppProps {
 
 type HeaderAnswer = "header" | "data" | null;
 
-type ProfileStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+type ProfileStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
 
-type QualityStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+type QualityStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
+
+export const MAX_ISSUES_SHOWN = 100;
+
+const DEFAULT_PERIODS_OPTIONS: ComparePeriodsOptions = {
+  granularity: "month",
+  intervals: null,
+};
 
 const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
   numeric: "Numérica",
@@ -197,9 +211,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const {
     title,
     loadSheet,
-    profileSheet,
-    diagnoseQuality,
-    detectAnomalies,
+    analyzeSheet,
     comparePeriods,
     explainInsights,
     askQuestion,
@@ -215,6 +227,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [qualityStatus, setQualityStatus] = React.useState<QualityStatus>("idle");
   const [anomalies, setAnomalies] = React.useState<SheetAnomalies | null>(null);
   const [anomaliesStatus, setAnomaliesStatus] = React.useState<AnomaliesStatus>("idle");
+  const [initialPeriods, setInitialPeriods] = React.useState<SheetPeriodComparison | null>(
+    null
+  );
   const headerState = React.useMemo<HeaderState>(
     () => (payload ? detectHeader(payload) : "none"),
     [payload]
@@ -248,53 +263,44 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   }, [clearInsights, clearChat]);
   const periods = usePeriods(comparePeriodsWithHeader, handlePeriodsChanged);
   const { clear: clearPeriods, request: requestPeriods } = periods;
-  const periodsOptions = periods.options;
+  // Sin una comparación manual, informe y chat usan la misma granularidad por
+  // defecto (mes) con la que /analyze calcula los periodos iniciales.
+  const periodsOptions = periods.options ?? DEFAULT_PERIODS_OPTIONS;
 
-  const requestProfile = React.useCallback(
+  const requestAnalyze = React.useCallback(
     async (nextPayload: SheetPayload, hasHeader: boolean) => {
       setProfileStatus("requesting");
       setProfile(null);
-      try {
-        setProfile(await profileSheet({ payload: nextPayload, hasHeader }));
-        setProfileStatus("ready");
-      } catch {
-        setProfileStatus("backend-unreachable");
-      }
-    },
-    [profileSheet]
-  );
-
-  const requestQuality = React.useCallback(
-    async (nextPayload: SheetPayload, hasHeader: boolean) => {
       setQualityStatus("requesting");
       setQuality(null);
-      try {
-        setQuality(await diagnoseQuality({ payload: nextPayload, hasHeader }));
-        setQualityStatus("ready");
-      } catch {
-        setQualityStatus("backend-unreachable");
-      }
-    },
-    [diagnoseQuality]
-  );
-
-  const requestAnomalies = React.useCallback(
-    async (nextPayload: SheetPayload, hasHeader: boolean) => {
       setAnomaliesStatus("requesting");
       setAnomalies(null);
+      setInitialPeriods(null);
       try {
-        setAnomalies(await detectAnomalies({ payload: nextPayload, hasHeader }));
+        const result = await analyzeSheet({ payload: nextPayload, hasHeader });
+        setProfile(result.profile);
+        setQuality(result.quality);
+        setAnomalies(result.anomalies);
+        setInitialPeriods(result.periods);
+        setProfileStatus("ready");
+        setQualityStatus("ready");
         setAnomaliesStatus("ready");
-      } catch {
-        setAnomaliesStatus("backend-unreachable");
+      } catch (error) {
+        const nextStatus =
+          error instanceof AnalyzeRequestError && error.kind === "invalid-request"
+            ? "invalid-request"
+            : "backend-unreachable";
+        setProfileStatus(nextStatus);
+        setQualityStatus(nextStatus);
+        setAnomaliesStatus(nextStatus);
       }
     },
-    [detectAnomalies]
+    [analyzeSheet]
   );
 
   const askChatSection = React.useCallback(
     (question: string) => {
-      if (payload !== null) void askChat(payload, question, periodsOptions ?? undefined);
+      if (payload !== null) void askChat(payload, question, periodsOptions);
     },
     [payload, askChat, periodsOptions]
   );
@@ -320,6 +326,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     setQualityStatus("idle");
     setAnomalies(null);
     setAnomaliesStatus("idle");
+    setInitialPeriods(null);
     try {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
@@ -345,18 +352,14 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     // el valor anterior.
     clearInsights();
     clearChat();
-    void requestProfile(payload, hasHeader);
-    void requestQuality(payload, hasHeader);
-    void requestAnomalies(payload, hasHeader);
+    void requestAnalyze(payload, hasHeader);
   }, [
     status,
     payload,
     headerState,
     headerAnswer,
     headerPending,
-    requestProfile,
-    requestQuality,
-    requestAnomalies,
+    requestAnalyze,
     clearInsights,
     clearChat,
   ]);
@@ -446,10 +449,21 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 </Text>
                 <Button
                   appearance="primary"
-                  onClick={() => void requestProfile(payload, showsHeader)}
+                  onClick={() => void requestAnalyze(payload, showsHeader)}
                 >
                   Reintentar
                 </Button>
+              </Card>
+            ) : null}
+
+            {profileStatus === "invalid-request" ? (
+              <Card>
+                <Badge appearance="filled" color="warning">
+                  Petición no válida
+                </Badge>
+                <Text>
+                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+                </Text>
               </Card>
             ) : null}
 
@@ -489,10 +503,21 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 </Text>
                 <Button
                   appearance="primary"
-                  onClick={() => void requestQuality(payload, showsHeader)}
+                  onClick={() => void requestAnalyze(payload, showsHeader)}
                 >
                   Reintentar
                 </Button>
+              </Card>
+            ) : null}
+
+            {qualityStatus === "invalid-request" ? (
+              <Card>
+                <Badge appearance="filled" color="warning">
+                  Petición no válida
+                </Badge>
+                <Text>
+                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+                </Text>
               </Card>
             ) : null}
 
@@ -512,34 +537,46 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 {quality.issues.length === 0 ? (
                   <Text className={styles.note}>La hoja no tiene incidencias de calidad.</Text>
                 ) : (
-                  <div className={styles.tableWrapper}>
-                    <Table size="extra-small" aria-label="Incidencias de calidad de la hoja">
-                      <TableHeader>
-                        <TableRow>
-                          <TableHeaderCell>Tipo</TableHeaderCell>
-                          <TableHeaderCell>Columna</TableHeaderCell>
-                          <TableHeaderCell>Fila</TableHeaderCell>
-                          <TableHeaderCell>Motivo</TableHeaderCell>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {quality.issues.map((issue, issueIndex) => (
-                          <TableRow key={issueIndex}>
-                            <TableCell>
-                              <Badge appearance="tint" color={QUALITY_ISSUE_COLORS[issue.type]}>
-                                {QUALITY_ISSUE_LABELS[issue.type]}
-                              </Badge>
-                            </TableCell>
-                            <TableCellLayout>
-                              {issue.column === "" ? "—" : issue.column}
-                            </TableCellLayout>
-                            <TableCellLayout>{issue.row}</TableCellLayout>
-                            <TableCellLayout>{issue.reason}</TableCellLayout>
+                  <>
+                    <div className={styles.tableWrapper}>
+                      <Table size="extra-small" aria-label="Incidencias de calidad de la hoja">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHeaderCell>Tipo</TableHeaderCell>
+                            <TableHeaderCell>Columna</TableHeaderCell>
+                            <TableHeaderCell>Fila</TableHeaderCell>
+                            <TableHeaderCell>Motivo</TableHeaderCell>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
+                        </TableHeader>
+                        <TableBody>
+                          {quality.issues
+                            .slice(0, MAX_ISSUES_SHOWN)
+                            .map((issue, issueIndex) => (
+                              <TableRow key={issueIndex}>
+                                <TableCell>
+                                  <Badge
+                                    appearance="tint"
+                                    color={QUALITY_ISSUE_COLORS[issue.type]}
+                                  >
+                                    {QUALITY_ISSUE_LABELS[issue.type]}
+                                  </Badge>
+                                </TableCell>
+                                <TableCellLayout>
+                                  {issue.column === "" ? "—" : issue.column}
+                                </TableCellLayout>
+                                <TableCellLayout>{issue.row}</TableCellLayout>
+                                <TableCellLayout>{issue.reason}</TableCellLayout>
+                              </TableRow>
+                            ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    {quality.issues.length > MAX_ISSUES_SHOWN ? (
+                      <Text className={styles.note}>
+                        y {formatNumber(quality.issues.length - MAX_ISSUES_SHOWN)} más
+                      </Text>
+                    ) : null}
+                  </>
                 )}
               </section>
             ) : null}
@@ -548,7 +585,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               payload={payload}
               anomalies={anomalies}
               status={anomaliesStatus}
-              onRetry={() => void requestAnomalies(payload, showsHeader)}
+              onRetry={() => void requestAnalyze(payload, showsHeader)}
             />
 
             {payload ? (
@@ -557,6 +594,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 hasHeader={showsHeader}
                 comparison={periods.comparison}
                 status={periods.status}
+                initialPeriods={
+                  headerPending || profileStatus !== "ready" ? undefined : initialPeriods
+                }
                 onCompare={comparePeriodsSection}
                 onRetry={() => periods.retry(payload)}
               />
@@ -571,8 +611,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               report={insights.report}
               status={insights.status}
               disabled={headerPending}
-              onExplain={() => void insights.request(payload, periodsOptions ?? undefined)}
-              onRetry={() => void insights.request(payload, periodsOptions ?? undefined)}
+              onExplain={() => void insights.request(payload, periodsOptions)}
+              onRetry={() => void insights.request(payload, periodsOptions)}
             />
 
             <ChatSection
@@ -587,7 +627,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   askChatSection(question);
                 }
               }}
-              onRetry={() => chat.retry(payload, periodsOptions ?? undefined)}
+              onRetry={() => chat.retry(payload, periodsOptions)}
             />
 
             {isTrimmed ? (
