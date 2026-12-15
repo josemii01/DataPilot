@@ -19,7 +19,12 @@ import type { SheetPayload } from "../../shared/sheetPayload";
 import type { Anomaly, AnomalyMethod, SheetAnomalies } from "../../shared/sheetAnomalies";
 import { formatNumber } from "./formatNumber";
 
-export type AnomaliesStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+export type AnomaliesStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
 
 export const MAX_ISSUES_SHOWN = 100;
 
@@ -84,6 +89,15 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
           <Button appearance="primary" onClick={onRetry}>
             Reintentar
           </Button>
+        </Card>
+      ) : null}
+
+      {status === "invalid-request" ? (
+        <Card>
+          <Badge appearance="filled" color="warning">
+            Petición no válida
+          </Badge>
+          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
         </Card>
       ) : null}
 

@@ -10,6 +10,7 @@ import type { SheetPayload } from "../../../src/shared/sheetPayload";
 import type { SheetPeriodComparison } from "../../../src/shared/sheetPeriods";
 import type { SheetProfile } from "../../../src/shared/sheetProfile";
 import type { SheetQuality } from "../../../src/shared/sheetQuality";
+import { AnalyzeRequestError } from "../../../src/services/analyzeRequestError";
 
 type AppProps = React.ComponentProps<typeof App>;
 
@@ -317,6 +318,41 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.queryAllByText("Motor local no disponible").length).toBeGreaterThan(0)
     );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Reintentar" })[0]!);
+
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(2));
+  });
+
+  // Regresión (revisión PR 35, punto 1): un HTTP 422 de /analyze llega como
+  // `AnalyzeRequestError("invalid-request")`; perfil, calidad y anomalías
+  // muestran «Petición no válida» sin el aviso de motor caído ni reintento.
+  it("muestra «Petición no válida» sin reintento cuando /analyze rechaza con invalid-request", async () => {
+    const analyzeSheet = vi.fn(async () => {
+      throw new AnalyzeRequestError("invalid-request");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await waitFor(() =>
+      expect(screen.queryAllByText("Petición no válida")).toHaveLength(3)
+    );
+
+    expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Reintentar" })).toHaveLength(0);
+  });
+
+  // Regresión (revisión PR 35, punto 1): un error de motor caído sigue
+  // mostrando «Motor local no disponible» con su botón de reintento.
+  it("mantiene «Motor local no disponible» y el reintento con backend-unreachable", async () => {
+    const analyzeSheet = vi.fn(async () => {
+      throw new AnalyzeRequestError("backend-unreachable");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await waitFor(() =>
+      expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(3)
+    );
+    expect(screen.queryAllByText("Petición no válida")).toHaveLength(0);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Reintentar" })[0]!);
 

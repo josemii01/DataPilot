@@ -90,4 +90,25 @@ describe("AnomaliesSection", () => {
 
     expect(screen.getByText("La hoja no tiene anomalías potenciales.")).toBeTruthy();
   });
+
+  // Regresión (revisión PR 35, punto 1): con el estado `invalid-request`
+  // (HTTP 422 de /analyze) la sección muestra «Petición no válida», no el
+  // aviso de motor caído ni el botón de reintento.
+  it("muestra «Petición no válida» sin reintento con el estado invalid-request", async () => {
+    render(
+      <AnomaliesSection
+        payload={makePayload()}
+        anomalies={null}
+        status="invalid-request"
+        onRetry={vi.fn()}
+      />
+    );
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    expect(within(section).getByText("Petición no válida")).toBeTruthy();
+    expect(within(section).queryByText("Motor local no disponible")).toBeNull();
+    expect(within(section).queryByRole("button", { name: "Reintentar" })).toBeNull();
+  });
 });

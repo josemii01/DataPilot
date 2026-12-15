@@ -27,6 +27,7 @@ import type { HeaderState } from "../../services/detectHeader";
 import { findSheetTable } from "../../services/findSheetTable";
 import type { AnalyzeSheet } from "../../services/analyzeSheet";
 import type { ComparePeriodsInput, ComparePeriodsOptions } from "../../services/comparePeriods";
+import { AnalyzeRequestError } from "../../services/analyzeRequestError";
 import { SheetReadError } from "../../services/sheetReadError";
 import PeriodsSection from "./PeriodsSection";
 import type { PeriodsStatus } from "./PeriodsSection";
@@ -64,9 +65,19 @@ interface AppProps {
 
 type HeaderAnswer = "header" | "data" | null;
 
-type ProfileStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+type ProfileStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
 
-type QualityStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
+type QualityStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request";
 
 export const MAX_ISSUES_SHOWN = 100;
 
@@ -274,10 +285,14 @@ const App: React.FC<AppProps> = (props: AppProps) => {
         setProfileStatus("ready");
         setQualityStatus("ready");
         setAnomaliesStatus("ready");
-      } catch {
-        setProfileStatus("backend-unreachable");
-        setQualityStatus("backend-unreachable");
-        setAnomaliesStatus("backend-unreachable");
+      } catch (error) {
+        const nextStatus =
+          error instanceof AnalyzeRequestError && error.kind === "invalid-request"
+            ? "invalid-request"
+            : "backend-unreachable";
+        setProfileStatus(nextStatus);
+        setQualityStatus(nextStatus);
+        setAnomaliesStatus(nextStatus);
       }
     },
     [analyzeSheet]
@@ -441,6 +456,17 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </Card>
             ) : null}
 
+            {profileStatus === "invalid-request" ? (
+              <Card>
+                <Badge appearance="filled" color="warning">
+                  Petición no válida
+                </Badge>
+                <Text>
+                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+                </Text>
+              </Card>
+            ) : null}
+
             {profileStatus === "ready" && profile ? (
               <section className={styles.profile} aria-label="Perfil de la hoja activa">
                 {profile.columns.length === 0 ? (
@@ -481,6 +507,17 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 >
                   Reintentar
                 </Button>
+              </Card>
+            ) : null}
+
+            {qualityStatus === "invalid-request" ? (
+              <Card>
+                <Badge appearance="filled" color="warning">
+                  Petición no válida
+                </Badge>
+                <Text>
+                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+                </Text>
               </Card>
             ) : null}
 
