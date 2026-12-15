@@ -5,6 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import PeriodsSection from "../../../src/taskpane/components/PeriodsSection";
 import type { ComparePeriodsOptions } from "../../../src/services/comparePeriods";
 import type { SheetPayload } from "../../../src/shared/sheetPayload";
+import type { SheetPeriodComparison } from "../../../src/shared/sheetPeriods";
 
 function makePayload(sheetName = "Ventas"): SheetPayload {
   return {
@@ -27,6 +28,22 @@ function makePayload(sheetName = "Ventas"): SheetPayload {
     columnCount: 3,
   };
 }
+
+const initialComparison: SheetPeriodComparison = {
+  sheetName: "Ventas",
+  address: "A1:C4",
+  dateColumn: "fecha",
+  measureColumn: "unidades",
+  comparisons: [
+    {
+      kind: "latest",
+      current: { period: "2026-03", value: 14, rows: 2 },
+      previous: { period: "2026-02", value: 6, rows: 1 },
+      absoluteChange: 8,
+      percentageChange: 133.33,
+    },
+  ],
+};
 
 interface RepeatingParentProps {
   payload: SheetPayload;
@@ -144,5 +161,48 @@ describe("PeriodsSection", () => {
 
     expect(onCompare).toHaveBeenCalledTimes(2);
     expect(onCompare).toHaveBeenLastCalledWith({ granularity: "month", intervals: null });
+  });
+
+  // Ronda 5 / RF-01: los periodos iniciales llegan de /analyze; la sección los
+  // pinta sin invocar POST /periods al montar.
+  it("no pide periodos al montar cuando recibe periodos iniciales", () => {
+    const onCompare = vi.fn();
+    render(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="idle"
+        initialPeriods={initialComparison}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    expect(onCompare).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("table", { name: "Comparaciones de periodos de la hoja" })
+    ).toBeTruthy();
+    expect(screen.getByText("2026-03")).toBeTruthy();
+  });
+
+  // Ronda 5 / RF-01: con periodos iniciales, un cambio manual de granularidad
+  // sí vuelve a pedir la comparación.
+  it("pide periodos al cambiar la granularidad aunque tenga periodos iniciales", () => {
+    const onCompare = vi.fn();
+    render(
+      <PeriodsSection
+        payload={makePayload()}
+        comparison={null}
+        status="idle"
+        initialPeriods={initialComparison}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText("Granularidad"), { target: { value: "year" } });
+
+    expect(onCompare).toHaveBeenCalledTimes(1);
+    expect(onCompare).toHaveBeenCalledWith({ granularity: "year", intervals: null });
   });
 });

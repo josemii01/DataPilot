@@ -70,7 +70,7 @@ function isColumnName(value: unknown): boolean {
   return value === null || typeof value === "string";
 }
 
-function isSheetPeriodComparison(value: unknown): value is SheetPeriodComparison {
+export function isSheetPeriodComparison(value: unknown): value is SheetPeriodComparison {
   if (!isRecord(value)) {
     return false;
   }

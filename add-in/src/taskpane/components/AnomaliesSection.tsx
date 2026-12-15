@@ -21,6 +21,8 @@ import { formatNumber } from "./formatNumber";
 
 export type AnomaliesStatus = "idle" | "requesting" | "ready" | "backend-unreachable";
 
+export const MAX_ISSUES_SHOWN = 100;
+
 interface AnomaliesSectionProps {
   payload: SheetPayload;
   anomalies: SheetAnomalies | null;
@@ -89,38 +91,47 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
         anomalies.anomalies.length === 0 ? (
           <Text className={styles.note}>La hoja no tiene anomalías potenciales.</Text>
         ) : (
-          <div className={styles.tableWrapper}>
-            <Table size="extra-small" aria-label="Anomalías potenciales de la hoja">
-              <TableHeader>
-                <TableRow>
-                  <TableHeaderCell>Método</TableHeaderCell>
-                  <TableHeaderCell>Columna</TableHeaderCell>
-                  <TableHeaderCell>Fila</TableHeaderCell>
-                  <TableHeaderCell>Valor</TableHeaderCell>
-                  <TableHeaderCell>Desviación</TableHeaderCell>
-                  <TableHeaderCell>Motivo</TableHeaderCell>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {anomalies.anomalies.map((anomaly: Anomaly, anomalyIndex) => (
-                  <TableRow key={anomalyIndex}>
-                    <TableCell>
-                      <Badge appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
-                        {ANOMALY_METHOD_LABELS[anomaly.method]}
-                      </Badge>
-                    </TableCell>
-                    <TableCellLayout>
-                      {anomaly.column === "" ? "—" : anomaly.column}
-                    </TableCellLayout>
-                    <TableCellLayout>{anomaly.row}</TableCellLayout>
-                    <TableCellLayout>{formatNumber(anomaly.value)}</TableCellLayout>
-                    <TableCellLayout>{formatNumber(anomaly.deviation)}</TableCellLayout>
-                    <TableCellLayout>{anomaly.reason}</TableCellLayout>
+          <>
+            <div className={styles.tableWrapper}>
+              <Table size="extra-small" aria-label="Anomalías potenciales de la hoja">
+                <TableHeader>
+                  <TableRow>
+                    <TableHeaderCell>Método</TableHeaderCell>
+                    <TableHeaderCell>Columna</TableHeaderCell>
+                    <TableHeaderCell>Fila</TableHeaderCell>
+                    <TableHeaderCell>Valor</TableHeaderCell>
+                    <TableHeaderCell>Desviación</TableHeaderCell>
+                    <TableHeaderCell>Motivo</TableHeaderCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {anomalies.anomalies
+                    .slice(0, MAX_ISSUES_SHOWN)
+                    .map((anomaly: Anomaly, anomalyIndex) => (
+                      <TableRow key={anomalyIndex}>
+                        <TableCell>
+                          <Badge appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
+                            {ANOMALY_METHOD_LABELS[anomaly.method]}
+                          </Badge>
+                        </TableCell>
+                        <TableCellLayout>
+                          {anomaly.column === "" ? "—" : anomaly.column}
+                        </TableCellLayout>
+                        <TableCellLayout>{anomaly.row}</TableCellLayout>
+                        <TableCellLayout>{formatNumber(anomaly.value)}</TableCellLayout>
+                        <TableCellLayout>{formatNumber(anomaly.deviation)}</TableCellLayout>
+                        <TableCellLayout>{anomaly.reason}</TableCellLayout>
+                      </TableRow>
+                    ))}
+                </TableBody>
+              </Table>
+            </div>
+            {anomalies.anomalies.length > MAX_ISSUES_SHOWN ? (
+              <Text className={styles.note}>
+                y {formatNumber(anomalies.anomalies.length - MAX_ISSUES_SHOWN)} más
+              </Text>
+            ) : null}
+          </>
         )
       ) : null}
     </section>

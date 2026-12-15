@@ -81,7 +81,7 @@ function isColumnProfile(value: unknown): value is ColumnProfile {
   return isStatisticsOfType(type as ColumnType, statistics);
 }
 
-function isSheetProfile(value: unknown): value is SheetProfile {
+export function isSheetProfile(value: unknown): value is SheetProfile {
   if (!isRecord(value)) {
     return false;
   }

@@ -43,7 +43,7 @@ function isAnomaly(value: unknown): value is Anomaly {
   );
 }
 
-function isSheetAnomalies(value: unknown): value is SheetAnomalies {
+export function isSheetAnomalies(value: unknown): value is SheetAnomalies {
   if (!isRecord(value)) {
     return false;
   }

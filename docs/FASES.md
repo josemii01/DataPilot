@@ -18,7 +18,7 @@ Documento de trabajo para el producto mínimo viable. No hay calendario: cada fa
 ```text
 Excel (Add-in Task Pane)
   Office.js → payload { sheetName, address, values, formulas?, text, rowCount, columnCount, truncation? }
-       (formulas solo va a POST /quality; tope de 50.000 filas o 500.000 celdas con «Hoja recortada»)
+       (formulas van a POST /analyze y POST /quality; tope de 50.000 filas o 500.000 celdas con «Hoja recortada»)
        Los clientes HTTP añaden hasHeader al construir la petición.
        ↓ HTTPS + CORS
 FastAPI (Pydantic)
@@ -77,7 +77,7 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 | Issue | DP-02, DP-03 |
 | Entregable | Lectura automática de la hoja activa, sin backend |
 
-- Office.js: nombre de hoja, `usedRange`, `values`, `text`, `formulas` (solo para `POST /quality`), dirección, `rowCount`, `columnCount`. Lectura con tope de 50.000 filas o 500.000 celdas; si se supera, el payload lleva `truncation` y el panel muestra «Hoja recortada». Los clientes HTTP añaden `hasHeader` al construir la petición al backend.
+- Office.js: nombre de hoja, `usedRange`, `values`, `text`, `formulas` (para `POST /analyze` y `POST /quality`), dirección, `rowCount`, `columnCount`. Lectura con tope de 50.000 filas o 500.000 celdas; si se supera, el payload lleva `truncation` y el panel muestra «Hoja recortada». Los clientes HTTP añaden `hasHeader` al construir la petición al backend.
 - Confirmación del usuario si no hay certeza sobre la fila de encabezados.
 - Estados para hoja vacía o rango inválido.
 

@@ -52,6 +52,8 @@ _CAUSAL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _SIGNED_EVIDENCE_SUFFIXES = (".percentage-change", ".absolute-change")
+# Formas en prosa de afirmar que la evidencia vale cero.
+_ZERO_SYNONYMS = ("no hay", "ninguna", "cero")
 
 # Palabras de dirección en español, ya normalizadas (sin acentos).
 _DIRECTION_UP = (
@@ -1070,6 +1072,10 @@ def figure_in_text(text: str, figure: Evidence) -> bool:
             return True
         return False
     figure_number = figure.number
+    if figure_number == 0.0 and any(
+        _mentions(normalized, keyword) for keyword in _ZERO_SYNONYMS
+    ):
+        return True
     shown_number = _as_number(shown)
     for token in _number_tokens(text):
         number = _as_number(token)

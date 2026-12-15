@@ -86,12 +86,50 @@ const anomalies: SheetAnomalies = {
   anomalies: [],
 };
 
+function qualityWithIssues(issueCount: number): SheetQuality {
+  return {
+    sheetName: "Ventas",
+    address: "A1:C4",
+    summary: {
+      "empty-cell": issueCount,
+      "duplicate-row": 0,
+      "excel-error": 0,
+      "wrong-type": 0,
+      "inconsistent-category": 0,
+    },
+    issues: Array.from({ length: issueCount }, (_, issueIndex) => ({
+      type: "empty-cell",
+      column: "unidades",
+      row: issueIndex + 2,
+      reason: `La celda B${issueIndex + 2} está vacía.`,
+    })),
+  };
+}
+
 const comparison: SheetPeriodComparison = {
   sheetName: "Ventas",
   address: "A1:C4",
   dateColumn: "fecha",
   measureColumn: "unidades",
   comparisons: [],
+};
+
+// Comparación con filas, como la que /analyze devuelve para la hoja de
+// ventas: sirve para comprobar que el panel pinta los periodos recibidos.
+const periodsFromAnalyze: SheetPeriodComparison = {
+  sheetName: "Ventas",
+  address: "A1:C4",
+  dateColumn: "fecha",
+  measureColumn: "unidades",
+  comparisons: [
+    {
+      kind: "latest",
+      current: { period: "2026-03", value: 14, rows: 2 },
+      previous: { period: "2026-02", value: 6, rows: 1 },
+      absoluteChange: 8,
+      percentageChange: 133.33,
+    },
+  ],
 };
 
 const report: InsightsReport = {
@@ -116,26 +154,27 @@ const answer: ChatAnswer = {
 
 interface AppOverrides {
   payload?: SheetPayload;
+  analyzeSheet?: AppProps["analyzeSheet"];
   explainInsights?: AppProps["explainInsights"];
   comparePeriods?: AppProps["comparePeriods"];
 }
 
 function renderApp(overrides: AppOverrides = {}) {
+  const analyzeSheet =
+    overrides.analyzeSheet ?? vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }));
   const explainInsights = overrides.explainInsights ?? vi.fn(async () => report);
   const comparePeriods = overrides.comparePeriods ?? vi.fn(async () => comparison);
   render(
     <App
       title="DataPilot"
       loadSheet={vi.fn(async () => overrides.payload ?? makeAmbiguousPayload())}
-      profileSheet={vi.fn(async () => profile)}
-      diagnoseQuality={vi.fn(async () => quality)}
-      detectAnomalies={vi.fn(async () => anomalies)}
+      analyzeSheet={analyzeSheet}
       comparePeriods={comparePeriods}
       explainInsights={explainInsights}
       askQuestion={vi.fn(async () => answer)}
     />
   );
-  return { explainInsights, comparePeriods };
+  return { analyzeSheet, explainInsights, comparePeriods };
 }
 
 afterEach(cleanup);
@@ -248,5 +287,101 @@ describe("App", () => {
       options: { granularity: "month", intervals: null },
     };
     expect(comparePeriods).toHaveBeenLastCalledWith(secondRequest);
+  });
+
+  // RF-01 / escenario 1 en el panel: con encabezado cierto, el análisis
+  // agrupado se pide una sola vez con la rejilla y el `hasHeader` resuelto.
+  it("pide perfil, calidad y anomalías con una sola llamada de análisis", async () => {
+    const analyzeSheet = vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }));
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await screen.findByRole("region", { name: "Perfil de la hoja activa" });
+
+    expect(analyzeSheet).toHaveBeenCalledTimes(1);
+    expect(analyzeSheet).toHaveBeenCalledWith({
+      payload: makeCertainPayload(),
+      hasHeader: true,
+    });
+    expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(0);
+  });
+
+  // CB-01: si el análisis agrupado falla, el panel muestra «Motor local no
+  // disponible» con reintentar, y reintentar vuelve a pedir el análisis.
+  it("ofrece reintentar el análisis cuando el motor no responde", async () => {
+    const analyzeSheet = vi.fn(async () => {
+      throw new Error("timeout");
+    });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    await waitFor(() =>
+      expect(screen.queryAllByText("Motor local no disponible").length).toBeGreaterThan(0)
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Reintentar" })[0]!);
+
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(2));
+  });
+
+  // RF-02 / escenario 3: con más de 100 incidencias de calidad, la tabla
+  // muestra las primeras 100 y un texto «y N más».
+  it("muestra como mucho 100 incidencias de calidad y añade «y N más»", async () => {
+    renderApp({
+      payload: makeCertainPayload(),
+      analyzeSheet: vi.fn(async () => ({
+        profile,
+        quality: qualityWithIssues(105),
+        anomalies,
+        periods: comparison,
+      })),
+    });
+
+    const qualitySection = await screen.findByRole("region", {
+      name: "Diagnóstico de calidad de la hoja",
+    });
+    await waitFor(() => expect(within(qualitySection).getAllByRole("row")).toHaveLength(101));
+    expect(within(qualitySection).getByText("y 5 más")).toBeTruthy();
+  });
+
+  // CB-02: con exactamente 100 incidencias, se muestran todas sin «y N más».
+  it("muestra 100 incidencias de calidad sin el texto «y N más»", async () => {
+    renderApp({
+      payload: makeCertainPayload(),
+      analyzeSheet: vi.fn(async () => ({
+        profile,
+        quality: qualityWithIssues(100),
+        anomalies,
+        periods: comparison,
+      })),
+    });
+
+    const qualitySection = await screen.findByRole("region", {
+      name: "Diagnóstico de calidad de la hoja",
+    });
+    await waitFor(() => expect(within(qualitySection).getAllByRole("row")).toHaveLength(101));
+    expect(within(qualitySection).queryByText(/^y \d+ más$/)).toBeNull();
+  });
+
+  // Ronda 5 / RF-01: los periodos llegan de /analyze y el panel los usa sin
+  // invocar POST /periods al montar.
+  it("usa los periodos de /analyze y no pide /periods al montar", async () => {
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: periodsFromAnalyze,
+    }));
+    const comparePeriods = vi.fn(async () => comparison);
+    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods });
+
+    await screen.findByRole("region", { name: "Perfil de la hoja activa" });
+    expect(analyzeSheet).toHaveBeenCalledTimes(1);
+
+    const periodsSection = await screen.findByRole("region", {
+      name: "Comparación de periodos de la hoja activa",
+    });
+    await waitFor(() =>
+      expect(within(periodsSection).getByText("2026-03")).toBeTruthy()
+    );
+    expect(comparePeriods).not.toHaveBeenCalled();
   });
 });

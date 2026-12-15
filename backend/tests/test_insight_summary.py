@@ -769,6 +769,25 @@ def test_a_rounded_figure_is_still_recognized() -> None:
     assert figure_in_text("La media es 5.33.", figure)
 
 
+def test_figure_in_text_accepts_zero_synonyms(sales_summary: InsightSummary) -> None:
+    # RF-04 / escenarios 6 y 7: con la evidencia en 0, el modelo puede
+    # redactar «no hay», «cero», «ninguna» o el dígito 0; la cifra sigue
+    # siendo la de la evidencia.
+    empty_cells = find_evidence(sales_summary, "quality.empty-cell")
+    assert empty_cells is not None
+    assert empty_cells.number == 0.0
+
+    assert figure_in_text("No hay celdas vacías.", empty_cells)
+    assert figure_in_text("Hay cero celdas vacías.", empty_cells)
+    assert figure_in_text("Hay 0 celdas vacías.", empty_cells)
+    assert figure_in_text("Ninguna celda está vacía.", empty_cells)
+    assert figures_match_evidence(
+        "No hay celdas vacías.", ("quality.empty-cell",), sales_summary
+    )
+    # CB-03: la evidencia es 0 y el texto trae otra cifra; se rechaza.
+    assert not figure_in_text("Hay 12 celdas vacías.", empty_cells)
+
+
 def test_figures_must_come_from_the_cited_evidence(sales_summary: InsightSummary) -> None:
     assert figures_match_evidence(
         "Hay 0 celdas vacías.", ("quality.empty-cell",), sales_summary
