@@ -27,12 +27,19 @@ class ProposedInsight:
 
 @dataclass(frozen=True)
 class ExplanationRequest:
-    """Entrada del modelo: resumen, tipo de salida y, si aplica, pregunta y cifra."""
+    """Entrada del modelo: resumen, tipo de salida y, si aplica, pregunta y cifra.
+
+    En el chat, `context` lleva únicamente las evidencias que el modelo puede
+    ver: la cifra elegida y, como máximo, un par de titulares pertinentes. El
+    resto del resumen no se envía al modelo, aunque el caso de uso lo conserve
+    para validar su salida.
+    """
 
     summary: InsightSummary
     kind: ExplanationKind
     question: str = ""
     figure: Evidence | None = None
+    context: tuple[Evidence, ...] = ()
 
 
 @dataclass(frozen=True)

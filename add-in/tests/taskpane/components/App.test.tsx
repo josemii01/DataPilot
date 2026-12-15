@@ -114,6 +114,8 @@ const comparison: SheetPeriodComparison = {
   comparisons: [],
 };
 
+const summaryReference = "resumen-ventas";
+
 // Comparación con filas, como la que /analyze devuelve para la hoja de
 // ventas: sirve para comprobar que el panel pinta los periodos recibidos.
 const periodsFromAnalyze: SheetPeriodComparison = {
@@ -152,6 +154,12 @@ const answer: ChatAnswer = {
   source: "resumen-calculado",
 };
 
+// Lo que /analyze devuelve al panel: los cuatro análisis y la referencia del
+// resumen cacheado que el chat debe usar mientras esa hoja siga vigente.
+function analyzeResult(reference: string) {
+  return { profile, quality, anomalies, periods: comparison, summaryReference: reference };
+}
+
 interface AppOverrides {
   payload?: SheetPayload;
   analyzeSheet?: AppProps["analyzeSheet"];
@@ -161,7 +169,14 @@ interface AppOverrides {
 
 function renderApp(overrides: AppOverrides = {}) {
   const analyzeSheet =
-    overrides.analyzeSheet ?? vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }));
+    overrides.analyzeSheet ??
+    vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: comparison,
+      summaryReference,
+    }));
   const explainInsights = overrides.explainInsights ?? vi.fn(async () => report);
   const comparePeriods = overrides.comparePeriods ?? vi.fn(async () => comparison);
   render(
@@ -210,6 +225,119 @@ describe("App", () => {
     });
     await waitFor(() =>
       expect(within(chat).getByRole("button", { name: "Preguntar" })).toBeEnabled()
+    );
+  });
+
+  // CB-02 / ronda 4: con encabezado cierto pero /analyze sin responder, no
+  // hay referencia vigente para la configuración activa y la pregunta no
+  // viaja al motor; en cuanto /analyze la devuelve, el chat se habilita y se
+  // envía con esa referencia.
+  it("no envía el chat mientras no hay referencia vigente", async () => {
+    let releaseAnalyze: (result: ReturnType<typeof analyzeResult>) => void = () => undefined;
+    const pendingAnalyze = new Promise<ReturnType<typeof analyzeResult>>((resolve) => {
+      releaseAnalyze = resolve;
+    });
+    const analyzeSheet = vi.fn(async () => pendingAnalyze);
+    const askQuestion = vi.fn(async () => answer);
+    render(
+      <App
+        title="DataPilot"
+        loadSheet={vi.fn(async () => makeCertainPayload())}
+        analyzeSheet={analyzeSheet}
+        comparePeriods={vi.fn(async () => comparison)}
+        explainInsights={vi.fn(async () => report)}
+        askQuestion={askQuestion}
+      />
+    );
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
+      target: { value: answer.question },
+    });
+    const sendButton = () => within(chat).getByRole("button", { name: "Preguntar" });
+    expect(sendButton()).toBeDisabled();
+    fireEvent.submit(sendButton().closest("form") as HTMLFormElement);
+    expect(askQuestion).not.toHaveBeenCalled();
+
+    releaseAnalyze(analyzeResult("resumen-ventas"));
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(1));
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makeCertainPayload(),
+      answer.question,
+      periodsOptions,
+      true,
+      { summaryReference: "resumen-ventas" }
+    );
+  });
+
+  // CB-02 / ronda 4: cambiar la huella (otra hoja tras «Reanalizar») invalida
+  // la referencia anterior; mientras el análisis nuevo no responde el chat
+  // queda bloqueado y al responder usa la referencia nueva, no la vieja.
+  it("invalida la referencia al cambiar la huella y usa la del análisis nuevo", async () => {
+    const secondSheet: SheetPayload = { ...makeCertainPayload(), sheetName: "Compras" };
+    let sheetReads = 0;
+    let releaseAnalyze: (result: ReturnType<typeof analyzeResult>) => void = () => undefined;
+    const pendingAnalyze = new Promise<ReturnType<typeof analyzeResult>>((resolve) => {
+      releaseAnalyze = resolve;
+    });
+    const analyzeSheet = vi
+      .fn()
+      .mockImplementationOnce(async () => analyzeResult("resumen-ventas"))
+      .mockImplementationOnce(async () => pendingAnalyze);
+    const askQuestion = vi.fn(async () => answer);
+    render(
+      <App
+        title="DataPilot"
+        loadSheet={vi.fn(async () => {
+          sheetReads += 1;
+          return sheetReads === 1 ? makeCertainPayload() : secondSheet;
+        })}
+        analyzeSheet={analyzeSheet}
+        comparePeriods={vi.fn(async () => comparison)}
+        explainInsights={vi.fn(async () => report)}
+        askQuestion={askQuestion}
+      />
+    );
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    const sendButton = () => within(chat).getByRole("button", { name: "Preguntar" });
+    fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
+      target: { value: answer.question },
+    });
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(1));
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makeCertainPayload(),
+      answer.question,
+      periodsOptions,
+      true,
+      { summaryReference: "resumen-ventas" }
+    );
+
+    // La huella cambia: la referencia anterior queda invalidada y el chat se
+    // bloquea hasta que el análisis de la hoja nueva devuelve la suya.
+    fireEvent.click(await screen.findByRole("button", { name: "Reanalizar" }));
+    // La región del chat se desmonta y se vuelve a montar con la hoja nueva:
+    // hay que volver a consultarla en vez de usar el nodo anterior.
+    const chatAfter = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    const sendAfter = () => within(chatAfter).getByRole("button", { name: "Preguntar" });
+    await waitFor(() => expect(sendAfter()).toBeDisabled());
+    fireEvent.submit(sendAfter().closest("form") as HTMLFormElement);
+    expect(askQuestion).toHaveBeenCalledTimes(1);
+
+    releaseAnalyze(analyzeResult("resumen-compras"));
+    await waitFor(() => expect(sendAfter()).toBeEnabled());
+    fireEvent.click(sendAfter());
+    await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(2));
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      secondSheet,
+      answer.question,
+      periodsOptions,
+      true,
+      { summaryReference: "resumen-compras" }
     );
   });
 
@@ -272,6 +400,7 @@ describe("App", () => {
       quality,
       anomalies,
       periods: periodsFromAnalyze,
+      summaryReference,
     }));
     const comparePeriods = vi.fn(async () => comparison);
     renderApp({ payload, analyzeSheet, comparePeriods });
@@ -294,7 +423,13 @@ describe("App", () => {
   // RF-01 / escenario 1 en el panel: con encabezado cierto, el análisis
   // agrupado se pide una sola vez con la rejilla y el `hasHeader` resuelto.
   it("pide perfil, calidad y anomalías con una sola llamada de análisis", async () => {
-    const analyzeSheet = vi.fn(async () => ({ profile, quality, anomalies, periods: comparison }));
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality,
+      anomalies,
+      periods: comparison,
+      summaryReference,
+    }));
     renderApp({ payload: makeCertainPayload(), analyzeSheet });
 
     await screen.findByRole("region", { name: "Perfil de la hoja activa" });
@@ -369,6 +504,7 @@ describe("App", () => {
         quality: qualityWithIssues(105),
         anomalies,
         periods: comparison,
+        summaryReference,
       })),
     });
 
@@ -388,6 +524,7 @@ describe("App", () => {
         quality: qualityWithIssues(100),
         anomalies,
         periods: comparison,
+        summaryReference,
       })),
     });
 
@@ -406,6 +543,7 @@ describe("App", () => {
       quality,
       anomalies,
       periods: periodsFromAnalyze,
+      summaryReference,
     }));
     const comparePeriods = vi.fn(async () => comparison);
     renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods });
@@ -431,6 +569,7 @@ describe("App", () => {
       quality,
       anomalies,
       periods: periodsFromAnalyze,
+      summaryReference,
     }));
     const comparePeriods = vi.fn(async () => {
       throw new Error("timeout");
@@ -457,5 +596,84 @@ describe("App", () => {
       expect(within(periodsSection).getByText("Motor local no disponible")).toBeTruthy()
     );
     expect(within(periodsSection).getByText("2026-03")).toBeTruthy();
+  });
+
+  // RF-02 / escenario 2: «Preguntar sobre esto» en una incidencia de calidad
+  // prellena el campo del chat y no envía nada hasta que la persona pregunta.
+  it("prellena el chat desde una incidencia de calidad sin enviarla", async () => {
+    const askQuestion = vi.fn(async () => answer);
+    render(
+      <App
+        title="DataPilot"
+        loadSheet={vi.fn(async () => makeCertainPayload())}
+        analyzeSheet={vi.fn(async () => ({
+          profile,
+          quality: qualityWithIssues(2),
+          anomalies,
+          periods: comparison,
+          summaryReference,
+        }))}
+        comparePeriods={vi.fn(async () => comparison)}
+        explainInsights={vi.fn(async () => report)}
+        askQuestion={askQuestion}
+      />
+    );
+
+    const qualitySection = await screen.findByRole("region", {
+      name: "Diagnóstico de calidad de la hoja",
+    });
+    fireEvent.click(
+      within(qualitySection).getAllByRole("button", { name: "Preguntar sobre esto" })[0]!
+    );
+
+    const chat = screen.getByRole("region", { name: "Chat sobre el resumen calculado" });
+    const input = within(chat).getByLabelText("Pregunta sobre la hoja") as HTMLInputElement;
+    expect(input.value).toBe("¿Cuántas celdas vacías hay?");
+    expect(askQuestion).not.toHaveBeenCalled();
+
+    fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
+    await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(1));
+    expect(askQuestion).toHaveBeenLastCalledWith(
+      makeCertainPayload(),
+      "¿Cuántas celdas vacías hay?",
+      periodsOptions,
+      true,
+      { summaryReference, previousEvidenceId: "quality.empty-cell" }
+    );
+  });
+
+  // RF-02 / escenario 2: el prellenado también llega desde la fila de la
+  // comparación de periodos.
+  it("prellena el chat desde la comparación de periodos sin enviarla", async () => {
+    const askQuestion = vi.fn(async () => answer);
+    render(
+      <App
+        title="DataPilot"
+        loadSheet={vi.fn(async () => makeCertainPayload())}
+        analyzeSheet={vi.fn(async () => ({
+          profile,
+          quality,
+          anomalies,
+          periods: periodsFromAnalyze,
+          summaryReference,
+        }))}
+        comparePeriods={vi.fn(async () => comparison)}
+        explainInsights={vi.fn(async () => report)}
+        askQuestion={askQuestion}
+      />
+    );
+
+    const periodsSection = await screen.findByRole("region", {
+      name: "Comparación de periodos de la hoja activa",
+    });
+    await waitFor(() => expect(within(periodsSection).getByText("2026-03")).toBeTruthy());
+    fireEvent.click(
+      within(periodsSection).getByRole("button", { name: "Preguntar sobre esto" })
+    );
+
+    const chat = screen.getByRole("region", { name: "Chat sobre el resumen calculado" });
+    const input = within(chat).getByLabelText("Pregunta sobre la hoja") as HTMLInputElement;
+    expect(input.value).toBe("¿Cuál es la variación porcentual del último periodo?");
+    expect(askQuestion).not.toHaveBeenCalled();
   });
 });

@@ -54,6 +54,27 @@ def test_the_evidence_values_are_the_calculated_ones(sales_summary: InsightSumma
     assert variation.number == 50.0
 
 
+def test_the_anomaly_methods_get_an_evidence_per_column_with_findings(
+    sales_summary: InsightSummary,
+) -> None:
+    # Cada combinación método/columna con hallazgos tiene su propia evidencia,
+    # con el nombre de la columna en la etiqueta; un método sin hallazgos no
+    # genera evidencias por columna.
+    column = find_evidence(sales_summary, "anomalies.method.moving-average.column-3")
+    assert column == Evidence(
+        id="anomalies.method.moving-average.column-3",
+        source="anomalies",
+        label="Anomalías por media móvil en unidades",
+        value=1.0,
+        number=1.0,
+    )
+    assert not any(
+        evidence.id.startswith(f"anomalies.method.{method}.column-")
+        for method in ("iqr", "z-score", "modified-z-score")
+        for evidence in sales_summary.evidence
+    )
+
+
 def test_the_summary_has_the_row_count_and_spanish_period_labels(
     sales_summary: InsightSummary,
 ) -> None:

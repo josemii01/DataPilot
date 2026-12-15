@@ -39,7 +39,15 @@ def test_periods_returns_the_comparison_contract(
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"sheetName", "address", "dateColumn", "measureColumn", "comparisons"}
+    assert set(body) == {
+        "sheetName",
+        "address",
+        "dateColumn",
+        "measureColumn",
+        "comparisons",
+        "summaryReference",
+    }
+    assert body["summaryReference"]
     assert body["sheetName"] == "Ventas"
     assert body["address"] == "A1:E7"
     assert body["dateColumn"] == "fecha"
@@ -246,3 +254,34 @@ def test_periods_preflight_allows_the_panel_origin(periods_client: TestClient) -
     )
 
     assert response.headers.get("access-control-allow-origin") == PANEL_ORIGIN
+
+
+def test_periods_response_exposes_reference_for_requested_configuration(
+    periods_client: TestClient, sales_sheet_payload: dict[str, Any]
+) -> None:
+    # RF-03 / ronda 4: `/periods` devuelve la referencia del resumen cacheado
+    # para la granularidad e intervalos pedidos; coincide con la de `/analyze`
+    # para la configuración equivalente y cambia con la configuración.
+    month = dict(sales_sheet_payload, granularity="month")
+    quarter = dict(sales_sheet_payload, granularity="quarter")
+    intervalled = dict(
+        month,
+        intervals={
+            "currentStart": "2026-02-01",
+            "currentEnd": "2026-03-31",
+            "previousStart": "2026-01-01",
+            "previousEnd": "2026-01-31",
+        },
+    )
+
+    periods_month = periods_client.post(PERIODS_PATH, json=month).json()
+    periods_quarter = periods_client.post(PERIODS_PATH, json=quarter).json()
+    periods_intervalled = periods_client.post(PERIODS_PATH, json=intervalled).json()
+
+    analyze_month = periods_client.post("/analyze", json=sales_sheet_payload)
+    assert analyze_month.status_code == 200, analyze_month.text
+
+    assert periods_month["summaryReference"] == analyze_month.json()["summaryReference"]
+    assert periods_quarter["summaryReference"] != periods_month["summaryReference"]
+    assert periods_intervalled["summaryReference"] != periods_month["summaryReference"]
+    assert periods_quarter["summaryReference"] != periods_intervalled["summaryReference"]

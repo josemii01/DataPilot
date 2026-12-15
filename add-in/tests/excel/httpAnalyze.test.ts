@@ -66,6 +66,7 @@ function makeAnalyzeResponse(): AnalyzeResponse {
       anomalies: [
         {
           column: "unidades",
+          columnIndex: 2,
           row: 3,
           value: 10,
           method: "iqr",
@@ -81,6 +82,7 @@ function makeAnalyzeResponse(): AnalyzeResponse {
       measureColumn: "unidades",
       comparisons: [],
     },
+    summaryReference: "resumen-ventas",
   };
 }
 

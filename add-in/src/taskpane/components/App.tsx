@@ -36,7 +36,7 @@ import type { AnomaliesStatus } from "./AnomaliesSection";
 import type { SheetAnomalies } from "../../shared/sheetAnomalies";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
 import type { InsightsReport } from "../../shared/sheetInsights";
-import type { ChatAnswer } from "../../shared/chat";
+import type { ChatAnswer, ChatQuestionContext } from "../../shared/chat";
 import { useChat } from "../hooks/useChat";
 import { useInsights } from "../hooks/useInsights";
 import { usePeriods } from "../hooks/usePeriods";
@@ -59,7 +59,8 @@ interface AppProps {
     payload: SheetPayload,
     question: string,
     options?: ComparePeriodsOptions,
-    hasHeader?: boolean
+    hasHeader?: boolean,
+    context?: ChatQuestionContext
   ) => Promise<ChatAnswer>;
 }
 
@@ -111,9 +112,24 @@ const QUALITY_ISSUE_COLORS: Record<
   "inconsistent-category": "brand",
 };
 
+// Pregunta que apunta a la evidencia de calidad del resumen; las palabras
+// clave coinciden con las reglas deterministas del motor.
+const QUALITY_QUESTIONS: Record<QualityIssueType, string> = {
+  "empty-cell": "¿Cuántas celdas vacías hay?",
+  "duplicate-row": "¿Cuántas filas duplicadas hay?",
+  "excel-error": "¿Cuántos errores de Excel hay?",
+  "wrong-type": "¿Cuántos tipos incorrectos hay?",
+  "inconsistent-category": "¿Cuántas categorías inconsistentes hay?",
+};
+
 const useStyles = makeStyles({
   root: {
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
     minHeight: "100vh",
+    boxSizing: "border-box",
+    overflowX: "hidden",
     backgroundColor: tokens.colorNeutralBackground1,
   },
   content: {
@@ -121,56 +137,113 @@ const useStyles = makeStyles({
     flexDirection: "column",
     gap: "16px",
     padding: "16px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    "@media (max-width: 350px)": {
+      padding: "8px",
+      gap: "12px",
+    },
   },
   summary: {
     color: tokens.colorNeutralForeground2,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   note: {
     color: tokens.colorNeutralForeground3,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   question: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    minWidth: 0,
+    maxWidth: "100%",
   },
   actions: {
     display: "flex",
     gap: "8px",
     flexWrap: "wrap",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      flexDirection: "column",
+      alignItems: "stretch",
+    },
   },
   tableWrapper: {
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
     overflowX: "auto",
+    boxSizing: "border-box",
+  },
+  table: {
+    width: "100%",
+    tableLayout: "fixed",
+  },
+  cell: {
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    whiteSpace: "normal",
+    minWidth: 0,
+    verticalAlign: "top",
   },
   profile: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
   columnCard: {
     display: "flex",
     flexDirection: "column",
     gap: "4px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   columnHeading: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "8px",
+    minWidth: 0,
   },
   quality: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
   qualityHeading: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
     gap: "8px",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      flexDirection: "column",
+      alignItems: "stretch",
+    },
   },
   qualitySummary: {
     display: "flex",
     gap: "8px",
     flexWrap: "wrap",
+    minWidth: 0,
   },
 });
 
@@ -230,6 +303,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [initialPeriods, setInitialPeriods] = React.useState<SheetPeriodComparison | null>(
     null
   );
+  const [summaryReference, setSummaryReference] = React.useState<string | null>(null);
   const headerState = React.useMemo<HeaderState>(
     () => (payload ? detectHeader(payload) : "none"),
     [payload]
@@ -247,14 +321,21 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     [explainInsights, showsHeader]
   );
   const askQuestionWithHeader = React.useCallback(
-    (requestPayload: SheetPayload, question: string, options?: ComparePeriodsOptions) =>
-      askQuestion(requestPayload, question, options, showsHeader),
+    (
+      requestPayload: SheetPayload,
+      question: string,
+      options?: ComparePeriodsOptions,
+      context?: ChatQuestionContext
+    ) =>
+      context === undefined
+        ? askQuestion(requestPayload, question, options, showsHeader)
+        : askQuestion(requestPayload, question, options, showsHeader, context),
     [askQuestion, showsHeader]
   );
   const insights = useInsights(explainInsightsWithHeader);
   const chat = useChat(askQuestionWithHeader);
   const { clear: clearInsights } = insights;
-  const { clear: clearChat, ask: askChat } = chat;
+  const { clear: clearChat, ask: askChat, prefill: prefillChatQuestion } = chat;
   // Identidad estable: `usePeriods` recibe este callback en cada render y una
   // función nueva por render volvería a pedir la comparación sin fin.
   const handlePeriodsChanged = React.useCallback(() => {
@@ -266,6 +347,27 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   // Sin una comparación manual, informe y chat usan la misma granularidad por
   // defecto (mes) con la que /analyze calcula los periodos iniciales.
   const periodsOptions = periods.options ?? DEFAULT_PERIODS_OPTIONS;
+  // Referencia vigente del resumen para la configuración activa: la del
+  // análisis inicial mientras no haya un cambio manual, o la que devuelve
+  // `/periods` para la granularidad e intervalos elegidos. Al cambiar la
+  // configuración se descarta la anterior hasta recibir la nueva.
+  const activeSummaryReference = React.useMemo<string | null>(() => {
+    if (periods.options === null) {
+      return summaryReference;
+    }
+    if (periods.status !== "ready") {
+      return null;
+    }
+    const reference = periods.comparison?.summaryReference?.trim();
+    return reference !== undefined && reference !== "" ? reference : null;
+  }, [summaryReference, periods.options, periods.status, periods.comparison]);
+  const chatContext = React.useMemo<ChatQuestionContext | undefined>(
+    () =>
+      activeSummaryReference === null
+        ? undefined
+        : { summaryReference: activeSummaryReference },
+    [activeSummaryReference]
+  );
 
   const requestAnalyze = React.useCallback(
     async (nextPayload: SheetPayload, hasHeader: boolean) => {
@@ -276,12 +378,14 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       setAnomaliesStatus("requesting");
       setAnomalies(null);
       setInitialPeriods(null);
+      setSummaryReference(null);
       try {
         const result = await analyzeSheet({ payload: nextPayload, hasHeader });
         setProfile(result.profile);
         setQuality(result.quality);
         setAnomalies(result.anomalies);
         setInitialPeriods(result.periods);
+        setSummaryReference(result.summaryReference);
         setProfileStatus("ready");
         setQualityStatus("ready");
         setAnomaliesStatus("ready");
@@ -300,9 +404,20 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
   const askChatSection = React.useCallback(
     (question: string) => {
-      if (payload !== null) void askChat(payload, question, periodsOptions);
+      // Sin la referencia vigente para la configuración activa no se envía la
+      // pregunta; nunca se sustituye por la rejilla de la hoja.
+      if (payload !== null && chatContext !== undefined) {
+        void askChat(payload, question, periodsOptions, chatContext);
+      }
     },
-    [payload, askChat, periodsOptions]
+    [payload, askChat, periodsOptions, chatContext]
+  );
+
+  const askAboutEvidence = React.useCallback(
+    (question: string, evidenceId?: string) => {
+      prefillChatQuestion(question, evidenceId ?? null);
+    },
+    [prefillChatQuestion]
   );
 
   const comparePeriodsSection = React.useCallback(
@@ -327,6 +442,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     setAnomalies(null);
     setAnomaliesStatus("idle");
     setInitialPeriods(null);
+    setSummaryReference(null);
     try {
       const nextPayload = await loadSheet();
       setPayload(nextPayload);
@@ -348,10 +464,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       return;
     }
     const hasHeader = headerState === "certain" || headerAnswer === "header";
-    // Cambiar la decisión de encabezado invalida informe y chat calculados con
-    // el valor anterior.
+    // Cambiar la huella (hoja o decisión de encabezado) invalida la referencia
+    // de la configuración anterior, además del informe y el chat.
     clearInsights();
     clearChat();
+    clearPeriods();
     void requestAnalyze(payload, hasHeader);
   }, [
     status,
@@ -362,6 +479,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     requestAnalyze,
     clearInsights,
     clearChat,
+    clearPeriods,
   ]);
 
   const table = React.useMemo(() => (payload ? findSheetTable(payload) : null), [payload]);
@@ -539,13 +657,18 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 ) : (
                   <>
                     <div className={styles.tableWrapper}>
-                      <Table size="extra-small" aria-label="Incidencias de calidad de la hoja">
+                      <Table
+                        className={styles.table}
+                        size="extra-small"
+                        aria-label="Incidencias de calidad de la hoja"
+                      >
                         <TableHeader>
                           <TableRow>
-                            <TableHeaderCell>Tipo</TableHeaderCell>
-                            <TableHeaderCell>Columna</TableHeaderCell>
-                            <TableHeaderCell>Fila</TableHeaderCell>
-                            <TableHeaderCell>Motivo</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Tipo</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Columna</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Fila</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
+                            <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -553,7 +676,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                             .slice(0, MAX_ISSUES_SHOWN)
                             .map((issue, issueIndex) => (
                               <TableRow key={issueIndex}>
-                                <TableCell>
+                                <TableCell className={styles.cell}>
                                   <Badge
                                     appearance="tint"
                                     color={QUALITY_ISSUE_COLORS[issue.type]}
@@ -561,11 +684,28 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                                     {QUALITY_ISSUE_LABELS[issue.type]}
                                   </Badge>
                                 </TableCell>
-                                <TableCellLayout>
+                                <TableCellLayout className={styles.cell}>
                                   {issue.column === "" ? "—" : issue.column}
                                 </TableCellLayout>
-                                <TableCellLayout>{issue.row}</TableCellLayout>
-                                <TableCellLayout>{issue.reason}</TableCellLayout>
+                                <TableCellLayout className={styles.cell}>
+                                  {issue.row}
+                                </TableCellLayout>
+                                <TableCellLayout className={styles.cell}>
+                                  {issue.reason}
+                                </TableCellLayout>
+                                <TableCellLayout className={styles.cell}>
+                                  <Button
+                                    size="small"
+                                    onClick={() =>
+                                      askAboutEvidence(
+                                        QUALITY_QUESTIONS[issue.type],
+                                        `quality.${issue.type}`
+                                      )
+                                    }
+                                  >
+                                    Preguntar sobre esto
+                                  </Button>
+                                </TableCellLayout>
                               </TableRow>
                             ))}
                         </TableBody>
@@ -586,6 +726,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               anomalies={anomalies}
               status={anomaliesStatus}
               onRetry={() => void requestAnalyze(payload, showsHeader)}
+              onAskAbout={askAboutEvidence}
             />
 
             {payload ? (
@@ -599,6 +740,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 }
                 onCompare={comparePeriodsSection}
                 onRetry={() => periods.retry(payload)}
+                onAskAbout={askAboutEvidence}
               />
             ) : null}
 
@@ -617,9 +759,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
             <ChatSection
               answer={chat.answer}
+              turns={chat.turns}
+              columns={
+                profileStatus === "ready" && profile !== null
+                  ? profile.columns.map((column) => column.name)
+                  : []
+              }
               status={chat.status}
               question={chat.question}
-              disabled={headerPending}
+              disabled={headerPending || chatContext === undefined}
               onQuestionChange={chat.setQuestion}
               onAsk={() => {
                 const question = chat.question.trim();
@@ -627,7 +775,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   askChatSection(question);
                 }
               }}
-              onRetry={() => chat.retry(payload, periodsOptions)}
+              onRetry={() => {
+                if (chatContext !== undefined) {
+                  chat.retry(payload, periodsOptions, chatContext);
+                }
+              }}
+              onSuggestion={(question) => {
+                chat.setQuestion(question);
+                askChatSection(question);
+              }}
             />
 
             {isTrimmed ? (
@@ -638,12 +794,18 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             ) : null}
 
             <div className={styles.tableWrapper}>
-              <Table size="extra-small" aria-label="Vista previa de la hoja activa">
+              <Table
+                className={styles.table}
+                size="extra-small"
+                aria-label="Vista previa de la hoja activa"
+              >
                 {headerRow ? (
                   <TableHeader>
                     <TableRow>
                       {headerRow.map((cell, columnIndex) => (
-                        <TableHeaderCell key={columnIndex}>{cell}</TableHeaderCell>
+                        <TableHeaderCell key={columnIndex} className={styles.cell}>
+                          {cell}
+                        </TableHeaderCell>
                       ))}
                     </TableRow>
                   </TableHeader>
@@ -652,8 +814,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   {bodyRows.map((row, rowIndex) => (
                     <TableRow key={rowIndex}>
                       {row.map((cell, columnIndex) => (
-                        <TableCell key={columnIndex}>
-                          <TableCellLayout>{cell}</TableCellLayout>
+                        <TableCell key={columnIndex} className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>{cell}</TableCellLayout>
                         </TableCell>
                       ))}
                     </TableRow>

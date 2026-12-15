@@ -58,20 +58,26 @@ async function captureBody(call: () => Promise<unknown>): Promise<string> {
   return captured;
 }
 
-// RF-04 / escenario 4: el cuerpo sale solo de la expansión de
-// `withoutFormulas`; el cliente no vuelve a escribir `hasHeader` encima.
+// RF-03 / escenario 3: el cuerpo del chat sale de la referencia y la pregunta;
+// ningún campo de la rejilla ni `hasHeader` pueden salir a /chat.
 describe("clientes HTTP", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("httpAskQuestion no duplica hasHeader en el cuerpo", async () => {
-    const request: ChatRequest = { ...makePayload(), hasHeader: true, question: "¿Celdas vacías?" };
+  it("httpAskQuestion transporta solo la referencia y el contexto mínimo", async () => {
+    const request: ChatRequest = {
+      summaryReference: "resumen-ventas",
+      question: "¿Celdas vacías?",
+    };
     const body = await captureBody(() => httpAskQuestion(request));
 
-    expect(body).toBe(JSON.stringify(withoutFormulas(request)));
-    expect(JSON.parse(body)).toEqual(withoutFormulas(request));
-    expect(Object.keys(JSON.parse(body))).toEqual(Object.keys(withoutFormulas(request)));
+    expect(JSON.parse(body)).toEqual({
+      summaryReference: "resumen-ventas",
+      question: "¿Celdas vacías?",
+    });
+    expect(Object.keys(JSON.parse(body))).toEqual(["summaryReference", "question"]);
+    expect(body).not.toContain("hasHeader");
   });
 
   it("httpComparePeriods no duplica hasHeader en el cuerpo", async () => {

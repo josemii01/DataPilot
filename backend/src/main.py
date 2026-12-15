@@ -15,6 +15,7 @@ Sin esas rutas uvicorn sirve HTTP; ninguna clave vive en el repositorio.
 
 from __future__ import annotations
 
+import hashlib
 from collections import OrderedDict
 from dataclasses import dataclass
 from threading import Lock
@@ -44,6 +45,7 @@ from src.infrastructure.pandas_date_text import PandasDateText
 from src.presentation.analyze_router import create_analyze_router
 from src.presentation.anomalies_router import create_anomalies_router
 from src.presentation.chat_router import create_chat_router
+from src.presentation.health_router import create_health_router
 from src.presentation.insights_router import create_insights_router
 from src.presentation.periods_router import create_periods_router
 from src.presentation.profile_router import create_profile_router
@@ -56,6 +58,8 @@ SUMMARY_CACHE_SIZE = 4
 
 Key = TypeVar("Key")
 Value = TypeVar("Value")
+
+SummaryKey = tuple[int, PeriodGranularity, PeriodIntervals | None]
 
 # Las rutas síncronas corren en hilos distintos: comprobar y mover una entrada,
 # o insertar y desalojar, debe hacerse como una sola operación. El cálculo queda
@@ -100,6 +104,28 @@ def _sheet_fingerprint(payload: SheetPayload) -> int:
             payload.has_header,
         )
     )
+
+
+def _summary_reference(key: SummaryKey) -> str:
+    """Referencia opaca de un resumen cacheado: huella y configuración sin exponerlas.
+
+    El token es un resumen SHA-256 de la huella de la rejilla, la granularidad y
+    los intervalos, así que solo coincide con la clave exacta que lo creó.
+    """
+    fingerprint, granularity, intervals = key
+    if intervals is None:
+        interval_key = ""
+    else:
+        interval_key = "|".join(
+            (
+                intervals.current_start.isoformat(),
+                intervals.current_end.isoformat(),
+                intervals.previous_start.isoformat(),
+                intervals.previous_end.isoformat(),
+            )
+        )
+    canonical = f"{fingerprint}:{granularity.value}:{interval_key}"
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _keep(cache: OrderedDict[Key, Value], key: Key, value: Value) -> None:
@@ -261,19 +287,50 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
+        fingerprint: int | None = None,
     ) -> InsightSummary:
         """Resume una vez por huella de rejilla y configuración; el resumen no tiene filas.
 
         Los cuatro análisis llegan conectados a la caché, así que el resumen
-        reutiliza lo que el panel ya pidió para la misma hoja.
+        reutiliza lo que el panel ya pidió para la misma hoja. La huella puede
+        venir ya calculada por el llamador para no repetir el hash de la rejilla.
         """
+        key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
         return _reuse_or_compute(
             summaries,
-            (_sheet_fingerprint(payload), granularity, intervals),
+            (key, granularity, intervals),
             lambda: summarize_sheet(
-                payload, granularity, intervals, profile, quality, compare, detect
+                payload,
+                granularity,
+                intervals,
+                lambda sheet: profile(sheet, key),
+                lambda sheet: quality(sheet, key),
+                lambda sheet, requested, requested_intervals: compare(
+                    sheet, requested, requested_intervals, key
+                ),
+                lambda sheet, thresholds: detect(sheet, thresholds, key),
             ),
         )
+
+    def summary_reference(
+        payload: SheetPayload,
+        granularity: PeriodGranularity,
+        intervals: PeriodIntervals | None,
+        fingerprint: int | None = None,
+    ) -> str:
+        """Cachea el resumen de la hoja y devuelve la referencia que lo resuelve."""
+        key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
+        summarize(payload, granularity, intervals, key)
+        return _summary_reference((key, granularity, intervals))
+
+    def resolve_summary(reference: str) -> InsightSummary | None:
+        """Busca el resumen cuya referencia coincide; una referencia caducada no resuelve."""
+        with _CACHE_LOCK:
+            for key, summary in summaries.items():
+                if _summary_reference(key) == reference:
+                    summaries.move_to_end(key)
+                    return summary
+        return None
 
     def explain(
         payload: SheetPayload,
@@ -284,14 +341,22 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
             summarize(payload, granularity, intervals), local_explainer
         )
 
-    def chat(
-        payload: SheetPayload,
+    def answer_cached(
+        reference: str,
         question: str,
-        granularity: PeriodGranularity,
-        intervals: PeriodIntervals | None,
-    ) -> ChatAnswer:
+        previous_evidence_id: str | None,
+        truncated: bool,
+    ) -> ChatAnswer | None:
+        """Responde con el resumen cacheado al que apunta la referencia."""
+        summary = resolve_summary(reference)
+        if summary is None:
+            return None
         return answer_question(
-            summarize(payload, granularity, intervals), question, local_explainer
+            summary,
+            question,
+            local_explainer,
+            previous_evidence_id,
+            truncated,
         )
 
     app = FastAPI(title="DataPilot")
@@ -308,14 +373,21 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
             detect,
             compare,
             lambda payload: _sheet_fingerprint(payload),
+            summary_reference,
         )
     )
     app.include_router(create_profile_router(profile))
     app.include_router(create_quality_router(quality))
-    app.include_router(create_periods_router(compare))
+    app.include_router(
+        create_periods_router(
+            compare, summary_reference, lambda payload: _sheet_fingerprint(payload)
+        )
+    )
     app.include_router(create_anomalies_router(detect))
     app.include_router(create_insights_router(explain))
-    app.include_router(create_chat_router(chat))
+    app.include_router(create_chat_router(answer_cached))
+    # La ruta de salud no recibe payload: solo confirma que el motor responde.
+    app.include_router(create_health_router())
     return app
 
 

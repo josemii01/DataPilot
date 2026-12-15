@@ -43,6 +43,7 @@ function makeAnomalies(): SheetAnomalies {
     anomalies: [
       {
         column: "unidades",
+        columnIndex: 2,
         row: 13,
         value: 500,
         method: "iqr",
@@ -51,6 +52,7 @@ function makeAnomalies(): SheetAnomalies {
       },
       {
         column: "unidades",
+        columnIndex: 2,
         row: 13,
         value: 500,
         method: "moving-average",
@@ -122,6 +124,18 @@ const invalidResponses: AnomalyMutation[] = [
     "column que no es texto",
     (anomalies) => {
       anomalies.anomalies[0].column = 4 as unknown as string;
+    },
+  ],
+  [
+    "columnIndex que no es entero",
+    (anomalies) => {
+      anomalies.anomalies[0].columnIndex = 1.5;
+    },
+  ],
+  [
+    "columnIndex por debajo de cero",
+    (anomalies) => {
+      anomalies.anomalies[0].columnIndex = -1;
     },
   ],
   [
@@ -204,6 +218,7 @@ describe("detectAnomalies", () => {
     for (const anomaly of result.anomalies) {
       expect(Object.keys(anomaly).sort()).toEqual([
         "column",
+        "columnIndex",
         "deviation",
         "method",
         "reason",

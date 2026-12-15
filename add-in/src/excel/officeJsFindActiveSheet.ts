@@ -2,8 +2,6 @@ import type { FindActiveSheet } from "../services/findActiveSheet";
 import { SheetReadError } from "../services/sheetReadError";
 import type { SheetCellValue, SheetPayload } from "../shared/sheetPayload";
 
-/* global Excel */
-
 /** Tope de filas que el panel lee y envía al motor. */
 export const MAX_SHEET_ROWS = 50_000;
 

@@ -10,19 +10,110 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { MAX_QUESTION_LENGTH } from "../../shared/chat";
-import type { ChatAnswer } from "../../shared/chat";
+import type { ChatAnswer, ChatFallbackReason, ChatTurn } from "../../shared/chat";
+import type { Evidence } from "../../shared/sheetInsights";
 
 export type ChatStatus =
   "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
 
 interface ChatSectionProps {
-  answer: ChatAnswer | null;
+  answer?: ChatAnswer | null;
+  turns?: ChatTurn[];
+  suggestions?: Evidence[];
+  columns?: string[];
   status: ChatStatus;
   question: string;
   disabled?: boolean;
   onQuestionChange: (question: string) => void;
   onAsk: () => void;
   onRetry: () => void;
+  onSuggestion?: (question: string) => void;
+}
+
+// Métricas habituales que reconoce el selector determinista del motor, además
+// de los nombres de columna del perfil disponible.
+const HABITUAL_METRICS: string[] = [
+  "celdas vacías",
+  "filas duplicadas",
+  "errores de Excel",
+  "tipos incorrectos",
+  "categorías inconsistentes",
+  "ingresos",
+  "media",
+  "mediana",
+  "valores únicos",
+  "anomalías",
+];
+
+const WORD_END = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]+$/;
+const WORD_ANY = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]/g;
+
+// El motor normaliza estas formas al mismo canónico. Las columnas del perfil
+// van primero: si ya cubren el concepto, no se ofrece la métrica equivalente.
+const CANONICAL_METRICS: Record<string, string> = {
+  facturacion: "facturacion",
+  "facturación": "facturacion",
+  ingreso: "facturacion",
+  ingresos: "facturacion",
+  "celdas vacías": "vacio",
+  "valores nulos": "vacio",
+  "filas duplicadas": "duplicado",
+  "filas repetidas": "duplicado",
+  "errores de excel": "error",
+  fallos: "error",
+  "tipos incorrectos": "incorrecto",
+  "tipos erróneos": "incorrecto",
+  "categorías inconsistentes": "inconsistente",
+  incoherencias: "inconsistente",
+  inconsistencias: "inconsistente",
+};
+
+function autocompleteOptions(columns: string[]): string[] {
+  const options: string[] = [];
+  const seen = new Set<string>();
+  for (const candidate of [...columns, ...HABITUAL_METRICS]) {
+    const value = candidate.trim();
+    if (value === "") continue;
+    const lower = value.toLowerCase();
+    const key = CANONICAL_METRICS[lower] ?? lower;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push(value);
+  }
+  return options;
+}
+
+function autocompleteQuery(question: string): string {
+  const trimmed = question.trimEnd();
+  if (trimmed === "") return "";
+  const tokens = trimmed.split(/\s+/);
+  const last = tokens[tokens.length - 1] ?? "";
+  const word = WORD_END.exec(last);
+  if (word !== null) return word[0].toLowerCase();
+  return last.replace(WORD_ANY, "").toLowerCase();
+}
+
+function completeQuestion(question: string, option: string): string {
+  const trimmed = question.trimEnd();
+  const word = WORD_END.exec(trimmed);
+  const completed =
+    word !== null && option.toLowerCase().startsWith(word[0].toLowerCase())
+      ? `${trimmed.slice(0, word.index)}${option}`
+      : `${trimmed}${option}`;
+  return completed.slice(0, MAX_QUESTION_LENGTH);
+}
+
+function formatTurnForClipboard(turn: ChatTurn): string {
+  const lines = [`Pregunta: ${turn.question}`, `Respuesta: ${turn.answer.answer}`];
+  const figures = turn.answer.figures ?? [];
+  if (figures.length > 0) {
+    lines.push("Cifras:");
+    for (const figure of figures) {
+      lines.push(`- ${figure.label}: ${figure.value}`);
+    }
+  }
+  lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  return lines.join("\n");
 }
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -31,41 +122,236 @@ const SOURCE_LABELS: Record<string, string> = {
   "resumen-sin-cifra": "Respuesta sin cifra determinista",
 };
 
+const FALLBACK_REASON_LABELS: Record<ChatFallbackReason, string> = {
+  "sin-cifra-determinista": "Respuesta sin cifra determinista",
+  "modelo-no-disponible": "Respaldo del resumen: modelo local no disponible",
+  "redaccion-rechazada": "Respaldo del resumen: redacción del modelo rechazada",
+};
+
+function turnLabel(answer: ChatAnswer): string {
+  const reason = answer.fallbackReason;
+  if (reason !== undefined && reason !== null) {
+    return FALLBACK_REASON_LABELS[reason] ?? SOURCE_LABELS[answer.source] ?? answer.source;
+  }
+  return SOURCE_LABELS[answer.source] ?? answer.source;
+}
+
 const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
   question: {
     display: "flex",
     gap: "8px",
     flexWrap: "wrap",
+    alignItems: "stretch",
+    width: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    "@media (max-width: 350px)": {
+      flexDirection: "column",
+    },
+  },
+  input: {
+    flex: "1 1 160px",
+    minWidth: 0,
+    width: "100%",
+  },
+  submit: {
+    flex: "0 0 auto",
+    "@media (max-width: 350px)": {
+      width: "100%",
+    },
+  },
+  history: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    width: "100%",
+    minWidth: 0,
+  },
+  turn: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+  },
+  turnQuestion: {
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   answer: {
     display: "flex",
     flexDirection: "column",
     gap: "4px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   figures: {
     display: "flex",
     flexWrap: "wrap",
     gap: "4px",
+    minWidth: 0,
+    maxWidth: "100%",
+  },
+  suggestions: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+  },
+  suggestionList: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "4px",
+    minWidth: 0,
+    maxWidth: "100%",
+    "@media (max-width: 350px)": {
+      flexDirection: "column",
+      alignItems: "stretch",
+    },
+  },
+  suggestionButton: {
+    maxWidth: "100%",
+    height: "auto",
+    textAlign: "left",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
+    "@media (max-width: 350px)": {
+      width: "100%",
+    },
   },
   note: {
     color: tokens.colorNeutralForeground3,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+  },
+  autocomplete: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+  },
+  turnActions: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: "8px",
+    minWidth: 0,
   },
 });
 
+function questionForSuggestion(suggestion: Evidence): string {
+  return `¿Cuál es el valor de ${suggestion.label}?`;
+}
+
 const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
   const styles = useStyles();
-  const { answer, status, question, disabled = false, onQuestionChange, onAsk, onRetry } = props;
+  const {
+    answer,
+    turns,
+    suggestions: suggestionsProp,
+    columns = [],
+    status,
+    question,
+    disabled = false,
+    onQuestionChange,
+    onAsk,
+    onRetry,
+    onSuggestion,
+  } = props;
+  const [copyErrorTurn, setCopyErrorTurn] = React.useState<number | null>(null);
+  const [copiedTurn, setCopiedTurn] = React.useState<number | null>(null);
+
+  const history = React.useMemo<ChatTurn[]>(() => {
+    if (turns !== undefined) {
+      return turns;
+    }
+    if (status === "ready" && answer != null) {
+      return [{ question: answer.question, answer }];
+    }
+    return [];
+  }, [turns, status, answer]);
+
+  const suggestions = React.useMemo<Evidence[]>(() => {
+    if (suggestionsProp !== undefined) {
+      return suggestionsProp;
+    }
+    const latest = history[history.length - 1];
+    return latest?.answer.suggestions ?? [];
+  }, [suggestionsProp, history]);
+
+  const options = React.useMemo<string[]>(() => autocompleteOptions(columns), [columns]);
+  const query = autocompleteQuery(question);
+  const matchingOptions = React.useMemo<string[]>(
+    () =>
+      query === ""
+        ? []
+        : options.filter((option) => option.toLowerCase().startsWith(query)),
+    [options, query]
+  );
+
+  const changeQuestion = (value: string) => {
+    onQuestionChange(value.slice(0, MAX_QUESTION_LENGTH));
+  };
+
+  const applyAutocomplete = (option: string) => {
+    if (disabled) {
+      return;
+    }
+    changeQuestion(completeQuestion(question, option));
+  };
+
+  const copyTurn = async (turn: ChatTurn, index: number) => {
+    setCopyErrorTurn(null);
+    setCopiedTurn(null);
+    try {
+      const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+      if (clipboard === undefined || typeof clipboard.writeText !== "function") {
+        throw new Error("El portapapeles no está disponible");
+      }
+      await clipboard.writeText(formatTurnForClipboard(turn));
+      setCopiedTurn(index);
+    } catch {
+      setCopyErrorTurn(index);
+    }
+  };
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (disabled) {
       return;
     }
+    onAsk();
+  };
+
+  const askSuggestion = (suggestion: Evidence) => {
+    if (disabled || status === "requesting") {
+      return;
+    }
+    const nextQuestion = questionForSuggestion(suggestion);
+    if (onSuggestion !== undefined) {
+      onSuggestion(nextQuestion);
+      return;
+    }
+    onQuestionChange(nextQuestion);
     onAsk();
   };
 
@@ -78,13 +364,15 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
 
       <form className={styles.question} onSubmit={submit}>
         <Input
+          className={styles.input}
           value={question}
           maxLength={MAX_QUESTION_LENGTH}
-          onChange={(_event, data) => onQuestionChange(data.value)}
+          onChange={(_event, data) => changeQuestion(data.value)}
           placeholder="¿Cuántas celdas vacías hay?"
           aria-label="Pregunta sobre la hoja"
         />
         <Button
+          className={styles.submit}
           type="submit"
           appearance="primary"
           disabled={question.trim() === "" || status === "requesting" || disabled}
@@ -92,6 +380,24 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
           Preguntar
         </Button>
       </form>
+
+      {matchingOptions.length > 0 ? (
+        <div className={styles.autocomplete} aria-label="Sugerencias de autocompletado">
+          <div className={styles.suggestionList}>
+            {matchingOptions.map((option) => (
+              <Button
+                key={option}
+                size="small"
+                className={styles.suggestionButton}
+                disabled={disabled}
+                onClick={() => applyAutocomplete(option)}
+              >
+                {option}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {status === "requesting" ? <Spinner label="Consultando el resumen" /> : null}
 
@@ -119,22 +425,65 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
         </Card>
       ) : null}
 
-      {status === "ready" && answer !== null ? (
-        <Card className={styles.answer}>
-          <Badge appearance="tint" color="brand">
-            {SOURCE_LABELS[answer.source] ?? answer.source}
-          </Badge>
-          <Text>{answer.answer}</Text>
-          {answer.figures.length > 0 ? (
-            <div className={styles.figures}>
-              {answer.figures.map((figure) => (
-                <Badge key={figure.id} appearance="tint" color="informative">
-                  {figure.label}: {figure.value}
+      {history.length > 0 ? (
+        <div className={styles.history} aria-label="Historial del chat">
+          {history.map((turn, index) => (
+            <div key={index} className={styles.turn}>
+              <Text weight="semibold" className={styles.turnQuestion}>
+                {turn.question}
+              </Text>
+              <Card className={styles.answer}>
+                <Badge appearance="tint" color="brand">
+                  {turnLabel(turn.answer)}
                 </Badge>
-              ))}
+                <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
+                {(turn.answer.figures ?? []).length > 0 ? (
+                  <div className={styles.figures}>
+                    {turn.answer.figures.map((figure) => (
+                      <Badge key={figure.id} appearance="tint" color="informative">
+                        {figure.label}: {figure.value}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
+                <div className={styles.turnActions}>
+                  <Button size="small" onClick={() => void copyTurn(turn, index)}>
+                    Copiar
+                  </Button>
+                  {copiedTurn === index ? (
+                    <Text className={styles.note} role="status">
+                      Turno copiado.
+                    </Text>
+                  ) : null}
+                </div>
+                {copyErrorTurn === index ? (
+                  <Text className={styles.note} role="alert">
+                    No se pudo copiar el turno: el portapapeles no está disponible o rechazó la
+                    escritura.
+                  </Text>
+                ) : null}
+              </Card>
             </div>
-          ) : null}
-        </Card>
+          ))}
+        </div>
+      ) : null}
+
+      {suggestions.length > 0 ? (
+        <div className={styles.suggestions} aria-label="Sugerencias del chat">
+          <Text className={styles.note}>Preguntas sugeridas</Text>
+          <div className={styles.suggestionList}>
+            {suggestions.map((suggestion) => (
+              <Button
+                key={suggestion.id}
+                className={styles.suggestionButton}
+                disabled={disabled || status === "requesting"}
+                onClick={() => askSuggestion(suggestion)}
+              >
+                {suggestion.label}
+              </Button>
+            ))}
+          </div>
+        </div>
       ) : null}
     </section>
   );

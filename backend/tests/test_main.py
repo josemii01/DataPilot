@@ -171,16 +171,90 @@ def test_insights_without_prior_requests_runs_the_four_analyses(
 
 
 def test_chat_and_insights_share_the_same_summary(counting_summarize: list[Any]) -> None:
-    # RF-12: /insights y /chat comparten el mismo resumen calculado.
+    # RF-12: /insights y /chat comparten el mismo resumen calculado; el chat
+    # llega a él por la referencia que /analyze publica para la misma hoja.
     client = TestClient(create_app())
     payload = sales_payload()
 
     insights = _post_insights(client, payload)
-    chat = client.post("/chat", json={**payload, "question": "¿Cuántas celdas vacías hay?"})
+
+    analyze = client.post("/analyze", json=payload)
+    assert analyze.status_code == 200, analyze.text
+    reference = analyze.json()["summaryReference"]
+
+    chat = client.post("/chat", json={"summaryReference": reference, "question": "¿Cuántas celdas vacías hay?"})
     assert chat.status_code == 200, chat.text
 
     assert len(counting_summarize) == 1
     assert insights["sheetName"] == "Ventas"
+
+
+def test_an_evicted_reference_is_rejected_without_recomputing(
+    counting_summarize: list[Any],
+) -> None:
+    # CB-01 / ronda 4: una referencia desalojada de la caché deja de resolver;
+    # el chat responde 404 y no recalcula el resumen ni acepta la rejilla.
+    client = TestClient(create_app())
+    base = sales_payload()
+
+    first_reference = ""
+    for index in range(SUMMARY_CACHE_SIZE + 1):
+        payload = {
+            **base,
+            "sheetName": f"Hoja {index}",
+            "address": f"A{index + 1}:E7",
+        }
+        analyze = client.post("/analyze", json=payload)
+        assert analyze.status_code == 200, analyze.text
+        if index == 0:
+            first_reference = analyze.json()["summaryReference"]
+
+    assert len(counting_summarize) == SUMMARY_CACHE_SIZE + 1
+
+    evicted = client.post(
+        "/chat", json={"summaryReference": first_reference, "question": "¿Cuántas filas hay?"}
+    )
+    grid_fallback = client.post(
+        "/chat",
+        json={
+            **base,
+            "question": "¿Cuántas filas hay?",
+            "summaryReference": first_reference,
+        },
+    )
+
+    assert evicted.status_code == 404
+    assert grid_fallback.status_code == 422
+    assert len(counting_summarize) == SUMMARY_CACHE_SIZE + 1
+
+
+def test_chat_reuses_summary_for_repeated_reference(
+    counting_summarize: list[Any],
+) -> None:
+    # RF-03 / escenario 3: un análisis y varias consultas de chat; las
+    # peticiones con la referencia reutilizan el resumen cacheado y no
+    # recalculan el resumen por cada pregunta.
+    client = TestClient(create_app(UnavailableExplain()))
+    payload = sales_payload()
+
+    analyze = client.post("/analyze", json=payload)
+    assert analyze.status_code == 200, analyze.text
+    reference = analyze.json()["summaryReference"]
+
+    first = client.post(
+        "/chat",
+        json={"summaryReference": reference, "question": "¿Cuántas celdas vacías hay?"},
+    )
+    second = client.post(
+        "/chat",
+        json={"summaryReference": reference, "question": "¿Cuántas filas hay?"},
+    )
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+    assert len(counting_summarize) == 1
+    assert [figure["id"] for figure in first.json()["figures"]] == ["quality.empty-cell"]
+    assert [figure["id"] for figure in second.json()["figures"]] == ["profile.row-count"]
 
 
 def test_a_full_cache_evicts_the_oldest_entry_without_error(
@@ -437,12 +511,14 @@ def test_analyze_computes_the_fingerprint_once_and_reuses_it(
     assert response.status_code == 200, response.text
     assert len(fingerprints) == 1
     fingerprint = fingerprints[0]
-    # Las cuatro cachés guardan su análisis bajo la misma huella: perfil y
-    # calidad por la huella sola, anomalías y periodos con su configuración.
+    # Las cachés guardan su análisis bajo la misma huella: perfil y calidad
+    # por la huella sola, anomalías y periodos con su configuración, y el
+    # resumen cacheado que respalda la referencia de /analyze.
     assert kept_keys == [
         fingerprint,
         fingerprint,
         (fingerprint, DEFAULT_ANOMALY_THRESHOLDS),
+        (fingerprint, PeriodGranularity.MONTH, None),
         (fingerprint, PeriodGranularity.MONTH, None),
     ]
     assert counting_analyses == {"profile": 1, "quality": 1, "compare": 1, "detect": 1}

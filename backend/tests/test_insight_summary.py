@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from tests.conftest import make_summary, sales_payload
@@ -16,6 +18,7 @@ from src.domain.insight_summary import (
     figure_for_question,
     figure_in_text,
     figures_match_evidence,
+    figures_for_question,
     find_evidence,
     has_causal_language,
     direction_matches,
@@ -290,6 +293,20 @@ def test_anomaly_method_questions_get_the_method_figure(
     assert figure_for_question(sales_summary, "¿Cuántas anomalías potenciales hay?").id == (
         "anomalies.count"
     )
+
+
+def test_an_anomaly_question_naming_a_column_gets_the_column_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # La pregunta que nombra método y columna responde con la evidencia de esa
+    # columna, no con el total del método.
+    assert figure_for_question(
+        sales_summary, "¿Cuántas anomalías hay por media móvil en unidades?"
+    ).id == "anomalies.method.moving-average.column-3"
+    # El total del método sigue respondiendo cuando la columna no está nombrada.
+    assert figure_for_question(
+        sales_summary, "¿Cuántas anomalías hay por media móvil en total?"
+    ).id == "anomalies.method.moving-average"
 
 
 def test_unique_count_without_a_column_gets_no_figure(
@@ -838,3 +855,297 @@ def test_figures_must_come_from_the_cited_evidence(sales_summary: InsightSummary
     assert not figures_match_evidence(
         "Hay 0 celdas vacías.", ("no-existe",), sales_summary
     )
+
+
+def test_follow_up_reuses_previous_evidence_for_named_period(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01 / escenario 1: tras responder marzo, «¿y en febrero?» responde la
+    # evidencia de febrero con la misma métrica (suma de unidades), no otra
+    # cifra de la hoja.
+    figures = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.current-value",
+    )
+
+    assert [figure.id for figure in figures] == ["periods.latest.previous-value"]
+    assert figures[0].number == 6.0
+    assert figures[0].motor_label == "2026-02"
+
+
+def test_follow_up_reuses_previous_evidence_for_named_column(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: el seguimiento también cambia de columna manteniendo la métrica.
+    figures = figures_for_question(
+        sales_summary,
+        "¿y de facturación?",
+        previous_evidence_id="profile.column-3.mean",
+    )
+
+    assert [figure.id for figure in figures] == ["profile.column-4.mean"]
+
+
+def test_a_follow_up_without_previous_evidence_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # Sin evidencia anterior no hay métrica que conservar: no se inventa el
+    # contexto ni se cifra.
+    assert figures_for_question(sales_summary, "¿y en febrero?") == ()
+
+
+def test_a_follow_up_with_an_unknown_previous_id_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    assert figures_for_question(
+        sales_summary, "¿y en febrero?", previous_evidence_id="no-existe"
+    ) == ()
+
+
+def test_a_follow_up_naming_a_missing_period_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-03: enero no está en el resumen (enero queda fuera del intervalo de
+    # periodos); el seguimiento no responde con otra cifra.
+    assert figures_for_question(
+        sales_summary, "¿y en enero?", previous_evidence_id="periods.latest.current-value"
+    ) == ()
+
+
+def test_a_change_follow_up_answers_the_variation_of_the_named_period(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: tras la variación del último periodo, «¿y en febrero?» responde
+    # la variación con la misma métrica, porque febrero es uno de sus dos
+    # periodos; no cae al resumen genérico ni a otra cifra.
+    percentage = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.percentage-change",
+    )
+
+    assert [figure.id for figure in percentage] == [
+        "periods.latest.percentage-change"
+    ]
+    assert percentage[0].number == 50.0
+
+    absolute = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.absolute-change",
+    )
+
+    assert [figure.id for figure in absolute] == ["periods.latest.absolute-change"]
+    assert absolute[0].number == 3.0
+
+
+def test_a_change_follow_up_naming_an_uncovered_period_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-03: la variación cubre febrero y marzo; enero no responde.
+    assert figures_for_question(
+        sales_summary,
+        "¿y en enero?",
+        previous_evidence_id="periods.latest.percentage-change",
+    ) == ()
+
+
+def test_follow_up_reuses_previous_evidence_for_named_period_rows(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: el seguimiento conserva también la métrica de filas del periodo.
+    figures = figures_for_question(
+        sales_summary,
+        "¿y en febrero?",
+        previous_evidence_id="periods.latest.current-rows",
+    )
+
+    assert [figure.id for figure in figures] == ["periods.latest.previous-rows"]
+    assert figures[0].number == 2.0
+
+
+def test_selects_two_requested_figures(sales_summary: InsightSummary) -> None:
+    # RF-05 / escenario 4: una pregunta por dos cifras devuelve las dos
+    # evidencias disponibles del resumen.
+    media_and_median = figures_for_question(
+        sales_summary, "¿Cuál es la media y la mediana de unidades?"
+    )
+
+    assert [figure.id for figure in media_and_median] == [
+        "profile.column-3.mean",
+        "profile.column-3.median",
+    ]
+
+    mean_by_two_columns = figures_for_question(
+        sales_summary, "¿Cuál es la media de unidades y de facturación?"
+    )
+
+    assert [figure.id for figure in mean_by_two_columns] == [
+        "profile.column-3.mean",
+        "profile.column-4.mean",
+    ]
+
+
+def anomaly_sales_payload() -> dict[str, Any]:
+    """Ventas con un valor extremo en unidades y otro en facturación.
+
+    Con estos extremos el IQR registra una anomalía en cada columna, así que
+    el resumen contiene las evidencias por columna de ese método.
+    """
+    payload = sales_payload()
+    values = [list(row) for row in payload["values"]]
+    values[-1] = [46108, "Portátil", "Barcelona", 900, 5000.0]
+    text = [list(row) for row in payload["text"]]
+    text[-1] = ["27/03/2026", "Portátil", "Barcelona", "900", "5000"]
+    return payload | {"values": values, "text": text}
+
+
+def test_a_follow_up_of_an_anomaly_answers_the_same_method_for_the_named_column(
+) -> None:
+    # RF-01: tras «Preguntar sobre esto» en la anomalía IQR de unidades,
+    # «¿y en facturación?» responde la evidencia IQR de facturación, con el
+    # método de la evidencia anterior conservado.
+    figures = figures_for_question(
+        make_summary(anomaly_sales_payload()),
+        "¿y en facturación?",
+        previous_evidence_id="anomalies.method.iqr.column-3",
+    )
+
+    assert [figure.id for figure in figures] == ["anomalies.method.iqr.column-4"]
+    assert figures[0].number == 1.0
+
+
+def test_a_follow_up_of_an_anomaly_without_that_column_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-03: la media móvil solo registra anomalías en unidades; el seguimiento
+    # a facturación no responde con otra cifra.
+    assert figures_for_question(
+        sales_summary,
+        "¿y en facturación?",
+        previous_evidence_id="anomalies.method.moving-average.column-3",
+    ) == ()
+
+
+def test_a_follow_up_of_an_anomaly_naming_an_unaffected_column_gets_no_figure(
+) -> None:
+    # CB-03: provincia no registra anomalías por IQR; el seguimiento no cifra.
+    assert figures_for_question(
+        make_summary(anomaly_sales_payload()),
+        "¿y en provincia?",
+        previous_evidence_id="anomalies.method.iqr.column-3",
+    ) == ()
+
+
+def test_aliases_seleccionan_la_misma_evidencia_canonica(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-02 / escenario 2: los alias fijos resuelven a la evidencia canónica.
+    # Un alias no crea cifras ni amplía el resumen: solo selecciona.
+    pares_alias = [
+        ("¿Cuál es el total de facturación?", "¿Cuál es el total de ingresos?"),
+        ("¿Cuál es la facturación?", "¿Cuáles son los ingresos?"),
+        ("¿Cuántas celdas vacías hay?", "¿Cuántos valores nulos hay?"),
+        ("¿Cuántas celdas vacías hay?", "¿Cuántos datos faltantes hay?"),
+        ("¿Cuántas celdas vacías hay?", "¿Cuántas celdas huecas hay?"),
+        ("¿Cuántas filas duplicadas hay?", "¿Cuántas filas repetidas hay?"),
+        ("¿Cuántas incoherencias hay?", "¿Cuántas inconsistencias hay?"),
+    ]
+    for canonica, alias in pares_alias:
+        figura_canonica = figure_for_question(sales_summary, canonica)
+        figura_alias = figure_for_question(sales_summary, alias)
+        assert figura_canonica is not None, canonica
+        assert figura_alias is not None, alias
+        assert figura_alias.id == figura_canonica.id, (canonica, alias)
+        assert figures_for_question(sales_summary, alias) == (
+            figures_for_question(sales_summary, canonica)
+        )
+
+
+def test_comparacion_con_medida_sin_evidencia_no_devuelve_otra_medida(
+    sales_summary: InsightSummary,
+) -> None:
+    # Revisión de la PR: «inventario» no está en el resumen; la variación de
+    # unidades de esos meses no responde la pregunta.
+    pregunta = "¿Cuál fue la variación de inventario entre febrero y marzo?"
+
+    assert figure_for_question(sales_summary, pregunta) is None
+    assert figures_for_question(sales_summary, pregunta) == ()
+
+
+def test_ingresados_como_participio_no_se_resuelve_con_facturacion(
+    sales_summary: InsightSummary,
+) -> None:
+    # Revisión de la PR: «datos ingresados» no es un alias de facturación.
+    pregunta = "¿Cuál es la suma de los datos ingresados?"
+
+    assert figure_for_question(sales_summary, pregunta) is None
+    assert figures_for_question(sales_summary, pregunta) == ()
+
+
+def test_compara_dos_meses_solo_con_evidencia_coincidente(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-05 / escenario 5: febrero y marzo están en el resumen con su año;
+    # la variación y las dos cifras de periodo responden la comparación.
+    variacion = figures_for_question(
+        sales_summary, "¿Cuál es la variación de unidades entre febrero y marzo de 2026?"
+    )
+    assert [figure.id for figure in variacion] == ["periods.latest.percentage-change"]
+    assert variacion[0].number == 50.0
+
+    absoluta = figures_for_question(
+        sales_summary, "¿Cuál es la variación absoluta entre febrero y marzo?"
+    )
+    assert [figure.id for figure in absoluta] == ["periods.latest.absolute-change"]
+
+    dos_cifras = figures_for_question(
+        sales_summary, "¿Cuántas unidades se vendieron en febrero y en marzo?"
+    )
+    assert [figure.id for figure in dos_cifras] == [
+        "periods.latest.previous-value",
+        "periods.latest.current-value",
+    ]
+    assert dos_cifras[0].number == 6.0
+    assert dos_cifras[1].number == 9.0
+
+    # La cifra de un solo mes sigue respondiéndose por su periodo.
+    assert figure_for_question(sales_summary, "¿Cuántas unidades se vendieron en marzo?") is not None
+
+
+def test_alias_y_meses_sin_evidencia_no_se_resuelven_con_otro_total(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-03: un alias sin evidencia y un mes sin evidencia no se responden
+    # con el total de la hoja ni con una cifra de otro periodo.
+    solo_unidades = InsightSummary(
+        "Ventas",
+        "A1:B2",
+        (
+            Evidence(
+                "periods.latest.current-value",
+                "periods",
+                "Suma de unidades del último periodo 2026-03",
+                9.0,
+                9.0,
+                motor_label="2026-03",
+            ),
+            Evidence(
+                "profile.column-0.total",
+                "profile",
+                "Suma de unidades en toda la hoja",
+                32.0,
+                32.0,
+            ),
+        ),
+    )
+    # Alias «ingresos» sin columna de facturación en el resumen.
+    assert figure_for_question(solo_unidades, "¿Cuál es el total de ingresos?") is None
+    assert figures_for_question(solo_unidades, "¿Cuál es el total de ingresos?") == ()
+    # Febrero sin evidencia: la comparación no usa la cifra de marzo sola.
+    assert (
+        figure_for_question(sales_summary, "¿Cuántas unidades se vendieron en abril y marzo?")
+        is None
+    )
+    assert figures_for_question(sales_summary, "¿Cuál es la variación de unidades entre abril y marzo?") == ()

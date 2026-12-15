@@ -13,4 +13,5 @@ export type AnalyzeResponse = {
   quality: SheetQuality;
   anomalies: SheetAnomalies;
   periods: SheetPeriodComparison;
+  summaryReference: string;
 };

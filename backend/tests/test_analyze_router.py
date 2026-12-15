@@ -144,3 +144,22 @@ def test_analyze_requires_the_full_grid_with_formulas() -> None:
     response = client.post("/analyze", json=payload)
 
     assert response.status_code == 422
+
+
+def test_analyze_response_exposes_summary_reference() -> None:
+    # Ronda 2: /analyze devuelve la referencia opaca del resumen cacheado para
+    # que el chat la reutilice sin volver a enviar la rejilla; la misma hoja
+    # con la misma configuración devuelve siempre la misma referencia.
+    client = TestClient(create_app())
+    payload = sales_payload()
+
+    first = client.post("/analyze", json=payload)
+    assert first.status_code == 200, first.text
+    reference = first.json()["summaryReference"]
+
+    assert isinstance(reference, str)
+    assert reference != ""
+
+    second = client.post("/analyze", json=payload)
+    assert second.status_code == 200, second.text
+    assert second.json()["summaryReference"] == reference

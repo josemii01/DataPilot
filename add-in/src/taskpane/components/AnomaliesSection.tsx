@@ -33,6 +33,7 @@ interface AnomaliesSectionProps {
   anomalies: SheetAnomalies | null;
   status: AnomaliesStatus;
   onRetry: () => void;
+  onAskAbout?: (question: string, evidenceId?: string) => void;
 }
 
 const ANOMALY_METHOD_LABELS: Record<AnomalyMethod, string> = {
@@ -57,18 +58,53 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     gap: "8px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
   note: {
     color: tokens.colorNeutralForeground3,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
   tableWrapper: {
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
     overflowX: "auto",
+    boxSizing: "border-box",
+  },
+  table: {
+    width: "100%",
+    tableLayout: "fixed",
+  },
+  cell: {
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    whiteSpace: "normal",
+    minWidth: 0,
+    verticalAlign: "top",
   },
 });
+
+function questionForAnomaly(anomaly: Anomaly): string {
+  const method = ANOMALY_METHOD_LABELS[anomaly.method];
+  const column = anomaly.column === "" ? "" : ` en la columna ${anomaly.column}`;
+  return `¿Cuántas anomalías por ${method} hay${column}?`;
+}
+
+function evidenceIdForAnomaly(anomaly: Anomaly): string {
+  if (anomaly.column === "") {
+    return `anomalies.method.${anomaly.method}`;
+  }
+  return `anomalies.method.${anomaly.method}.column-${anomaly.columnIndex}`;
+}
 
 const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSectionProps) => {
   const styles = useStyles();
   const { payload, anomalies, status, onRetry } = props;
+  const { onAskAbout } = props;
 
   return (
     <section className={styles.root} aria-label="Anomalías potenciales de la hoja activa">
@@ -107,15 +143,20 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
         ) : (
           <>
             <div className={styles.tableWrapper}>
-              <Table size="extra-small" aria-label="Anomalías potenciales de la hoja">
+              <Table
+                className={styles.table}
+                size="extra-small"
+                aria-label="Anomalías potenciales de la hoja"
+              >
                 <TableHeader>
                   <TableRow>
-                    <TableHeaderCell>Método</TableHeaderCell>
-                    <TableHeaderCell>Columna</TableHeaderCell>
-                    <TableHeaderCell>Fila</TableHeaderCell>
-                    <TableHeaderCell>Valor</TableHeaderCell>
-                    <TableHeaderCell>Desviación</TableHeaderCell>
-                    <TableHeaderCell>Motivo</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Método</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Columna</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Fila</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Desviación</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
+                    <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -123,18 +164,35 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
                     .slice(0, MAX_ISSUES_SHOWN)
                     .map((anomaly: Anomaly, anomalyIndex) => (
                       <TableRow key={anomalyIndex}>
-                        <TableCell>
+                        <TableCell className={styles.cell}>
                           <Badge appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
                             {ANOMALY_METHOD_LABELS[anomaly.method]}
                           </Badge>
                         </TableCell>
-                        <TableCellLayout>
+                        <TableCellLayout className={styles.cell}>
                           {anomaly.column === "" ? "—" : anomaly.column}
                         </TableCellLayout>
-                        <TableCellLayout>{anomaly.row}</TableCellLayout>
-                        <TableCellLayout>{formatNumber(anomaly.value)}</TableCellLayout>
-                        <TableCellLayout>{formatNumber(anomaly.deviation)}</TableCellLayout>
-                        <TableCellLayout>{anomaly.reason}</TableCellLayout>
+                        <TableCellLayout className={styles.cell}>{anomaly.row}</TableCellLayout>
+                        <TableCellLayout className={styles.cell}>
+                          {formatNumber(anomaly.value)}
+                        </TableCellLayout>
+                        <TableCellLayout className={styles.cell}>
+                          {formatNumber(anomaly.deviation)}
+                        </TableCellLayout>
+                        <TableCellLayout className={styles.cell}>{anomaly.reason}</TableCellLayout>
+                        <TableCellLayout className={styles.cell}>
+                          <Button
+                            size="small"
+                            onClick={() =>
+                              onAskAbout?.(
+                                questionForAnomaly(anomaly),
+                                evidenceIdForAnomaly(anomaly)
+                              )
+                            }
+                          >
+                            Preguntar sobre esto
+                          </Button>
+                        </TableCellLayout>
                       </TableRow>
                     ))}
                 </TableBody>

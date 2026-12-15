@@ -77,6 +77,7 @@ class AnomalyResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     column: str
+    column_index: int = Field(alias="columnIndex")
     row: int
     value: float
     method: AnomalyMethod
@@ -122,6 +123,7 @@ def _anomalies_response(sheet_anomalies: SheetAnomalies) -> SheetAnomaliesRespon
 def _anomaly_response(anomaly: PotentialAnomaly) -> AnomalyResponse:
     return AnomalyResponse(
         column=anomaly.column,
+        column_index=anomaly.column_index,
         row=anomaly.row,
         value=anomaly.value,
         method=anomaly.method,

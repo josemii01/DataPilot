@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from src.application.answer_question import answer_question
+from src.application.answer_question import (
+    FALLBACK_REASON_DRAFT_REJECTED,
+    FALLBACK_REASON_MODEL_UNAVAILABLE,
+    FALLBACK_REASON_WITHOUT_FIGURE,
+    answer_question,
+)
 from src.domain.explanation import Explanation, ExplanationUnavailable
 from src.domain.insight_summary import (
     SOURCE_MODEL,
@@ -35,7 +40,7 @@ def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary)
     assert request.figure == find_evidence(sales_summary, "quality.empty-cell")
 
 
-def test_a_question_asking_for_two_statistics_gets_an_explicit_notice(
+def test_a_question_asking_for_two_statistics_gets_both_calculated_evidences(
     sales_summary: InsightSummary,
 ) -> None:
     explainer = RecordingExplain(Explanation(text="La media es 5,33 y la mediana es 4,50."))
@@ -43,11 +48,16 @@ def test_a_question_asking_for_two_statistics_gets_an_explicit_notice(
     answer = answer_question(sales_summary, "¿Cuál es la media de unidades y la mediana?", explainer)
 
     assert explainer.requests == []
-    assert "Solo respondo a una cifra por pregunta" in answer.answer
-    assert answer.figures == ()
+    assert "Media de unidades: 5.33" in answer.answer
+    assert "Mediana de unidades: 4.50" in answer.answer
+    assert [figure.id for figure in answer.figures] == [
+        "profile.column-3.mean",
+        "profile.column-3.median",
+    ]
+    assert answer.source == SOURCE_SUMMARY
 
 
-def test_a_statistic_over_two_columns_gets_the_same_notice(
+def test_a_statistic_over_two_columns_gets_both_calculated_evidences(
     sales_summary: InsightSummary,
 ) -> None:
     explainer = RecordingExplain(Explanation(text="La media de unidades es 5,33."))
@@ -59,8 +69,13 @@ def test_a_statistic_over_two_columns_gets_the_same_notice(
     )
 
     assert explainer.requests == []
-    assert "Solo respondo a una cifra por pregunta" in answer.answer
-    assert answer.figures == ()
+    assert "Media de unidades: 5.33" in answer.answer
+    assert "Media de facturación: 108.54" in answer.answer
+    assert [figure.id for figure in answer.figures] == [
+        "profile.column-3.mean",
+        "profile.column-4.mean",
+    ]
+    assert answer.source == SOURCE_SUMMARY
 
 
 def test_the_chat_rejects_a_variation_with_the_direction_inverted(
@@ -311,3 +326,245 @@ def test_the_fallback_without_headlines_avoids_the_empty_list() -> None:
     assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
     assert ": ." not in answer.answer
     assert "no tiene titulares" in answer.answer
+
+
+def test_follow_up_answers_same_metric_for_named_period(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01 / escenario 1: con la evidencia de marzo conservada, «¿y en
+    # febrero?» responde febrero con la misma métrica, no otra cifra.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(
+        sales_summary,
+        "¿y en febrero?",
+        explainer,
+        previous_evidence_id="periods.latest.current-value",
+    )
+
+    assert [figure.id for figure in answer.figures] == [
+        "periods.latest.previous-value"
+    ]
+    assert "Suma de unidades del periodo anterior 2026-02: 6." in answer.answer
+    assert "Suma de unidades del último periodo 2026-03" not in answer.answer
+
+
+def test_a_change_follow_up_answers_the_named_period_variation(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: tras la variación porcentual del último periodo, «¿y en febrero?»
+    # responde la variación que incluye febrero con la misma métrica, no el
+    # resumen genérico.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(
+        sales_summary,
+        "¿y en febrero?",
+        explainer,
+        previous_evidence_id="periods.latest.percentage-change",
+    )
+
+    assert [figure.id for figure in answer.figures] == [
+        "periods.latest.percentage-change"
+    ]
+    assert "Variación porcentual del último periodo: 50." in answer.answer
+    assert answer.source == SOURCE_SUMMARY
+
+
+def test_a_column_anomaly_question_answers_from_the_column_evidence(
+    sales_summary: InsightSummary,
+) -> None:
+    # La pregunta que nombra método y columna sale de la evidencia de esa
+    # columna, no del total del método ni de `anomalies.count`.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    answer = answer_question(
+        sales_summary,
+        "¿Cuántas anomalías hay por media móvil en unidades?",
+        explainer,
+    )
+
+    assert [figure.id for figure in answer.figures] == [
+        "anomalies.method.moving-average.column-3"
+    ]
+    assert "Anomalías por media móvil en unidades: 1." in answer.answer
+    assert "Anomalías por media móvil: 1." not in answer.answer
+
+
+def test_a_follow_up_without_previous_evidence_does_not_call_the_model(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-01: sin evidencia anterior la pregunta de seguimiento no se responde
+    # con una cifra inventada; tampoco se llama al modelo.
+    explainer = RecordingExplain(
+        Explanation(text="En febrero se vendieron 6 unidades.")
+    )
+
+    answer = answer_question(sales_summary, "¿y en febrero?", explainer)
+
+    assert explainer.requests == []
+    assert answer.figures == ()
+    assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+
+
+def test_truncated_sheet_scope_is_included_in_answer(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-06 / escenario 5: con la hoja leída con recorte, la respuesta aclara
+    # que las cifras corresponden solo a la parte leída; sin recorte no
+    # aparece el aviso.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    truncated = answer_question(
+        sales_summary, EMPTY_CELLS_QUESTION, explainer, truncated=True
+    )
+    complete = answer_question(sales_summary, EMPTY_CELLS_QUESTION, explainer)
+
+    assert "corresponden solo a la parte leída." in truncated.answer
+    assert truncated.answer.endswith("parte leída.")
+    assert "parte leída" not in complete.answer
+
+
+def test_the_scope_notice_also_accompanies_the_model_answer(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-05: el aviso de alcance acompaña también a la respuesta redactada por
+    # el modelo, no solo al respaldo determinista.
+    explainer = RecordingExplain(Explanation(text="Hay 0 celdas vacías."))
+
+    answer = answer_question(
+        sales_summary, EMPTY_CELLS_QUESTION, explainer, truncated=True
+    )
+
+    assert answer.source == SOURCE_MODEL
+    assert answer.answer.startswith("Hay 0 celdas vacías.")
+    assert "corresponden solo a la parte leída." in answer.answer
+
+
+def test_distingue_motivos_de_respaldo(sales_summary: InsightSummary) -> None:
+    # RF-03 / escenario 3: el caso de uso distingue ausencia de cifra,
+    # modelo no disponible y redacción rechazada; la redacción válida no
+    # lleva motivo. El rechazo conserva la cifra y su fuente del resumen.
+    sin_cifra = answer_question(
+        sales_summary,
+        "¿De qué color es la hoja?",
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+    assert sin_cifra.fallback_reason == FALLBACK_REASON_WITHOUT_FIGURE
+    assert sin_cifra.figures == ()
+
+    sin_modelo = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+    assert sin_modelo.fallback_reason == FALLBACK_REASON_MODEL_UNAVAILABLE
+    assert [figure.id for figure in sin_modelo.figures] == ["quality.empty-cell"]
+    assert sin_modelo.source == SOURCE_SUMMARY
+
+    rechazada = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(Explanation(text="Hay 99 celdas vacías.")),
+    )
+    assert rechazada.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert [figure.id for figure in rechazada.figures] == ["quality.empty-cell"]
+    assert rechazada.source == SOURCE_SUMMARY
+    assert "Celdas vacías: 0." in rechazada.answer
+
+    valida = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(Explanation(text="Hay 0 celdas vacías.")),
+    )
+    assert valida.fallback_reason is None
+    assert valida.source == SOURCE_MODEL
+
+
+def test_no_inventa_comparaciones_mensuales_sin_evidencia(
+    sales_summary: InsightSummary,
+) -> None:
+    # RF-05 / escenario 5 y CB-03: «abril» no está en el resumen; la
+    # comparación con marzo no usa el total de la hoja ni otra evidencia.
+    explainer = RecordingExplain(error=ExplanationUnavailable())
+
+    variacion = answer_question(
+        sales_summary,
+        "¿Cuál es la variación de unidades entre abril y marzo?",
+        explainer,
+    )
+    assert explainer.requests == []
+    assert variacion.figures == ()
+    assert variacion.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+    assert variacion.fallback_reason == FALLBACK_REASON_WITHOUT_FIGURE
+    # El listado de titulares del respaldo no es una cifra atribuida a abril.
+    assert "Suma de unidades en toda la hoja:" not in variacion.answer
+
+    dos_meses = answer_question(
+        sales_summary,
+        "¿Cuántas unidades se vendieron en abril y marzo?",
+        explainer,
+    )
+    assert dos_meses.figures == ()
+    assert dos_meses.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+
+    # Con evidencia para los dos meses, la variación del resumen responde.
+    comparacion = answer_question(
+        sales_summary,
+        "¿Cuál es la variación de unidades entre febrero y marzo?",
+        explainer,
+    )
+    assert [figure.id for figure in comparacion.figures] == [
+        "periods.latest.percentage-change"
+    ]
+    assert comparacion.source == SOURCE_SUMMARY
+    assert "Variación porcentual" in comparacion.answer
+
+
+def test_dos_meses_sin_variacion_conserva_las_dos_cifras(
+    sales_summary: InsightSummary,
+) -> None:
+    # Revisión de la PR: el dominio ya devuelve las dos evidencias de los dos
+    # meses, pero el caso de uso descartaba la segunda al no pedir «variación».
+    explainer = RecordingExplain(Explanation(text="Las unidades son 6 y 9."))
+
+    answer = answer_question(
+        sales_summary,
+        "¿Cuántas unidades se vendieron en febrero y en marzo?",
+        explainer,
+    )
+
+    assert explainer.requests == []
+    assert [figure.id for figure in answer.figures] == [
+        "periods.latest.previous-value",
+        "periods.latest.current-value",
+    ]
+    assert answer.source == SOURCE_SUMMARY
+    assert answer.fallback_reason is None
+    assert "6" in answer.answer
+    assert "9" in answer.answer
+
+
+def test_modelo_no_disponible_y_respuesta_de_varias_cifras_no_son_rechazos(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-05: la falta de modelo y la respuesta determinista de varias cifras
+    # no se etiquetan como redacción rechazada.
+    sin_modelo = answer_question(
+        sales_summary,
+        EMPTY_CELLS_QUESTION,
+        RecordingExplain(error=ExplanationUnavailable()),
+    )
+    assert sin_modelo.fallback_reason == FALLBACK_REASON_MODEL_UNAVAILABLE
+    assert sin_modelo.fallback_reason != FALLBACK_REASON_DRAFT_REJECTED
+
+    varias = answer_question(
+        sales_summary,
+        "¿Cuál es la media de unidades y la mediana?",
+        RecordingExplain(Explanation(text="La media es 5,33 y la mediana es 4,50.")),
+    )
+    assert varias.fallback_reason is None
+    assert [figure.id for figure in varias.figures] == [
+        "profile.column-3.mean",
+        "profile.column-3.median",
+    ]

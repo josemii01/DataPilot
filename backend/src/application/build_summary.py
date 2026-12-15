@@ -229,6 +229,26 @@ def _anomalies_evidence(anomalies: SheetAnomalies) -> list[Evidence]:
                 float(count),
             )
         )
+    counts: dict[tuple[str, int], int] = {}
+    columns: dict[int, str] = {}
+    for anomaly in anomalies.anomalies:
+        key = (anomaly.method, anomaly.column_index)
+        counts[key] = counts.get(key, 0) + 1
+        columns.setdefault(anomaly.column_index, anomaly.column or NO_COLUMN_NAME)
+    for method in ANOMALY_METHODS:
+        indexes = sorted(
+            index for candidate_method, index in counts if candidate_method == method
+        )
+        for column_index in indexes:
+            evidence.append(
+                _number(
+                    f"anomalies.method.{method}.column-{column_index}",
+                    "anomalies",
+                    f"Anomalías por {ANOMALY_METHOD_LABELS[method]} en "
+                    f"{columns[column_index]}",
+                    float(counts[(method, column_index)]),
+                )
+            )
     return evidence
 
 

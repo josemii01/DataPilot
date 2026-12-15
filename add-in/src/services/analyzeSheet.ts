@@ -17,8 +17,13 @@ function isAnalyzeResponse(value: unknown): value is AnalyzeResponse {
   if (typeof value !== "object" || value === null) {
     return false;
   }
-  const { profile, quality, anomalies, periods } = value as Record<string, unknown>;
+  const { profile, quality, anomalies, periods, summaryReference } = value as Record<
+    string,
+    unknown
+  >;
   return (
+    typeof summaryReference === "string" &&
+    summaryReference.trim() !== "" &&
     isSheetProfile(profile) &&
     isSheetQuality(quality) &&
     isSheetAnomalies(anomalies) &&

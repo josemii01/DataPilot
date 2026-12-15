@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import ChartSection from "../../../src/taskpane/components/ChartSection";
 import type { SheetPayload } from "../../../src/shared/sheetPayload";
@@ -278,5 +278,161 @@ describe("ChartSection", () => {
       { category: "A", value: 10 },
       { category: "B", value: 20 },
     ]);
+  });
+});
+
+const multiBarProfile: SheetProfile = {
+  sheetName: "Ventas",
+  address: "A1:D3",
+  columns: [
+    {
+      name: "Tienda",
+      type: "categorical",
+      uniqueCount: 3,
+      uniqueSample: ["Norte", "Sur", "Este"],
+      statistics: { counts: [] },
+    },
+    {
+      name: "Unidades",
+      type: "numeric",
+      uniqueCount: 3,
+      uniqueSample: [10, 20, 30],
+      statistics: { mean: 20, median: 20, min: 10, max: 30, std: null },
+    },
+    {
+      name: "Ciudad",
+      type: "categorical",
+      uniqueCount: 2,
+      uniqueSample: ["A", "B"],
+      statistics: { counts: [] },
+    },
+    {
+      name: "Precio",
+      type: "numeric",
+      uniqueCount: 3,
+      uniqueSample: [5, 7, 2],
+      statistics: { mean: 14 / 3, median: 5, min: 2, max: 7, std: null },
+    },
+  ],
+};
+
+const multiBarPayload = makePayloadFrom([
+  ["Norte", 10, "A", 5],
+  ["Sur", 20, "B", 7],
+  ["Norte", 30, "A", 2],
+]);
+
+describe("ChartSection: tipo recomendado, avisos y estados", () => {
+  it("marca y selecciona el tipo recomendado inicial", () => {
+    // Sin columna temporal, el primer gráfico aplicable por prioridad es el de barras.
+    render(<ChartSection payload={makePayload()} profile={profile} hasHeader={false} />);
+
+    const typeSelect = screen.getByLabelText("Tipo de gráfico");
+    expect(typeSelect).toHaveValue("bar");
+    const options = within(typeSelect).getAllByRole("option");
+    const recommended = options.find((option) => option.textContent?.includes("(recomendado)"));
+    expect(recommended?.textContent).toBe("Barras (recomendado)");
+  });
+
+  it("avisa del recorte cuando la categoría supera el máximo de categorías", () => {
+    const wideProfile: SheetProfile = {
+      sheetName: "Ventas",
+      address: "A1:B12",
+      columns: [
+        {
+          name: "Producto",
+          type: "categorical",
+          uniqueCount: 12,
+          uniqueSample: [],
+          statistics: { counts: [] },
+        },
+        {
+          name: "Unidades",
+          type: "numeric",
+          uniqueCount: 3,
+          uniqueSample: [1, 2, 3],
+          statistics: { mean: 6.5, median: 6.5, min: 1, max: 12, std: null },
+        },
+      ],
+    };
+    const values = Array.from({ length: 12 }, (_, index) => [
+      `Producto ${index + 1}`,
+      index + 1,
+    ]);
+    render(<ChartSection payload={makePayloadFrom(values)} profile={wideProfile} hasHeader={false} />);
+
+    expect(screen.getByText("Recorte aplicado: se muestran 10 de 12 categorías.")).toBeTruthy();
+    expect(captured.barData).toHaveLength(10);
+  });
+
+  it("muestra el estado vacío cuando la medida no deja datos dibujables", () => {
+    const values = [
+      ["Teclado", "n/a"],
+      ["Ratón", "n/a"],
+    ];
+    render(<ChartSection payload={makePayloadFrom(values)} profile={profile} hasHeader={false} />);
+
+    expect(
+      screen.getByText("La hoja no tiene datos dibujables para este gráfico.")
+    ).toBeTruthy();
+    expect(captured.barData).toEqual([]);
+  });
+
+  it("muestra el estado vacío sin selectores cuando la hoja no permite gráficos", () => {
+    // Solo una columna temporal: ningún gráfico tiene las columnas que necesita.
+    const temporalOnly: SheetProfile = {
+      sheetName: "Ventas",
+      address: "A1:A3",
+      columns: [
+        {
+          name: "Fecha",
+          type: "temporal",
+          uniqueCount: 3,
+          uniqueSample: ["1/1/2026", "2/1/2026", "3/1/2026"],
+          statistics: { minDate: "2026-01-01", maxDate: "2026-01-03" },
+        },
+      ],
+    };
+    render(
+      <ChartSection payload={makePayload()} profile={temporalOnly} hasHeader={false} />
+    );
+
+    expect(
+      screen.getByText(
+        "La hoja no permite gráficos: faltan columnas con los tipos que cada gráfico necesita."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Tipo de gráfico")).toBeNull();
+  });
+
+  it("actualiza el gráfico al cambiar categoría y medida sin perder el tipo recomendado", () => {
+    render(
+      <ChartSection payload={multiBarPayload} profile={multiBarProfile} hasHeader={false} />
+    );
+
+    // Plan inicial: categoría «Ciudad» (menos valores únicos), medida «Unidades».
+    expect(captured.barData).toEqual([
+      { label: "A", value: 40 },
+      { label: "B", value: 20 },
+    ]);
+
+    fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "0" } });
+    expect(captured.barData).toEqual([
+      { label: "Norte", value: 40 },
+      { label: "Sur", value: 20 },
+    ]);
+
+    fireEvent.change(screen.getByLabelText("Medida"), { target: { value: "3" } });
+    expect(captured.barData).toEqual([
+      { label: "Norte", value: 7 },
+      { label: "Sur", value: 7 },
+    ]);
+
+    const typeSelect = screen.getByLabelText("Tipo de gráfico");
+    expect(typeSelect).toHaveValue("bar");
+    const options = within(typeSelect).getAllByRole("option");
+    expect(
+      options.some((option) => option.textContent === "Barras (recomendado)")
+    ).toBe(true);
   });
 });

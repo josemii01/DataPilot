@@ -15,14 +15,32 @@ const useStyles = makeStyles({
     paddingBottom: "30px",
     paddingTop: "32px",
     backgroundColor: tokens.colorNeutralBackground3,
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    "@media (max-width: 350px)": {
+      paddingTop: "16px",
+      paddingBottom: "16px",
+    },
   },
   title: {
     fontSize: tokens.fontSizeHero900,
     fontWeight: tokens.fontWeightRegular,
     color: tokens.colorNeutralForeground1,
+    textAlign: "center",
+    maxWidth: "100%",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    "@media (max-width: 350px)": {
+      fontSize: tokens.fontSizeHero700,
+    },
   },
   sheetName: {
     color: tokens.colorNeutralForeground2,
+    maxWidth: "100%",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
   },
 });
 
