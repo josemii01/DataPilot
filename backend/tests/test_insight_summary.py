@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from tests.conftest import make_summary, sales_payload
@@ -983,3 +985,54 @@ def test_selects_two_requested_figures(sales_summary: InsightSummary) -> None:
         "profile.column-3.mean",
         "profile.column-4.mean",
     ]
+
+
+def anomaly_sales_payload() -> dict[str, Any]:
+    """Ventas con un valor extremo en unidades y otro en facturación.
+
+    Con estos extremos el IQR registra una anomalía en cada columna, así que
+    el resumen contiene las evidencias por columna de ese método.
+    """
+    payload = sales_payload()
+    values = [list(row) for row in payload["values"]]
+    values[-1] = [46108, "Portátil", "Barcelona", 900, 5000.0]
+    text = [list(row) for row in payload["text"]]
+    text[-1] = ["27/03/2026", "Portátil", "Barcelona", "900", "5000"]
+    return payload | {"values": values, "text": text}
+
+
+def test_a_follow_up_of_an_anomaly_answers_the_same_method_for_the_named_column(
+) -> None:
+    # RF-01: tras «Preguntar sobre esto» en la anomalía IQR de unidades,
+    # «¿y en facturación?» responde la evidencia IQR de facturación, con el
+    # método de la evidencia anterior conservado.
+    figures = figures_for_question(
+        make_summary(anomaly_sales_payload()),
+        "¿y en facturación?",
+        previous_evidence_id="anomalies.method.iqr.column-3",
+    )
+
+    assert [figure.id for figure in figures] == ["anomalies.method.iqr.column-4"]
+    assert figures[0].number == 1.0
+
+
+def test_a_follow_up_of_an_anomaly_without_that_column_gets_no_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    # CB-03: la media móvil solo registra anomalías en unidades; el seguimiento
+    # a facturación no responde con otra cifra.
+    assert figures_for_question(
+        sales_summary,
+        "¿y en facturación?",
+        previous_evidence_id="anomalies.method.moving-average.column-3",
+    ) == ()
+
+
+def test_a_follow_up_of_an_anomaly_naming_an_unaffected_column_gets_no_figure(
+) -> None:
+    # CB-03: provincia no registra anomalías por IQR; el seguimiento no cifra.
+    assert figures_for_question(
+        make_summary(anomaly_sales_payload()),
+        "¿y en provincia?",
+        previous_evidence_id="anomalies.method.iqr.column-3",
+    ) == ()

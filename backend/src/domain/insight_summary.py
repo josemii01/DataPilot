@@ -965,6 +965,7 @@ _PERIOD_METRIC_PATTERN = re.compile(
     r"(?:(current|previous)-(value|rows)|(absolute-change|percentage-change))"
 )
 _PROFILE_COLUMN_PATTERN = re.compile(r"profile\.column-(\d+)\.([a-z-]+)")
+_ANOMALY_COLUMN_PATTERN = re.compile(r"anomalies\.method\.([a-z-]+)\.column-(\d+)")
 _PROFILE_UNIQUE_COUNT_LABEL = "valores unicos de "
 
 _STAT_QUESTION_WORDS = frozenset(
@@ -1136,7 +1137,10 @@ def _follow_up_column(
     previous: Evidence,
     columns: Sequence[int],
 ) -> tuple[Evidence, ...]:
-    """Misma estadística de perfil para la columna nombrada."""
+    """Misma estadística de perfil o método de anomalía para la columna nombrada."""
+    anomaly_match = _ANOMALY_COLUMN_PATTERN.fullmatch(previous.id)
+    if anomaly_match is not None:
+        return _follow_up_anomaly_column(summary, anomaly_match.group(1), columns)
     match = _PROFILE_COLUMN_PATTERN.fullmatch(previous.id)
     if match is None:
         return ()
@@ -1148,6 +1152,28 @@ def _follow_up_column(
             if candidate is None:
                 continue
             if int(candidate.group(1)) != index or candidate.group(2) != suffix:
+                continue
+            if index not in column_stems:
+                continue
+            if not _label_matches_column(evidence, column_stems[index]):
+                continue
+            return (evidence,)
+    return ()
+
+
+def _follow_up_anomaly_column(
+    summary: InsightSummary,
+    method: str,
+    columns: Sequence[int],
+) -> tuple[Evidence, ...]:
+    """Mismo método de anomalía para la columna nombrada."""
+    column_stems = _column_name_stems(summary)
+    for index in columns:
+        for evidence in summary.evidence:
+            candidate = _ANOMALY_COLUMN_PATTERN.fullmatch(evidence.id)
+            if candidate is None:
+                continue
+            if candidate.group(1) != method or int(candidate.group(2)) != index:
                 continue
             if index not in column_stems:
                 continue
