@@ -543,4 +543,23 @@ describe("useChat", () => {
     expect(reopened.current.turns).toHaveLength(1);
     expect(reopened.current.turns[0]?.question).toBe("¿Cuántas unidades se vendieron?");
   });
+
+  it("resetStatus limpia el estado sin borrar el historial", async () => {
+    const askQuestion = vi.fn(async () => makeAnswer());
+    const { result } = renderHook(() => useChat(askQuestion));
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?", options);
+    });
+    expect(result.current.status).toBe("ready");
+    expect(result.current.turns).toHaveLength(1);
+
+    act(() => {
+      result.current.resetStatus();
+    });
+
+    expect(result.current.status).toBe("idle");
+    expect(result.current.answer).toBeNull();
+    expect(result.current.turns).toHaveLength(1);
+  });
 });

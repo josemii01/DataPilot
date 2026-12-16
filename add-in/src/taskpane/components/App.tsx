@@ -329,7 +329,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const insights = useInsights(explainInsightsPort);
   const chat = useChat(askQuestionWithHeader);
   const { clear: clearInsights } = insights;
-  const { clear: clearChat, ask: askChat, prefill: prefillChatQuestion, syncSheet: syncChatSheet } =
+  const { clear: clearChat, ask: askChat, prefill: prefillChatQuestion, syncSheet: syncChatSheet, resetStatus: resetChatStatus } =
     chat;
   // Identidad estable: `usePeriods` recibe este callback en cada render y una
   // función nueva por render volvería a pedir la comparación sin fin.
@@ -396,6 +396,17 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     },
     [analyzeSheet]
   );
+
+  // «Analizar de nuevo» debe descartar la referencia caducada: sin limpiar
+  // periods, su comparación seguiría imponiendo el summaryReference antiguo
+  // aunque /analyze haya devuelto uno nuevo.
+  const reanalyzeActiveSheet = React.useCallback(() => {
+    if (payload === null) return;
+    clearPeriods();
+    clearInsights();
+    resetChatStatus();
+    void requestAnalyze(payload, showsHeader);
+  }, [payload, showsHeader, clearPeriods, clearInsights, resetChatStatus, requestAnalyze]);
 
   const askChatSection = React.useCallback(
     (question: string) => {
@@ -765,11 +776,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   void insights.request(activeSummaryReference);
                 }
               }}
-              onReanalyze={() => {
-                if (payload !== null) {
-                  void requestAnalyze(payload, showsHeader);
-                }
-              }}
+              onReanalyze={reanalyzeActiveSheet}
             />
 
             <ChatSection
@@ -795,11 +802,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   chat.retry(payload, periodsOptions, chatContext);
                 }
               }}
-              onReanalyze={() => {
-                if (payload !== null) {
-                  void requestAnalyze(payload, showsHeader);
-                }
-              }}
+              onReanalyze={reanalyzeActiveSheet}
               onSuggestion={(question) => {
                 chat.setQuestion(question);
                 askChatSection(question);

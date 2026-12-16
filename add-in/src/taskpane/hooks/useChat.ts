@@ -384,6 +384,15 @@ export function useChat(askQuestion: AskQuestionPort) {
     pendingEvidenceId.current = null;
   }, []);
 
+  // Limpia el estado de la petición sin borrar el historial: se usa al
+  // reanalizar la hoja, cuando la referencia anterior ha caducado.
+  const resetStatus = React.useCallback(() => {
+    run.current += 1;
+    setStatus("idle");
+    setAnswer(null);
+    pendingEvidenceId.current = null;
+  }, []);
+
   return React.useMemo(
     () => ({
       answer,
@@ -395,8 +404,21 @@ export function useChat(askQuestion: AskQuestionPort) {
       ask,
       retry,
       clear,
+      resetStatus,
       syncSheet,
     }),
-    [answer, turns, status, question, setQuestion, prefill, ask, retry, clear, syncSheet]
+    [
+      answer,
+      turns,
+      status,
+      question,
+      setQuestion,
+      prefill,
+      ask,
+      retry,
+      clear,
+      resetStatus,
+      syncSheet,
+    ]
   );
 }
