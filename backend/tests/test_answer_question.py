@@ -173,7 +173,7 @@ def test_a_question_without_a_figure_does_not_get_one(
     assert explainer.requests == []  # sin cifra no se llama al modelo
     assert answer.figures == ()
     assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
-    assert "puedo responder con estas cifras:" in answer.answer
+    assert "Sin cifra determinista en Ventas. Cifras disponibles:" in answer.answer
 
 
 def test_a_model_text_with_a_figure_from_another_evidence_falls_back(
@@ -201,7 +201,7 @@ def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
 
     assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
     assert answer.figures == ()
-    assert "puedo responder con estas cifras:" in answer.answer
+    assert "Sin cifra determinista en Ventas. Cifras disponibles:" in answer.answer
     assert "no tiene una cifra" not in answer.answer
     assert "Filas de datos de la hoja (6)" in answer.answer
     assert "Celdas vacías (0)" in answer.answer

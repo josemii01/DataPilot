@@ -32,13 +32,7 @@ from src.domain.insight_summary import (
     figures_match_evidence,
     has_causal_language,
 )
-
-SOURCE_LABELS = {
-    "profile": "perfil",
-    "quality": "calidad",
-    "periods": "periodos",
-    "anomalies": "anomalías",
-}
+from src.domain.response_template import format_answer, format_without_figure
 
 # Aviso de alcance cuando el panel leyó solo una parte de la hoja por el tope
 # de filas o celdas: la cifra no se atribuye a la hoja completa.
@@ -177,7 +171,7 @@ def _from_summary(
     cifra, si el modelo no estaba o si su redacción se rechazó.
     """
     if figures:
-        answer = _calculated_answer(summary, figures)
+        answer = format_answer(summary.sheet_name, tuple(figures))
         selected = tuple(figures)
         source = SOURCE_SUMMARY
     else:
@@ -185,15 +179,7 @@ def _from_summary(
             f"{evidence.label} ({evidence_text(evidence)})"
             for evidence in headlines(summary)
         )
-        if listing:
-            answer = (
-                f"Sobre {summary.sheet_name} puedo responder con estas cifras: {listing}."
-            )
-        else:
-            answer = (
-                f"Sobre {summary.sheet_name} no tengo una cifra que responder: "
-                "el resumen calculado no tiene titulares."
-            )
+        answer = format_without_figure(summary.sheet_name, listing)
         selected = ()
         source = SOURCE_SUMMARY_WITHOUT_FIGURE
     return ChatAnswer(
@@ -203,34 +189,6 @@ def _from_summary(
         source=source,
         suggestions=headlines(summary),
         fallback_reason=fallback_reason,
-    )
-
-
-def _calculated_answer(
-    summary: InsightSummary, figures: Sequence[Evidence]
-) -> str:
-    """Texto determinista con una o varias cifras y su procedencia."""
-    if len(figures) == 1:
-        figure = figures[0]
-        return (
-            f"{figure.label}: {evidence_text(figure)}. "
-            f"Fuente: {SOURCE_LABELS.get(figure.source, figure.source)} "
-            f"del resumen calculado de {summary.sheet_name}."
-        )
-    items = "; ".join(
-        f"{figure.label}: {evidence_text(figure)}" for figure in figures
-    )
-    labels: list[str] = []
-    for figure in figures:
-        label = SOURCE_LABELS.get(figure.source, figure.source)
-        if label not in labels:
-            labels.append(label)
-    if len(labels) == 1:
-        sources = labels[0]
-    else:
-        sources = f"{', '.join(labels[:-1])} y {labels[-1]}"
-    return (
-        f"{items}. Fuente: {sources} del resumen calculado de {summary.sheet_name}."
     )
 
 

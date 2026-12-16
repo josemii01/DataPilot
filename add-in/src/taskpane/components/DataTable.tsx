@@ -260,6 +260,7 @@ const DataTable: React.FC<DataTableProps> = (props: DataTableProps) => {
                       index < headers.length - 1 ? styles.columnGutter : "",
                     )}
                     scope="col"
+                    title={typeof header === "string" ? header : undefined}
                   >
                     {header}
                   </th>
@@ -295,7 +296,10 @@ const DataTable: React.FC<DataTableProps> = (props: DataTableProps) => {
                       columnIndex < row.length - 1 ? styles.columnGutter : "",
                     )}
                   >
-                    <TableCellLayout className={mergeClasses(styles.cellLayout, layoutClass)}>
+                    <TableCellLayout
+                      className={mergeClasses(styles.cellLayout, layoutClass)}
+                      title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}
+                    >
                       {value}
                     </TableCellLayout>
                   </TableCell>
