@@ -96,7 +96,7 @@ El panel llama a `https://localhost:8000/analyze` (perfil, calidad, anomalías, 
 
 ## Delivery workflow (APM)
 
-Instalado **venturars/delivery-workflow#v4.4.0** para **Cursor** y **OpenCode** (`apm.yml`).
+Instalado **venturars/delivery-workflow#v4.6.0** para **Cursor** y **OpenCode** (`apm.yml`).
 
 1. `cp .env.example .env` y define `FORGE_TOKEN` (o `GITHUB_TOKEN`).
 2. **Cursor:** abre el proyecto; skills en `.agents/skills/`; orquestador `/delivery-workflow`.
