@@ -40,7 +40,7 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 
 Mode: team. Rama base de trabajo: `staging`; GitHub tiene `main` como rama predeterminada. Las pull requests ejecutan CI y los pushes a `staging` también. Una issue por sesión; merge a la rama base lo hace la persona. No se guardan tokens, certificados ni `.env` en Git.
 
-Phoenix es opcional para las trazas locales del ciclo de trabajo y escucha en `127.0.0.1`; se configura con `setup-phoenix` y se inicia con `start-phoenix`. No sustituye a las métricas locales de las peticiones del backend.
+Phoenix es opcional para las trazas locales del ciclo de trabajo y escucha en `127.0.0.1`; se configura con `/setup-phoenix apply` (variable `PHOENIX_COLLECTOR_ENDPOINT`, valor por defecto `http://127.0.0.1:6006`, documentada en `.env.example`) y se inicia con `/start-phoenix`. No sustituye a las métricas locales de las peticiones del backend.
 
 ## Idioma
 

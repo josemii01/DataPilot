@@ -32,9 +32,9 @@ Fuera:
 
 ## Datos personales
 
-- **Rol en el tratamiento:** <!-- Por determinar por la persona responsable del proyecto. -->
-- **Interesados:** <!-- Por determinar. El repositorio no identifica los colectivos que usarán los libros. -->
-- **Categorías especiales:** <!-- Por determinar; no inferirlo del libro sintético de demostración. -->
-- **Estado de la DPIA:** <!-- Por determinar por la persona responsable del proyecto. -->
+- **Rol en el tratamiento:** pendiente de designar por la persona responsable del proyecto.
+- **Interesados:** pendiente de identificar; el repositorio no declara qué colectivos usarán los libros.
+- **Categorías especiales:** pendiente de decidir; no se infieren del libro sintético de demostración.
+- **Estado de la DPIA:** pendiente de decidir por la persona responsable del proyecto.
 
-DataPilot procesa los valores de la hoja activa en el complemento y el backend local. El modelo predeterminado es Ollama en el equipo y recibe el resumen calculado o evidencias seleccionadas. La persona responsable debe confirmar los campos anteriores y revisar el despliegue real antes de usar datos personales.
+DataPilot procesa los valores de la hoja activa en el complemento y el backend local. El modelo predeterminado es Ollama en el equipo y recibe el resumen calculado o evidencias seleccionadas. Mientras estos campos no estén confirmados, el producto solo debe analizar datos sintéticos. La persona responsable debe completarlos y revisar el despliegue real antes de usar datos personales; el detalle y los criterios están en [el aviso de privacidad](privacy.md) y en la [base orientativa de DPIA](dpia.md).

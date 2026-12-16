@@ -18,7 +18,7 @@ La configuración predeterminada usa Ollama en `http://localhost:11434`; no se i
 - Ollama conserva su propio modelo en el equipo. La ubicación y las políticas de retención de esa instalación no las define este repositorio.
 - Docker es opcional: la API publica el puerto solo en `127.0.0.1`; el complemento y Excel siguen en el host.
 
-Las trazas opcionales de Phoenix pertenecen al ciclo de desarrollo y escuchan en `127.0.0.1`; no son una función de analítica del producto. Evita introducir datos reales del libro en prompts de desarrollo.
+Las trazas opcionales de Phoenix pertenecen al ciclo de desarrollo: el colector por defecto es `http://127.0.0.1:6006` y no se envía nada si no se define `PHOENIX_COLLECTOR_ENDPOINT`. No son una función de analítica del producto ni salen del equipo. Evita introducir datos reales del libro en prompts de desarrollo.
 
 ## Campos pendientes
 
