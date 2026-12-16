@@ -21,5 +21,13 @@ function toChatBody(request: ChatRequest): ChatRequest {
   return body;
 }
 
+const mapChatClientError = (status: number) =>
+  status === 404 ? ("stale-summary" as const) : undefined;
+
 export const httpAskQuestion: AskQuestion = async (request: ChatRequest): Promise<ChatAnswer> =>
-  postJson("/chat", toChatBody(request), (kind, cause) => new ChatRequestError(kind, cause));
+  postJson(
+    "/chat",
+    toChatBody(request),
+    (kind, cause) => new ChatRequestError(kind, cause),
+    mapChatClientError
+  );

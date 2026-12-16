@@ -42,6 +42,7 @@ function makeAnomalies(): SheetAnomalies {
   return {
     sheetName: "Ventas",
     address: "A1:C13",
+    anomalyCount: 1,
     anomalies: [
       {
         column: "unidades",

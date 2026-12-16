@@ -37,6 +37,7 @@ function makeAnomalies(anomalyCount: number): SheetAnomalies {
   return {
     sheetName: "Ventas",
     address: "A1:C4",
+    anomalyCount,
     anomalies: Array.from({ length: anomalyCount }, (_, anomalyIndex) => ({
       column: "unidades",
       columnIndex: 1,
@@ -87,7 +88,7 @@ describe("AnomaliesSection", () => {
   });
 
   it("avisa cuando la hoja no tiene anomalías potenciales", () => {
-    renderAnomalies({ sheetName: "Ventas", address: "A1:C4", anomalies: [] });
+    renderAnomalies({ sheetName: "Ventas", address: "A1:C4", anomalyCount: 0, anomalies: [] });
 
     expect(screen.getByText("La hoja no tiene anomalías potenciales.")).toBeTruthy();
   });

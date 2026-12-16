@@ -40,6 +40,7 @@ function makeAnomalies(): SheetAnomalies {
   return {
     sheetName: "Ventas",
     address: "A1:C13",
+    anomalyCount: 1,
     anomalies: [
       {
         column: "unidades",
@@ -214,7 +215,12 @@ describe("detectAnomalies", () => {
     const result = await detectAnomalies(port, { payload: makePayload(), hasHeader: true });
 
     expect(result).toBe(anomalies);
-    expect(Object.keys(result).sort()).toEqual(["address", "anomalies", "sheetName"]);
+    expect(Object.keys(result).sort()).toEqual([
+      "address",
+      "anomalies",
+      "anomalyCount",
+      "sheetName",
+    ]);
     for (const anomaly of result.anomalies) {
       expect(Object.keys(anomaly).sort()).toEqual([
         "column",
@@ -232,6 +238,7 @@ describe("detectAnomalies", () => {
     const empty: SheetAnomalies = {
       sheetName: "Ventas",
       address: "A1:E4",
+      anomalyCount: 0,
       anomalies: [],
     };
     const port = vi.fn(async () => empty);

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.application.diagnose_quality import QualityIssue, SheetQuality
 from src.application.sheet_payload import SheetPayload
 from src.domain.quality_rules import QUALITY_ISSUE_TYPES
+from src.presentation.http_list_limits import MAX_LISTED_ISSUES
 from src.presentation.sheet_payload_request import SheetPayloadRequest
 
 QualityIssueType = Literal[*QUALITY_ISSUE_TYPES]
@@ -39,13 +40,16 @@ class SheetQualityResponse(BaseModel):
     sheet_name: str = Field(alias="sheetName")
     address: str
     summary: dict[QualityIssueType, int]
+    issue_count: int = Field(alias="issueCount")
     issues: list[QualityIssueResponse]
 
 
 class QualityRequest(SheetPayloadRequest):
-    """Payload del diagnóstico: las reglas de calidad leen la rejilla de fórmulas."""
+    """Payload del diagnóstico: las reglas de calidad leen la rejilla de fórmulas.
 
-    formulas: list[list[str]]
+    `formulas` es opcional en HTTP; si falta, el motor reutiliza un diagnóstico
+    previo solo cuando no hace falta leer fórmulas nuevas.
+    """
 
 
 DiagnoseQuality = Callable[[SheetPayload], SheetQuality]
@@ -63,11 +67,15 @@ def create_quality_router(diagnose_quality: DiagnoseQuality) -> APIRouter:
 
 
 def _quality_response(sheet_quality: SheetQuality) -> SheetQualityResponse:
+    all_issues = sheet_quality.issues
     return SheetQualityResponse(
         sheet_name=sheet_quality.sheet_name,
         address=sheet_quality.address,
         summary=dict(sheet_quality.summary),
-        issues=[_issue_response(issue) for issue in sheet_quality.issues],
+        issue_count=len(all_issues),
+        issues=[
+            _issue_response(issue) for issue in all_issues[:MAX_LISTED_ISSUES]
+        ],
     )
 
 

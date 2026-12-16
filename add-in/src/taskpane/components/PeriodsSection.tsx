@@ -20,6 +20,8 @@ import {
 } from "@fluentui/react-components";
 import type { ComparePeriodsOptions } from "../../services/comparePeriods";
 import type { SheetPayload } from "../../shared/sheetPayload";
+import type { SheetProfile } from "../../shared/sheetProfile";
+import { findMeasureColumn } from "../../services/recommendCharts";
 import { PERIOD_GRANULARITIES } from "../../shared/sheetPeriods";
 import type {
   PeriodComparison,
@@ -40,6 +42,7 @@ export type PeriodsStatus =
 interface PeriodsSectionProps {
   payload: SheetPayload;
   hasHeader?: boolean;
+  profile?: SheetProfile | null;
   comparison: SheetPeriodComparison | null;
   status: PeriodsStatus;
   initialPeriods?: SheetPeriodComparison | null;
@@ -165,7 +168,8 @@ function evidenceIdForComparison(item: PeriodComparison): string {
 
 const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProps) => {
   const styles = useStyles();
-  const { payload, hasHeader, comparison, status, initialPeriods, onCompare, onRetry } = props;
+  const { payload, hasHeader, profile, comparison, status, initialPeriods, onCompare, onRetry } =
+    props;
   const { onAskAbout } = props;
   const [granularity, setGranularity] = React.useState<PeriodGranularity>("month");
   const [currentStart, setCurrentStart] = React.useState("");
@@ -193,6 +197,51 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
     setPreviousEnd("");
   }, [payload]);
 
+  // Los periodos iniciales de /analyze no dependen del estado de una petición
+  // previa a /periods: si llegaron con datos, se muestran igualmente.
+  const displayedComparison = comparison ?? initialPeriods ?? null;
+
+  const numericColumnOptions = React.useMemo(() => {
+    if (profile === null || profile === undefined) return [];
+    return profile.columns
+      .map((column, index) => ({ index, name: column.name, type: column.type }))
+      .filter((column) => column.type === "numeric");
+  }, [profile]);
+
+  const defaultMeasureIndex = React.useMemo(() => {
+    if (profile !== null && profile !== undefined) {
+      const fromProfile = findMeasureColumn(profile.columns);
+      if (fromProfile >= 0) return fromProfile;
+    }
+    if (displayedComparison?.measureColumn !== null && displayedComparison?.measureColumn !== undefined) {
+      const index = numericColumnOptions.findIndex(
+        (column) => column.name === displayedComparison.measureColumn
+      );
+      if (index >= 0) return numericColumnOptions[index]?.index ?? -1;
+    }
+    return numericColumnOptions[0]?.index ?? -1;
+  }, [profile, displayedComparison, numericColumnOptions]);
+
+  const [measureIndex, setMeasureIndex] = React.useState(defaultMeasureIndex);
+
+  React.useEffect(() => {
+    setMeasureIndex(defaultMeasureIndex);
+  }, [defaultMeasureIndex, payload.sheetName]);
+
+  const periodsOptions = React.useCallback(
+    (intervalsValue: PeriodIntervals | null): ComparePeriodsOptions => {
+      const options: ComparePeriodsOptions = {
+        granularity,
+        intervals: intervalsValue,
+      };
+      if (measureIndex >= 0) {
+        options.measureColumnIndex = measureIndex;
+      }
+      return options;
+    },
+    [granularity, measureIndex]
+  );
+
   React.useEffect(() => {
     const granularityChanged = granularity !== previousGranularityRef.current;
     previousGranularityRef.current = granularity;
@@ -202,12 +251,8 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
     if (initialPeriods != null && !granularityChanged) {
       return;
     }
-    onCompareRef.current({ granularity, intervals: requestedIntervalsRef.current });
-  }, [granularity, payload, hasHeader, initialPeriods]);
-
-  // Los periodos iniciales de /analyze no dependen del estado de una petición
-  // previa a /periods: si llegaron con datos, se muestran igualmente.
-  const displayedComparison = comparison ?? initialPeriods ?? null;
+    onCompareRef.current(periodsOptions(requestedIntervalsRef.current));
+  }, [granularity, payload, hasHeader, initialPeriods, periodsOptions]);
 
   const intervals: PeriodIntervals | null =
     currentStart !== "" && currentEnd !== "" && previousStart !== "" && previousEnd !== ""
@@ -223,7 +268,11 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       return;
     }
     requestedIntervalsRef.current = intervals;
-    onCompare({ granularity, intervals });
+    onCompare(periodsOptions(intervals));
+  };
+
+  const compareWithMeasure = () => {
+    onCompare(periodsOptions(requestedIntervalsRef.current));
   };
 
   return (
@@ -231,6 +280,32 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       <Text weight="semibold">Comparación de periodos</Text>
 
       <div className={styles.form}>
+        {numericColumnOptions.length > 0 ? (
+          <div className={styles.field}>
+            <Label htmlFor="periods-measure">Medida</Label>
+            <Select
+              className={styles.control}
+              id="periods-measure"
+              value={String(measureIndex)}
+              onChange={(_event, data) => {
+                const next = Number(data.value);
+                if (Number.isInteger(next) && next >= 0) {
+                  setMeasureIndex(next);
+                }
+              }}
+            >
+              {numericColumnOptions.map((column) => (
+                <option key={column.index} value={String(column.index)}>
+                  {column.name}
+                </option>
+              ))}
+            </Select>
+            <Button className={styles.actionButton} onClick={compareWithMeasure}>
+              Comparar con esta medida
+            </Button>
+          </div>
+        ) : null}
+
         <div className={styles.field}>
           <Label htmlFor="periods-granularity">Granularidad</Label>
           <Select

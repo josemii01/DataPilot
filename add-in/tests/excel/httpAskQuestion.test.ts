@@ -98,7 +98,7 @@ describe("httpAskQuestion", () => {
     expect(body).not.toHaveProperty("sheetName");
   });
 
-  it("lanza invalid-request cuando la respuesta es 4xx", async () => {
+  it("lanza invalid-request cuando la respuesta es 422", async () => {
     const response = { ok: false, status: 422, json: vi.fn() } as unknown as Response;
     vi.stubGlobal(
       "fetch",
@@ -109,6 +109,18 @@ describe("httpAskQuestion", () => {
 
     expect(error.kind).toBe("invalid-request");
     expect(error.name).toBe("ChatRequestError");
+  });
+
+  it("lanza stale-summary cuando la respuesta es 404", async () => {
+    const response = { ok: false, status: 404, json: vi.fn() } as unknown as Response;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response)
+    );
+
+    const error = await captureError(httpAskQuestion(makeRequest()));
+
+    expect(error.kind).toBe("stale-summary");
   });
 
   it("lanza backend-unreachable cuando la respuesta es 5xx", async () => {

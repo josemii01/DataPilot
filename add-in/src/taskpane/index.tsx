@@ -5,12 +5,10 @@ import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { officeJsFindActiveSheet } from "../excel/officeJsFindActiveSheet";
 import { httpAnalyze } from "../excel/httpAnalyze";
 import { httpComparePeriods } from "../excel/httpComparePeriods";
-import { httpExplainInsights } from "../excel/httpExplainInsights";
 import { httpAskQuestion } from "../excel/httpAskQuestion";
 import { findActiveSheet } from "../services/findActiveSheet";
 import { analyzeSheet } from "../services/analyzeSheet";
 import { comparePeriods } from "../services/comparePeriods";
-import { explainInsights } from "../services/explainInsights";
 import { askQuestion } from "../services/askQuestion";
 import type { AnalyzeSheetRequest } from "../services/analyzeSheet";
 import type { ComparePeriodsInput, ComparePeriodsOptions } from "../services/comparePeriods";
@@ -26,19 +24,6 @@ const loadSheet = () => findActiveSheet(officeJsFindActiveSheet);
 const requestAnalyze = (request: AnalyzeSheetRequest) => analyzeSheet(httpAnalyze, request);
 
 const requestPeriods = (input: ComparePeriodsInput) => comparePeriods(httpComparePeriods, input);
-
-const requestInsights = (
-  payload: SheetPayload,
-  options?: ComparePeriodsOptions,
-  hasHeader = true
-) =>
-  explainInsights(
-    httpExplainInsights,
-    payload,
-    options?.granularity,
-    options?.intervals ?? null,
-    hasHeader
-  );
 
 const requestChat = (
   payload: SheetPayload,
@@ -66,7 +51,6 @@ const render = (
     loadSheet: typeof loadSheet;
     analyzeSheet: typeof requestAnalyze;
     comparePeriods: typeof requestPeriods;
-    explainInsights: typeof requestInsights;
     askQuestion: typeof requestChat;
   }>
 ) => {
@@ -77,7 +61,6 @@ const render = (
         loadSheet={loadSheet}
         analyzeSheet={requestAnalyze}
         comparePeriods={requestPeriods}
-        explainInsights={requestInsights}
         askQuestion={requestChat}
       />
     </FluentProvider>

@@ -48,11 +48,13 @@ function makeAnalyzeResponse(): AnalyzeResponse {
         "wrong-type": 0,
         "inconsistent-category": 0,
       },
+      issueCount: 0,
       issues: [],
     },
     anomalies: {
       sheetName: "Ventas",
       address: "A1:C4",
+      anomalyCount: 0,
       anomalies: [],
     },
     periods: {

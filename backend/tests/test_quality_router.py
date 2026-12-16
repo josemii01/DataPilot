@@ -45,7 +45,7 @@ def test_quality_returns_the_summary_and_the_issue_contract(
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"sheetName", "address", "summary", "issues"}
+    assert set(body) == {"sheetName", "address", "summary", "issueCount", "issues"}
     assert body["sheetName"] == "Ventas"
     assert body["address"] == "A1:E16"
     assert list(body["summary"]) == list(ISSUE_TYPES)
@@ -146,7 +146,7 @@ def test_validation_error_body_has_no_internal_trace(
     quality_client: TestClient, sales_quality_payload: dict[str, Any]
 ) -> None:
     payload = dict(sales_quality_payload)
-    del payload["formulas"]
+    payload["rowCount"] = -1
 
     response = quality_client.post(QUALITY_PATH, json=payload)
 

@@ -35,7 +35,8 @@ import AnomaliesSection from "./AnomaliesSection";
 import type { AnomaliesStatus } from "./AnomaliesSection";
 import type { SheetAnomalies } from "../../shared/sheetAnomalies";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
-import type { InsightsReport } from "../../shared/sheetInsights";
+import { explainInsights } from "../../services/explainInsights";
+import { httpExplainInsights } from "../../excel/httpExplainInsights";
 import type { ChatAnswer, ChatQuestionContext } from "../../shared/chat";
 import { useChat } from "../hooks/useChat";
 import { useInsights } from "../hooks/useInsights";
@@ -50,11 +51,6 @@ interface AppProps {
   loadSheet: () => Promise<SheetPayload>;
   analyzeSheet: AnalyzeSheet;
   comparePeriods: (input: ComparePeriodsInput) => Promise<SheetPeriodComparison>;
-  explainInsights: (
-    payload: SheetPayload,
-    options?: ComparePeriodsOptions,
-    hasHeader?: boolean
-  ) => Promise<InsightsReport>;
   askQuestion: (
     payload: SheetPayload,
     question: string,
@@ -286,7 +282,6 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     loadSheet,
     analyzeSheet,
     comparePeriods,
-    explainInsights,
     askQuestion,
   } = props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
@@ -315,10 +310,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       comparePeriods({ payload: requestPayload, hasHeader: showsHeader, options }),
     [comparePeriods, showsHeader]
   );
-  const explainInsightsWithHeader = React.useCallback(
-    (requestPayload: SheetPayload, options?: ComparePeriodsOptions) =>
-      explainInsights(requestPayload, options, showsHeader),
-    [explainInsights, showsHeader]
+  const explainInsightsPort = React.useCallback(
+    (summaryReference: string) => explainInsights(httpExplainInsights, summaryReference),
+    []
   );
   const askQuestionWithHeader = React.useCallback(
     (
@@ -332,10 +326,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
         : askQuestion(requestPayload, question, options, showsHeader, context),
     [askQuestion, showsHeader]
   );
-  const insights = useInsights(explainInsightsWithHeader);
+  const insights = useInsights(explainInsightsPort);
   const chat = useChat(askQuestionWithHeader);
   const { clear: clearInsights } = insights;
-  const { clear: clearChat, ask: askChat, prefill: prefillChatQuestion } = chat;
+  const { clear: clearChat, ask: askChat, prefill: prefillChatQuestion, syncSheet: syncChatSheet } =
+    chat;
   // Identidad estable: `usePeriods` recibe este callback en cada render y una
   // función nueva por render volvería a pedir la comparación sin fin.
   const handlePeriodsChanged = React.useCallback(() => {
@@ -455,6 +450,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   React.useEffect(() => {
     void readSheet();
   }, [readSheet]);
+
+  React.useEffect(() => {
+    if (payload !== null) {
+      syncChatSheet(payload.sheetName);
+    }
+  }, [payload, syncChatSheet]);
 
   React.useEffect(() => {
     if (status !== "read" || payload === null) {
@@ -711,9 +712,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                         </TableBody>
                       </Table>
                     </div>
-                    {quality.issues.length > MAX_ISSUES_SHOWN ? (
+                    {quality.issueCount > MAX_ISSUES_SHOWN ? (
                       <Text className={styles.note}>
-                        y {formatNumber(quality.issues.length - MAX_ISSUES_SHOWN)} más
+                        y {formatNumber(quality.issueCount - MAX_ISSUES_SHOWN)} más
                       </Text>
                     ) : null}
                   </>
@@ -733,6 +734,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               <PeriodsSection
                 payload={payload}
                 hasHeader={showsHeader}
+                profile={profileStatus === "ready" ? profile : null}
                 comparison={periods.comparison}
                 status={periods.status}
                 initialPeriods={
@@ -752,9 +754,17 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               payload={payload}
               report={insights.report}
               status={insights.status}
-              disabled={headerPending}
-              onExplain={() => void insights.request(payload, periodsOptions)}
-              onRetry={() => void insights.request(payload, periodsOptions)}
+              disabled={headerPending || activeSummaryReference === null}
+              onExplain={() => {
+                if (activeSummaryReference !== null) {
+                  void insights.request(activeSummaryReference);
+                }
+              }}
+              onRetry={() => {
+                if (activeSummaryReference !== null) {
+                  void insights.request(activeSummaryReference);
+                }
+              }}
             />
 
             <ChatSection
@@ -778,6 +788,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               onRetry={() => {
                 if (chatContext !== undefined) {
                   chat.retry(payload, periodsOptions, chatContext);
+                }
+              }}
+              onReanalyze={() => {
+                if (payload !== null) {
+                  void requestAnalyze(payload, showsHeader);
                 }
               }}
               onSuggestion={(question) => {

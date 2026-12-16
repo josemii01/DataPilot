@@ -14,7 +14,12 @@ import type { ChatAnswer, ChatFallbackReason, ChatTurn } from "../../shared/chat
 import type { Evidence } from "../../shared/sheetInsights";
 
 export type ChatStatus =
-  "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request"
+  | "stale-summary";
 
 interface ChatSectionProps {
   answer?: ChatAnswer | null;
@@ -27,6 +32,7 @@ interface ChatSectionProps {
   onQuestionChange: (question: string) => void;
   onAsk: () => void;
   onRetry: () => void;
+  onReanalyze: () => void;
   onSuggestion?: (question: string) => void;
 }
 
@@ -275,6 +281,7 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onQuestionChange,
     onAsk,
     onRetry,
+    onReanalyze,
     onSuggestion,
   } = props;
   const [copyErrorTurn, setCopyErrorTurn] = React.useState<number | null>(null);
@@ -422,6 +429,21 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
             El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
             arrancado.
           </Text>
+        </Card>
+      ) : null}
+
+      {status === "stale-summary" ? (
+        <Card>
+          <Badge appearance="filled" color="warning">
+            Resumen caducado
+          </Badge>
+          <Text>
+            El resumen ya no está en el motor; vuelve a analizar la hoja para obtener una
+            referencia nueva.
+          </Text>
+          <Button appearance="primary" onClick={onReanalyze}>
+            Analizar de nuevo
+          </Button>
         </Card>
       ) : null}
 

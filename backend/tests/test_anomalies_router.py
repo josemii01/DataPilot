@@ -58,7 +58,7 @@ def test_anomalies_returns_the_findings_contract(anomalies_client: TestClient) -
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"sheetName", "address", "anomalies"}
+    assert set(body) == {"sheetName", "address", "anomalyCount", "anomalies"}
     assert body["sheetName"] == "Ventas"
     assert body["address"] == "A1:C13"
     assert len(body["anomalies"]) == 4

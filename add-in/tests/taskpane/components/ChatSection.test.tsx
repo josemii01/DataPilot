@@ -54,12 +54,14 @@ const quality: SheetQuality = {
     "wrong-type": 0,
     "inconsistent-category": 0,
   },
+  issueCount: 0,
   issues: [],
 };
 
 const anomalies: SheetAnomalies = {
   sheetName: payload.sheetName,
   address: payload.address,
+  anomalyCount: 0,
   anomalies: [],
 };
 
@@ -115,7 +117,6 @@ function renderApp(askQuestion: AppAskQuestion, comparePeriods?: AppComparePerio
         summaryReference: "resumen-ventas",
       }))}
       comparePeriods={comparePeriods ?? vi.fn(async () => comparison)}
-      explainInsights={vi.fn(async () => report)}
       askQuestion={askQuestion}
     />
   );
@@ -144,6 +145,7 @@ describe("ChatSection", () => {
         onQuestionChange={() => undefined}
         onAsk={onAsk}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
 
@@ -168,6 +170,7 @@ describe("ChatSection", () => {
         onQuestionChange={() => undefined}
         onAsk={onAsk}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
 
@@ -389,6 +392,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
 
@@ -406,6 +410,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
     const metricas = screen.getByLabelText("Sugerencias de autocompletado");
@@ -422,6 +427,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
     fireEvent.click(
@@ -448,6 +454,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
 
@@ -470,6 +477,7 @@ describe("ChatSection", () => {
         onQuestionChange={vi.fn()}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
 
@@ -488,6 +496,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
 
@@ -503,6 +512,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
     // Sin perfil disponible el campo sigue editable y sin sugerencias.
@@ -517,6 +527,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
     const filtradas = screen.getByLabelText("Sugerencias de autocompletado");
@@ -533,6 +544,7 @@ describe("ChatSection", () => {
         onQuestionChange={onQuestionChange}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
     fireEvent.click(
@@ -591,6 +603,7 @@ describe("ChatSection", () => {
         onQuestionChange={() => undefined}
         onAsk={() => undefined}
         onRetry={() => undefined}
+        onReanalyze={() => undefined}
       />
     );
 
@@ -657,6 +670,7 @@ describe("ChatSection", () => {
           onQuestionChange={() => undefined}
           onAsk={() => undefined}
           onRetry={() => undefined}
+        onReanalyze={() => undefined}
         />
       );
 
@@ -705,6 +719,7 @@ describe("ChatSection", () => {
           onQuestionChange={() => undefined}
           onAsk={() => undefined}
           onRetry={() => undefined}
+        onReanalyze={() => undefined}
         />
       );
 

@@ -493,9 +493,9 @@ describe("useChat", () => {
     });
   });
 
-  it("la sesión guarda solo el identificador de la evidencia, sin valores de celdas", async () => {
-    // RNF-01/RNF-03: del contexto de seguimiento se persiste únicamente el
-    // identificador; ni la rejilla ni sus cifras llegan al almacenamiento.
+  it("la sesión guarda las cifras del resumen y el identificador, sin la rejilla", async () => {
+    // RNF-01/RNF-03: se persisten las cifras del resumen (no filas del libro)
+    // y el identificador de evidencia para el seguimiento.
     const { result, unmount } = renderHook(() =>
       useChat(vi.fn(async () => makeAnswerWithFigure()))
     );
@@ -514,6 +514,33 @@ describe("useChat", () => {
     const rawTurns = sessionStorage.getItem("datapilot.chat.turns.Ventas") ?? "";
     expect(rawTurns).not.toContain("2026-02-01");
     expect(rawTurns).not.toContain("columnCount");
-    expect(rawTurns).not.toContain("figures");
+    expect(rawTurns).toContain("periods.latest.current-value");
+    expect(rawTurns).not.toContain("values");
+  });
+
+  it("syncSheet muestra el historial de la hoja activa al reabrir el panel", async () => {
+    const askQuestion = vi.fn(async () => makeAnswer());
+    const { result, unmount } = renderHook(() => useChat(askQuestion));
+
+    await act(async () => {
+      await result.current.ask(makePayload(), "¿Cuántas unidades se vendieron?");
+    });
+    unmount();
+
+    const secondPayload = { ...makePayload(), sheetName: "Compras" };
+    const { result: reopened } = renderHook(() => useChat(askQuestion));
+
+    act(() => {
+      reopened.current.syncSheet("Compras");
+    });
+
+    expect(reopened.current.turns).toHaveLength(0);
+
+    act(() => {
+      reopened.current.syncSheet("Ventas");
+    });
+
+    expect(reopened.current.turns).toHaveLength(1);
+    expect(reopened.current.turns[0]?.question).toBe("¿Cuántas unidades se vendieron?");
   });
 });

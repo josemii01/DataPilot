@@ -42,6 +42,7 @@ function makeQuality(): SheetQuality {
       "wrong-type": 0,
       "inconsistent-category": 0,
     },
+    issueCount: 2,
     issues: [
       {
         type: "empty-cell",
@@ -187,7 +188,13 @@ describe("diagnoseQuality", () => {
     expect(port).toHaveBeenCalledTimes(1);
     expect(port).toHaveBeenCalledWith({ payload, hasHeader: true });
     expect(result).toBe(quality);
-    expect(Object.keys(result).sort()).toEqual(["address", "issues", "sheetName", "summary"]);
+    expect(Object.keys(result).sort()).toEqual([
+      "address",
+      "issueCount",
+      "issues",
+      "sheetName",
+      "summary",
+    ]);
     expect(Object.keys(result.summary).sort()).toEqual([
       "duplicate-row",
       "empty-cell",

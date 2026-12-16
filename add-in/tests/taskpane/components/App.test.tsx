@@ -11,6 +11,7 @@ import type { SheetPeriodComparison } from "../../../src/shared/sheetPeriods";
 import type { SheetProfile } from "../../../src/shared/sheetProfile";
 import type { SheetQuality } from "../../../src/shared/sheetQuality";
 import { AnalyzeRequestError } from "../../../src/services/analyzeRequestError";
+import * as explainInsightsService from "../../../src/services/explainInsights";
 
 type AppProps = React.ComponentProps<typeof App>;
 
@@ -77,12 +78,14 @@ const quality: SheetQuality = {
     "wrong-type": 0,
     "inconsistent-category": 0,
   },
+  issueCount: 0,
   issues: [],
 };
 
 const anomalies: SheetAnomalies = {
   sheetName: "Ventas",
   address: "A1:C4",
+  anomalyCount: 0,
   anomalies: [],
 };
 
@@ -97,7 +100,8 @@ function qualityWithIssues(issueCount: number): SheetQuality {
       "wrong-type": 0,
       "inconsistent-category": 0,
     },
-    issues: Array.from({ length: issueCount }, (_, issueIndex) => ({
+    issueCount,
+    issues: Array.from({ length: Math.min(issueCount, 100) }, (_, issueIndex) => ({
       type: "empty-cell",
       column: "unidades",
       row: issueIndex + 2,
@@ -163,7 +167,6 @@ function analyzeResult(reference: string) {
 interface AppOverrides {
   payload?: SheetPayload;
   analyzeSheet?: AppProps["analyzeSheet"];
-  explainInsights?: AppProps["explainInsights"];
   comparePeriods?: AppProps["comparePeriods"];
 }
 
@@ -174,10 +177,9 @@ function renderApp(overrides: AppOverrides = {}) {
       profile,
       quality,
       anomalies,
-      periods: comparison,
+      periods: periodsFromAnalyze,
       summaryReference,
     }));
-  const explainInsights = overrides.explainInsights ?? vi.fn(async () => report);
   const comparePeriods = overrides.comparePeriods ?? vi.fn(async () => comparison);
   render(
     <App
@@ -185,11 +187,10 @@ function renderApp(overrides: AppOverrides = {}) {
       loadSheet={vi.fn(async () => overrides.payload ?? makeAmbiguousPayload())}
       analyzeSheet={analyzeSheet}
       comparePeriods={comparePeriods}
-      explainInsights={explainInsights}
       askQuestion={vi.fn(async () => answer)}
     />
   );
-  return { analyzeSheet, explainInsights, comparePeriods };
+  return { analyzeSheet, comparePeriods };
 }
 
 afterEach(cleanup);
@@ -245,7 +246,6 @@ describe("App", () => {
         loadSheet={vi.fn(async () => makeCertainPayload())}
         analyzeSheet={analyzeSheet}
         comparePeriods={vi.fn(async () => comparison)}
-        explainInsights={vi.fn(async () => report)}
         askQuestion={askQuestion}
       />
     );
@@ -296,7 +296,6 @@ describe("App", () => {
         })}
         analyzeSheet={analyzeSheet}
         comparePeriods={vi.fn(async () => comparison)}
-        explainInsights={vi.fn(async () => report)}
         askQuestion={askQuestion}
       />
     );
@@ -345,8 +344,10 @@ describe("App", () => {
   // hasta que el encabezado queda resuelto, y el informe generado con un
   // `hasHeader` se limpia en cuanto la respuesta de encabezado cambia.
   it("bloquea el botón de insights hasta resolver el encabezado y limpia el informe al cambiar headerAnswer", async () => {
-    const explainInsights = vi.fn(async () => report);
-    renderApp({ explainInsights });
+    const explainInsights = vi
+      .spyOn(explainInsightsService, "explainInsights")
+      .mockResolvedValue(report);
+    renderApp();
 
     const explainButton = () =>
       within(screen.getByRole("region", { name: "Insights de la hoja activa" })).getByRole(
@@ -365,7 +366,10 @@ describe("App", () => {
 
     fireEvent.click(explainButton());
     await waitFor(() => expect(explainInsights).toHaveBeenCalledTimes(1));
-    expect(explainInsights).toHaveBeenLastCalledWith(makeAmbiguousPayload(), periodsOptions, false);
+    expect(explainInsights).toHaveBeenLastCalledWith(
+      expect.anything(),
+      summaryReference
+    );
     expect(await screen.findByText(report.insights[0]!.text)).toBeTruthy();
 
     // Reanalizar devuelve el encabezado a pendiente: el botón se bloquea otra
@@ -387,7 +391,7 @@ describe("App", () => {
     await waitFor(() => expect(explainButton()).toBeEnabled());
     fireEvent.click(explainButton());
     await waitFor(() => expect(explainInsights).toHaveBeenCalledTimes(2));
-    expect(explainInsights).toHaveBeenLastCalledWith(makeAmbiguousPayload(), periodsOptions, true);
+    explainInsights.mockRestore();
   });
 
   // RF-01 / escenario 1 en la integración completa: con encabezado ambiguo no
@@ -614,7 +618,6 @@ describe("App", () => {
           summaryReference,
         }))}
         comparePeriods={vi.fn(async () => comparison)}
-        explainInsights={vi.fn(async () => report)}
         askQuestion={askQuestion}
       />
     );
@@ -658,7 +661,6 @@ describe("App", () => {
           summaryReference,
         }))}
         comparePeriods={vi.fn(async () => comparison)}
-        explainInsights={vi.fn(async () => report)}
         askQuestion={askQuestion}
       />
     );

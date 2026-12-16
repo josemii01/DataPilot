@@ -13,11 +13,13 @@ from typing import Callable, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.application.choose_measure_column import resolve_measure_column_index
 from src.application.compare_periods import (
     PeriodComparison,
     PeriodValue,
     SheetPeriodComparison,
 )
+from src.application.profile_sheet import SheetProfile
 from src.application.sheet_payload import SheetPayload
 from src.domain.period_comparison import (
     PERIOD_COMPARISON_KINDS,
@@ -65,6 +67,8 @@ class PeriodsRequest(SheetPayloadRequest):
 
     granularity: PeriodGranularityName
     intervals: IntervalRequest | None = None
+    measure_column_index: int | None = Field(default=None, alias="measureColumnIndex")
+    measure_column: str | None = Field(default=None, alias="measureColumn")
 
     def to_domain(
         self,
@@ -113,12 +117,30 @@ class SheetPeriodComparisonResponse(BaseModel):
 
 
 Fingerprint = Callable[[SheetPayload], int]
+ProfileSheet = Callable[[SheetPayload, int | None], SheetProfile]
 ComparePeriods = Callable[
-    [SheetPayload, PeriodGranularity, PeriodIntervals | None, int | None],
+    [
+        SheetPayload,
+        PeriodGranularity,
+        PeriodIntervals | None,
+        int | None,
+        int | None,
+        str | None,
+        int | None,
+    ],
     SheetPeriodComparison,
 ]
 SummaryReference = Callable[
-    [SheetPayload, PeriodGranularity, PeriodIntervals | None, int | None], str
+    [
+        SheetPayload,
+        PeriodGranularity,
+        PeriodIntervals | None,
+        int | None,
+        int | None,
+        str | None,
+        int | None,
+    ],
+    str,
 ]
 
 
@@ -126,6 +148,7 @@ def create_periods_router(
     compare: ComparePeriods,
     summary_reference: SummaryReference,
     sheet_fingerprint: Fingerprint,
+    profile_sheet: ProfileSheet,
 ) -> APIRouter:
     """Crea el router que sirve POST /periods con los casos de uso recibidos."""
     router = APIRouter()
@@ -134,8 +157,30 @@ def create_periods_router(
     def compare_periods_handler(request: PeriodsRequest) -> SheetPeriodComparisonResponse:
         payload, granularity, intervals = request.to_domain()
         fingerprint = sheet_fingerprint(payload)
-        comparison = compare(payload, granularity, intervals, fingerprint)
-        reference = summary_reference(payload, granularity, intervals, fingerprint)
+        sheet_profile = profile_sheet(payload, fingerprint)
+        resolved_measure = resolve_measure_column_index(
+            sheet_profile,
+            request.measure_column_index,
+            request.measure_column,
+        )
+        comparison = compare(
+            payload,
+            granularity,
+            intervals,
+            fingerprint,
+            request.measure_column_index,
+            request.measure_column,
+            resolved_measure,
+        )
+        reference = summary_reference(
+            payload,
+            granularity,
+            intervals,
+            fingerprint,
+            request.measure_column_index,
+            request.measure_column,
+            resolved_measure,
+        )
         return _comparison_response(comparison, reference)
 
     return router

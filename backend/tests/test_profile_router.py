@@ -427,4 +427,10 @@ def test_the_app_serves_profile_and_quality_with_the_shared_contracts(
         "unidades",
         "facturación",
     ]
-    assert set(quality_response.json()) == {"sheetName", "address", "summary", "issues"}
+    assert set(quality_response.json()) == {
+        "sheetName",
+        "address",
+        "summary",
+        "issueCount",
+        "issues",
+    }

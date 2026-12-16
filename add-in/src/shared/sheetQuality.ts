@@ -25,5 +25,6 @@ export type SheetQuality = {
   sheetName: string;
   address: string;
   summary: QualitySummary;
+  issueCount: number;
   issues: QualityIssue[];
 };
