@@ -1,46 +1,66 @@
 """Ruta HTTP del informe de insights sobre el resumen calculado.
 
-Valida la forma del payload de siete campos y traduce el informe a JSON. El
-resumen se construye en la capa de aplicación; aquí no hay Pandas, Ollama ni
-reglas de dominio.
+La petición exige la referencia opaca del resumen cacheado que devolvieron
+`/analyze` o `/periods`. No transporta la rejilla de la hoja.
 """
 
 from __future__ import annotations
 
-from typing import Callable, Literal
+from typing import Callable
 
-from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.application.explain_results import InsightsReport
-from src.application.sheet_payload import SheetPayload
-from src.domain.period_comparison import (
-    PERIOD_GRANULARITIES,
-    PeriodGranularity,
-    PeriodIntervals,
-)
 from src.presentation.insight_evidence_response import EvidenceResponse, evidence_response
-from src.presentation.periods_router import IntervalRequest
-from src.presentation.sheet_payload_request import SheetPayloadRequest
 
-PeriodGranularityName = Literal[*PERIOD_GRANULARITIES]
+# Mismos campos prohibidos que en chat_router: la rejilla no sustituye la referencia.
+FORBIDDEN_PAYLOAD_FIELDS = (
+    "values",
+    "formulas",
+    "text",
+    "sheetName",
+    "sheet_name",
+    "address",
+    "rowCount",
+    "row_count",
+    "columnCount",
+    "column_count",
+    "hasHeader",
+    "has_header",
+    "granularity",
+    "intervals",
+    "measureColumn",
+    "measureColumnIndex",
+)
 
 
-class InsightsRequest(SheetPayloadRequest):
-    """Payload de la hoja más la granularidad y los intervalos opcionales."""
+class InsightsRequest(BaseModel):
+    """Informe sobre el resumen vigente identificado por summaryReference."""
 
-    granularity: PeriodGranularityName = PeriodGranularity.MONTH.value
-    intervals: IntervalRequest | None = None
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
-    def to_domain(
-        self,
-    ) -> tuple[SheetPayload, PeriodGranularity, PeriodIntervals | None]:
-        """Convierte la forma HTTP en los valores del caso de uso."""
-        return (
-            self.to_sheet_payload(),
-            PeriodGranularity(self.granularity),
-            self.intervals.to_domain() if self.intervals is not None else None,
-        )
+    summary_reference: str = Field(alias="summaryReference", min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_sheet_payload(cls, data: object) -> object:
+        if isinstance(data, dict):
+            forbidden = sorted(key for key in data if key in FORBIDDEN_PAYLOAD_FIELDS)
+            if forbidden:
+                raise ValueError(
+                    "/insights no acepta la rejilla ni el payload de la hoja "
+                    f"({', '.join(forbidden)}); envía solo summaryReference"
+                )
+        return data
+
+    @field_validator("summary_reference")
+    @classmethod
+    def reference_is_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if stripped == "":
+            raise ValueError("summaryReference no puede estar vacía")
+        return stripped
 
 
 class InsightResponse(BaseModel):
@@ -64,17 +84,25 @@ class InsightsReportResponse(BaseModel):
     source: str
 
 
-ExplainResults = Callable[[SheetPayload, PeriodGranularity, PeriodIntervals | None], InsightsReport]
+ExplainCached = Callable[[str], InsightsReport | None]
 
 
-def create_insights_router(explain: ExplainResults) -> APIRouter:
+def create_insights_router(explain_cached: ExplainCached) -> APIRouter:
     """Crea el router que sirve POST /insights con el caso de uso recibido."""
     router = APIRouter()
 
     @router.post("/insights", response_model=InsightsReportResponse)
     def explain_insights_handler(request: InsightsRequest) -> InsightsReportResponse:
-        payload, granularity, intervals = request.to_domain()
-        return _report_response(explain(payload, granularity, intervals))
+        report = explain_cached(request.summary_reference)
+        if report is None:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "La referencia no corresponde a un resumen cacheado vigente; "
+                    "vuelve a analizar la hoja para obtener una referencia nueva."
+                ),
+            )
+        return _report_response(report)
 
     return router
 

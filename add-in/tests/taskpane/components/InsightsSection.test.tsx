@@ -51,6 +51,7 @@ function renderInsights(status: InsightsStatus, disabled?: boolean, reportValue 
       disabled={disabled}
       onExplain={onExplain}
       onRetry={() => undefined}
+      onReanalyze={() => undefined}
     />
   );
   return onExplain;
@@ -90,5 +91,24 @@ describe("InsightsSection", () => {
     expect(explain).toBeEnabled();
     fireEvent.click(explain);
     expect(onExplain).toHaveBeenCalledTimes(1);
+  });
+
+  it("ofrece reanalizar cuando el resumen está caducado", () => {
+    const onReanalyze = vi.fn();
+    render(
+      <InsightsSection
+        payload={payload}
+        report={null}
+        status="stale-summary"
+        onExplain={() => undefined}
+        onRetry={() => undefined}
+        onReanalyze={onReanalyze}
+      />
+    );
+
+    expect(screen.getByText("Resumen caducado")).toBeTruthy();
+    expect(screen.queryByText("Motor local no disponible")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Analizar de nuevo" }));
+    expect(onReanalyze).toHaveBeenCalledTimes(1);
   });
 });

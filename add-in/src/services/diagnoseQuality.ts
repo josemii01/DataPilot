@@ -49,10 +49,14 @@ export function isSheetQuality(value: unknown): value is SheetQuality {
   if (!isRecord(value)) {
     return false;
   }
+  const issueCount = value.issueCount;
   return (
     typeof value.sheetName === "string" &&
     typeof value.address === "string" &&
     isQualitySummary(value.summary) &&
+    typeof issueCount === "number" &&
+    Number.isInteger(issueCount) &&
+    issueCount >= 0 &&
     Array.isArray(value.issues) &&
     value.issues.every(isQualityIssue)
   );

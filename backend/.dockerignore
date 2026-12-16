@@ -1,0 +1,7 @@
+# La imagen solo copia el código del backend y el cierre de dependencias.
+# Todo lo demás (entorno virtual, cachés, pruebas, certificados o secretos)
+# queda fuera del contexto de construcción.
+*
+!src/
+!src/**
+!requirements-docker.txt

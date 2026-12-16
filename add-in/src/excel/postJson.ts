@@ -5,9 +5,11 @@ export const BACKEND_URL = "https://localhost:8000";
 // Plazo del panel: 30 s más que el plazo por defecto del motor (60 s).
 const REQUEST_TIMEOUT_MS = 90_000;
 
-export type RequestKind = "backend-unreachable" | "invalid-request";
+export type BaseRequestKind = "backend-unreachable" | "invalid-request";
+export type RequestKind = BaseRequestKind | "stale-summary";
 
-export type ErrorFactory = (kind: RequestKind, cause?: unknown) => Error;
+export type ErrorFactory = (kind: BaseRequestKind, cause?: unknown) => Error;
+export type ExtendedErrorFactory = (kind: RequestKind, cause?: unknown) => Error;
 
 type SheetJsonReply = { json: string } | { error: string };
 
@@ -53,16 +55,27 @@ async function serializeBody(body: unknown): Promise<string> {
   }
 }
 
+export type ClientErrorMapper = (status: number) => RequestKind | undefined;
+
+function throwRequestError(
+  makeError: ErrorFactory | ExtendedErrorFactory,
+  kind: RequestKind,
+  cause?: unknown
+): never {
+  throw (makeError as ExtendedErrorFactory)(kind, cause);
+}
+
 export async function postJson<T>(
   path: string,
   body: unknown,
-  makeError: ErrorFactory
+  makeError: ErrorFactory | ExtendedErrorFactory,
+  mapClientError?: ClientErrorMapper
 ): Promise<T> {
   let bodyText: string;
   try {
     bodyText = await serializeBody(body);
   } catch (error) {
-    throw makeError("backend-unreachable", error);
+    throwRequestError(makeError, "backend-unreachable", error);
   }
 
   const controller = new AbortController();
@@ -76,20 +89,22 @@ export async function postJson<T>(
       signal: controller.signal,
     });
   } catch (error) {
-    throw makeError("backend-unreachable", error);
+    throwRequestError(makeError, "backend-unreachable", error);
   } finally {
     clearTimeout(timer);
   }
 
   if (!response.ok) {
-    const kind: RequestKind =
-      response.status >= 400 && response.status < 500 ? "invalid-request" : "backend-unreachable";
-    throw makeError(kind);
+    if (response.status >= 400 && response.status < 500) {
+      const mapped = mapClientError?.(response.status);
+      throwRequestError(makeError, mapped ?? "invalid-request");
+    }
+    throwRequestError(makeError, "backend-unreachable");
   }
 
   try {
     return (await response.json()) as T;
   } catch (error) {
-    throw makeError("backend-unreachable", error);
+    throwRequestError(makeError, "backend-unreachable", error);
   }
 }

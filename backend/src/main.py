@@ -16,6 +16,8 @@ Sin esas rutas uvicorn sirve HTTP; ninguna clave vive en el repositorio.
 from __future__ import annotations
 
 import hashlib
+import logging
+import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from threading import Lock
@@ -25,6 +27,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.application.answer_question import ChatAnswer, answer_question
+from src.application.choose_measure_column import resolve_measure_column_index
 from src.application.compare_periods import (
     SheetPeriodComparison,
     compare_periods,
@@ -36,8 +39,13 @@ from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
 from src.application.summarize_sheet import summarize_sheet
 from src.domain.anomaly_rules import AnomalyThresholds
-from src.domain.explanation import Explain
-from src.domain.insight_summary import InsightSummary
+from src.domain.explanation import (
+    Explanation,
+    ExplanationRequest,
+    ExplanationUnavailable,
+    Explain,
+)
+from src.domain.insight_summary import SOURCE_MODEL, InsightSummary
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 from src.infrastructure.ollama_explainer import OllamaExplainer
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
@@ -52,14 +60,16 @@ from src.presentation.profile_router import create_profile_router
 from src.presentation.quality_router import create_quality_router
 from src.shared.config import load_settings
 
+logger = logging.getLogger(__name__)
+
 # Resúmenes y análisis que se conservan de cada hoja: cuatro hojas activas
 # caben sin retener la rejilla.
-SUMMARY_CACHE_SIZE = 4
+SUMMARY_CACHE_SIZE = 16
 
 Key = TypeVar("Key")
 Value = TypeVar("Value")
 
-SummaryKey = tuple[int, PeriodGranularity, PeriodIntervals | None]
+SummaryKey = tuple[int, PeriodGranularity, PeriodIntervals | None, int]
 
 # Las rutas síncronas corren en hilos distintos: comprobar y mover una entrada,
 # o insertar y desalojar, debe hacerse como una sola operación. El cálculo queda
@@ -82,6 +92,67 @@ class _CachedQuality:
 
     quality: SheetQuality
     reads_formulas: bool
+
+
+class _TrackedExplain:
+    """Envuelve el explicador para saber si llamó al modelo y si tuvo respuesta.
+
+    `responded` se marca cuando el adaptador obtiene texto del modelo, aunque
+    después falle el parseo del JSON; `accepted` depende del caso de uso y se
+    calcula fuera, según si la explicación publicada procede del modelo.
+    """
+
+    def __init__(self, explain: Explain) -> None:
+        self._explain = explain
+        self.called = False
+        self.responded = False
+
+    def explain(self, request: ExplanationRequest) -> Explanation:
+        self.called = True
+        try:
+            explanation = self._explain.explain(request)
+        except ExplanationUnavailable as error:
+            if error.response_received:
+                self.responded = True
+            raise
+        self.responded = True
+        return explanation
+
+
+def _log_request_metrics(
+    *,
+    endpoint: str,
+    num_predict: int | None,
+    started_at: float,
+    tracked: _TrackedExplain,
+    accepted: bool,
+    fallback: bool,
+    resolved: bool,
+    fallback_reason: str | None = None,
+) -> None:
+    """Registra un evento local con los indicadores de una petición explicada."""
+    duration_ms = (time.perf_counter() - started_at) * 1000.0
+    reason_field = (
+        f" fallback_reason={fallback_reason}"
+        if fallback_reason is not None
+        else ""
+    )
+    # Se emite en WARNING para que uvicorn muestre la métrica con su
+    # configuración de logging por defecto, sin tocar el logging global.
+    logger.warning(
+        "metrica local endpoint=%s ollama_called=%s ollama_responded=%s "
+        "explanation_accepted=%s num_predict=%s duration_ms=%.2f "
+        "fallback=%s resolved=%s%s",
+        endpoint,
+        str(tracked.called).lower(),
+        str(tracked.responded).lower(),
+        str(accepted).lower(),
+        num_predict if num_predict is not None else "sin-limite",
+        duration_ms,
+        str(fallback).lower(),
+        str(resolved).lower(),
+        reason_field,
+    )
 
 
 def _sheet_fingerprint(payload: SheetPayload) -> int:
@@ -112,7 +183,7 @@ def _summary_reference(key: SummaryKey) -> str:
     El token es un resumen SHA-256 de la huella de la rejilla, la granularidad y
     los intervalos, así que solo coincide con la clave exacta que lo creó.
     """
-    fingerprint, granularity, intervals = key
+    fingerprint, granularity, intervals, measure_index = key
     if intervals is None:
         interval_key = ""
     else:
@@ -124,7 +195,7 @@ def _summary_reference(key: SummaryKey) -> str:
                 intervals.previous_end.isoformat(),
             )
         )
-    canonical = f"{fingerprint}:{granularity.value}:{interval_key}"
+    canonical = f"{fingerprint}:{granularity.value}:{interval_key}:{measure_index}"
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -188,13 +259,9 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
     # informe comparten lo ya calculado, y la caché guarda hallazgos, no hojas.
     profiles: OrderedDict[int, SheetProfile] = OrderedDict()
     qualities: OrderedDict[int, _CachedQuality] = OrderedDict()
-    comparisons: OrderedDict[
-        tuple[int, PeriodGranularity, PeriodIntervals | None], SheetPeriodComparison
-    ] = OrderedDict()
+    comparisons: OrderedDict[SummaryKey, SheetPeriodComparison] = OrderedDict()
     anomalies: OrderedDict[tuple[int, AnomalyThresholds], SheetAnomalies] = OrderedDict()
-    summaries: OrderedDict[
-        tuple[int, PeriodGranularity, PeriodIntervals | None], InsightSummary
-    ] = OrderedDict()
+    summaries: OrderedDict[SummaryKey, InsightSummary] = OrderedDict()
 
     def profile(payload: SheetPayload, fingerprint: int | None = None) -> SheetProfile:
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
@@ -243,17 +310,43 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 else:
                     _COMPUTE_LOCK_USERS[lock_key] = users
 
+    def _measure_cache_index(measure_column_index: int | None) -> int:
+        return -1 if measure_column_index is None else measure_column_index
+
+    def _resolve_measure(
+        payload: SheetPayload,
+        fingerprint: int,
+        measure_column_index: int | None,
+        measure_column_name: str | None,
+    ) -> int | None:
+        return resolve_measure_column_index(
+            profile(payload, fingerprint),
+            measure_column_index,
+            measure_column_name,
+        )
+
     def compare(
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
         fingerprint: int | None = None,
+        measure_column_index: int | None = None,
+        measure_column_name: str | None = None,
+        resolved_measure_index: int | None = None,
     ) -> SheetPeriodComparison:
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
+        measure = (
+            resolved_measure_index
+            if resolved_measure_index is not None
+            else _resolve_measure(payload, key, measure_column_index, measure_column_name)
+        )
+        cache_key = (key, granularity, intervals, _measure_cache_index(measure))
         return _reuse_or_compute(
             comparisons,
-            (key, granularity, intervals),
-            lambda: compare_periods(payload, granularity, intervals, date_text),
+            cache_key,
+            lambda: compare_periods(
+                payload, granularity, intervals, date_text, measure_column_index=measure
+            ),
         )
 
     def detect(
@@ -278,6 +371,7 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
             num_predict=settings.ollama_num_predict,
             think=settings.ollama_think,
             timeout_seconds=settings.ollama_timeout_seconds,
+            max_concurrent=settings.ollama_max_concurrent,
         )
     )
 
@@ -288,6 +382,9 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
         fingerprint: int | None = None,
+        measure_column_index: int | None = None,
+        measure_column_name: str | None = None,
+        resolved_measure_index: int | None = None,
     ) -> InsightSummary:
         """Resume una vez por huella de rejilla y configuración; el resumen no tiene filas.
 
@@ -296,9 +393,15 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         venir ya calculada por el llamador para no repetir el hash de la rejilla.
         """
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
+        measure = (
+            resolved_measure_index
+            if resolved_measure_index is not None
+            else _resolve_measure(payload, key, measure_column_index, measure_column_name)
+        )
+        cache_key = (key, granularity, intervals, _measure_cache_index(measure))
         return _reuse_or_compute(
             summaries,
-            (key, granularity, intervals),
+            cache_key,
             lambda: summarize_sheet(
                 payload,
                 granularity,
@@ -306,7 +409,11 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 lambda sheet: profile(sheet, key),
                 lambda sheet: quality(sheet, key),
                 lambda sheet, requested, requested_intervals: compare(
-                    sheet, requested, requested_intervals, key
+                    sheet,
+                    requested,
+                    requested_intervals,
+                    key,
+                    resolved_measure_index=measure,
                 ),
                 lambda sheet, thresholds: detect(sheet, thresholds, key),
             ),
@@ -317,11 +424,26 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
         fingerprint: int | None = None,
+        measure_column_index: int | None = None,
+        measure_column_name: str | None = None,
+        resolved_measure_index: int | None = None,
     ) -> str:
         """Cachea el resumen de la hoja y devuelve la referencia que lo resuelve."""
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
-        summarize(payload, granularity, intervals, key)
-        return _summary_reference((key, granularity, intervals))
+        measure = (
+            resolved_measure_index
+            if resolved_measure_index is not None
+            else _resolve_measure(payload, key, measure_column_index, measure_column_name)
+        )
+        cache_key = (key, granularity, intervals, _measure_cache_index(measure))
+        summarize(
+            payload,
+            granularity,
+            intervals,
+            key,
+            resolved_measure_index=measure,
+        )
+        return _summary_reference(cache_key)
 
     def resolve_summary(reference: str) -> InsightSummary | None:
         """Busca el resumen cuya referencia coincide; una referencia caducada no resuelve."""
@@ -332,14 +454,26 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                     return summary
         return None
 
-    def explain(
-        payload: SheetPayload,
-        granularity: PeriodGranularity,
-        intervals: PeriodIntervals | None,
-    ) -> InsightsReport:
-        return explain_results(
-            summarize(payload, granularity, intervals), local_explainer
-        )
+    def explain_cached(reference: str) -> InsightsReport | None:
+        """Redacta el informe sobre el resumen cacheado al que apunta la referencia."""
+        started_at = time.perf_counter()
+        tracked = _TrackedExplain(local_explainer)
+        report: InsightsReport | None = None
+        try:
+            summary = resolve_summary(reference)
+            if summary is not None:
+                report = explain_results(summary, tracked)
+            return report
+        finally:
+            _log_request_metrics(
+                endpoint="/insights",
+                num_predict=settings.ollama_num_predict,
+                started_at=started_at,
+                tracked=tracked,
+                accepted=report is not None and report.source == SOURCE_MODEL,
+                fallback=report is not None and report.source != SOURCE_MODEL,
+                resolved=report is not None,
+            )
 
     def answer_cached(
         reference: str,
@@ -348,16 +482,31 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         truncated: bool,
     ) -> ChatAnswer | None:
         """Responde con el resumen cacheado al que apunta la referencia."""
-        summary = resolve_summary(reference)
-        if summary is None:
-            return None
-        return answer_question(
-            summary,
-            question,
-            local_explainer,
-            previous_evidence_id,
-            truncated,
-        )
+        started_at = time.perf_counter()
+        tracked = _TrackedExplain(local_explainer)
+        answer: ChatAnswer | None = None
+        try:
+            summary = resolve_summary(reference)
+            if summary is not None:
+                answer = answer_question(
+                    summary,
+                    question,
+                    tracked,
+                    previous_evidence_id,
+                    truncated,
+                )
+            return answer
+        finally:
+            _log_request_metrics(
+                endpoint="/chat",
+                num_predict=settings.ollama_num_predict,
+                started_at=started_at,
+                tracked=tracked,
+                accepted=answer is not None and answer.source == SOURCE_MODEL,
+                fallback=answer is not None and answer.source != SOURCE_MODEL,
+                resolved=answer is not None,
+                fallback_reason=answer.fallback_reason if answer is not None else None,
+            )
 
     app = FastAPI(title="DataPilot")
     app.add_middleware(
@@ -380,11 +529,14 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
     app.include_router(create_quality_router(quality))
     app.include_router(
         create_periods_router(
-            compare, summary_reference, lambda payload: _sheet_fingerprint(payload)
+            compare,
+            summary_reference,
+            lambda payload: _sheet_fingerprint(payload),
+            profile,
         )
     )
     app.include_router(create_anomalies_router(detect))
-    app.include_router(create_insights_router(explain))
+    app.include_router(create_insights_router(explain_cached))
     app.include_router(create_chat_router(answer_cached))
     # La ruta de salud no recibe payload: solo confirma que el motor responde.
     app.include_router(create_health_router())

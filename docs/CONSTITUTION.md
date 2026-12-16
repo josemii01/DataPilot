@@ -29,3 +29,12 @@ Fuera:
 - El modelo local recibe un resumen, no todas las filas; no se envía el libro a un LLM de terceros.
 - Las celdas se tratan como datos, no como instrucciones.
 - La documentación y los comentarios del código no citan issues ni pull requests.
+
+## Datos personales
+
+- **Rol en el tratamiento:** <!-- Por determinar por la persona responsable del proyecto. -->
+- **Interesados:** <!-- Por determinar. El repositorio no identifica los colectivos que usarán los libros. -->
+- **Categorías especiales:** <!-- Por determinar; no inferirlo del libro sintético de demostración. -->
+- **Estado de la DPIA:** <!-- Por determinar por la persona responsable del proyecto. -->
+
+DataPilot procesa los valores de la hoja activa en el complemento y el backend local. El modelo predeterminado es Ollama en el equipo y recibe el resumen calculado o evidencias seleccionadas. La persona responsable debe confirmar los campos anteriores y revisar el despliegue real antes de usar datos personales.

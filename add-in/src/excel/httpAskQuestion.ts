@@ -1,7 +1,7 @@
 import type { AskQuestion } from "../services/askQuestion";
 import { ChatRequestError } from "../services/chatRequestError";
 import type { ChatAnswer, ChatRequest } from "../shared/chat";
-import { BACKEND_URL, postJson } from "./postJson";
+import { BACKEND_URL, type RequestKind, postJson } from "./postJson";
 
 export const CHAT_ENDPOINT = `${BACKEND_URL}/chat`;
 
@@ -21,5 +21,13 @@ function toChatBody(request: ChatRequest): ChatRequest {
   return body;
 }
 
+const mapChatClientError = (status: number) =>
+  status === 404 ? ("stale-summary" as const) : undefined;
+
 export const httpAskQuestion: AskQuestion = async (request: ChatRequest): Promise<ChatAnswer> =>
-  postJson("/chat", toChatBody(request), (kind, cause) => new ChatRequestError(kind, cause));
+  postJson(
+    "/chat",
+    toChatBody(request),
+    (kind: RequestKind, cause?: unknown) => new ChatRequestError(kind, cause),
+    mapChatClientError
+  );

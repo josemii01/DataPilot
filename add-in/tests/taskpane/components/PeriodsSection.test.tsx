@@ -103,6 +103,32 @@ describe("PeriodsSection", () => {
     expect(onCompare).toHaveBeenLastCalledWith({ granularity: "year", intervals: null });
   });
 
+  it("vuelve a la granularidad del análisis cuando cambia resetKey", () => {
+    const onCompare = vi.fn();
+    const payload = makePayload();
+    const renderWithKey = (resetKey: number) => (
+      <PeriodsSection
+        payload={payload}
+        comparison={null}
+        status="idle"
+        initialPeriods={initialComparison}
+        resetKey={resetKey}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+    const { rerender } = render(renderWithKey(0));
+
+    fireEvent.change(screen.getByLabelText("Granularidad"), { target: { value: "year" } });
+    expect(onCompare).toHaveBeenCalledWith({ granularity: "year", intervals: null });
+    onCompare.mockClear();
+
+    rerender(renderWithKey(1));
+
+    expect(screen.getByLabelText("Granularidad")).toHaveValue("month");
+    expect(onCompare).not.toHaveBeenCalled();
+  });
+
   // RF-01 / escenario 1: al confirmar «Sí, es encabezado», App pasa otro
   // valor de `hasHeader` y la comparación se relanza con el valor nuevo.
   it("relanza la comparación cuando cambia hasHeader", () => {
@@ -405,7 +431,7 @@ describe("PeriodsSection", () => {
   });
 
   // RF-02 / escenario 2: la fila de la comparación de periodos ofrece
-  // «Preguntar sobre esto» con la pregunta y la evidencia del último periodo;
+  // «Preguntar» con la pregunta y la evidencia del último periodo;
   // prellena el chat y no envía nada por sí misma.
   it("ofrece preguntar sobre la comparación con su pregunta y su evidencia", () => {
     const onAskAbout = vi.fn();
@@ -421,7 +447,7 @@ describe("PeriodsSection", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Preguntar sobre esto" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preguntar" }));
 
     expect(onAskAbout).toHaveBeenCalledTimes(1);
     expect(onAskAbout).toHaveBeenCalledWith(

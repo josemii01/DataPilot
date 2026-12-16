@@ -8,6 +8,7 @@ determinista.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Callable, Sequence
 
 from src.application.compare_periods import SheetPeriodComparison
@@ -53,6 +54,7 @@ COMPARISON_LABELS = {
 }
 
 NO_COLUMN_NAME = "sin encabezado"
+MAX_LISTED_VALUES = 20
 
 BuildSummary = Callable[
     [SheetProfile, SheetQuality, SheetPeriodComparison, SheetAnomalies, int, bool],
@@ -83,6 +85,14 @@ def build_summary(
     evidence.extend(_quality_evidence(quality))
     evidence.extend(_periods_evidence(comparison))
     evidence.extend(_anomalies_evidence(anomalies))
+    evidence.extend(
+        _derived_evidence(
+            profile,
+            quality,
+            comparison,
+            data_row_count=max(row_count - header_row_count, 0),
+        )
+    )
     return InsightSummary(
         sheet_name=profile.sheet_name,
         address=profile.address,
@@ -150,7 +160,55 @@ def _profile_evidence(columns: Sequence[ColumnProfile]) -> list[Evidence]:
                             value=value.isoformat(),
                         )
                     )
+            if column.unique_sample:
+                evidence.append(
+                    Evidence(
+                        id=f"{prefix}.date-values",
+                        source="profile",
+                        label=f"Fechas de {name}",
+                        value=_listed_values_text(
+                            _distinct_iso_dates(column.unique_sample),
+                            column.unique_count,
+                        ),
+                    )
+                )
+        if column.categorical:
+            evidence.append(
+                Evidence(
+                    id=f"{prefix}.top-values",
+                    source="profile",
+                    label=f"Valores de {name}",
+                    value=_listed_values_text(
+                        [
+                            f"{item.value} ({item.count})"
+                            for item in column.categorical
+                        ],
+                        column.unique_count,
+                    ),
+                )
+            )
     return evidence
+
+
+def _listed_values_text(values: Sequence[str], unique_count: int) -> str:
+    """Lista acotada de valores con el aviso de los que quedan fuera."""
+    shown = list(values[:MAX_LISTED_VALUES])
+    remaining = unique_count - len(shown)
+    if remaining > 0:
+        shown.append(f"y {remaining} más")
+    return " · ".join(shown)
+
+
+def _distinct_iso_dates(sample: Sequence[object]) -> list[str]:
+    """Muestra de fechas como texto ISO, sin repetidos y en orden de aparición."""
+    dates: list[str] = []
+    seen: set[str] = set()
+    for value in sample:
+        text = value.isoformat() if isinstance(value, date) else str(value)
+        if text and text not in seen:
+            seen.add(text)
+            dates.append(text)
+    return dates
 
 
 def _quality_evidence(quality: SheetQuality) -> list[Evidence]:
@@ -250,6 +308,83 @@ def _anomalies_evidence(anomalies: SheetAnomalies) -> list[Evidence]:
                 )
             )
     return evidence
+
+
+def _derived_evidence(
+    profile: SheetProfile,
+    quality: SheetQuality,
+    comparison: SheetPeriodComparison,
+    data_row_count: int,
+) -> list[Evidence]:
+    """Cifras derivadas calculadas solo con evidencias ya presentes."""
+    evidence: list[Evidence] = []
+    column_count = len(profile.columns)
+    if data_row_count > 0 and column_count > 0:
+        empty_cells = float(quality.summary.get("empty-cell", 0))
+        ratio = empty_cells / (data_row_count * column_count) * 100.0
+        evidence.append(
+            _number(
+                "derived.empty-cell-ratio",
+                "quality",
+                "Porcentaje de celdas vacías",
+                ratio,
+            )
+        )
+    best = _best_period(comparison)
+    if best is not None:
+        period, value = best
+        measure = comparison.measure_column or ""
+        measure_text = f" de {measure}" if measure else ""
+        evidence.append(
+            _number(
+                "derived.best-period",
+                "periods",
+                f"Mayor suma{measure_text} en el periodo {period}",
+                value,
+                motor_label=period,
+            )
+        )
+    totals = [
+        column.numeric.total
+        for column in profile.columns
+        if column.numeric is not None
+    ]
+    if totals:
+        evidence.append(
+            _number(
+                "derived.numeric-total-sum",
+                "profile",
+                "Suma de todas las columnas numéricas",
+                float(sum(totals)),
+            )
+        )
+    return evidence
+
+
+def _best_period(
+    comparison: SheetPeriodComparison,
+) -> tuple[str, float] | None:
+    """Periodo con mayor valor entre los dos periodos del calendario.
+
+    Los intervalos elegidos no se mezclan: RF-15 pide comparar el último
+    periodo con el anterior, no una etiqueta de intervalo.
+    """
+    candidates: list[tuple[str, float]] = []
+    for item in comparison.comparisons:
+        if item.kind != "latest":
+            continue
+        for side in ("current", "previous"):
+            period_value = getattr(item, side)
+            if period_value.value is None:
+                continue
+            candidates.append((period_value.period, float(period_value.value)))
+    if len(candidates) < 2:
+        return None
+    winner = candidates[0]
+    for candidate in candidates[1:]:
+        if candidate[1] > winner[1]:
+            winner = candidate
+    return winner
 
 
 def _number(

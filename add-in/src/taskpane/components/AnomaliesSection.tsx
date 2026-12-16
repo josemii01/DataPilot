@@ -1,23 +1,13 @@
 import * as React from "react";
-import {
-  Badge,
-  Button,
-  Card,
-  makeStyles,
-  Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableCellLayout,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
-  Text,
-  tokens,
-} from "@fluentui/react-components";
+import DataTable from "./DataTable";
+import StatusCard from "./StatusCard";
+import AskAboutButton from "./AskAboutButton";
+import { capNotice, MAX_ISSUES_SHOWN } from "./listLimits";
+import { Badge, makeStyles, Spinner, Text, tokens } from "@fluentui/react-components";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { Anomaly, AnomalyMethod, SheetAnomalies } from "../../shared/sheetAnomalies";
 import { formatNumber } from "./formatNumber";
+import { layoutSpacing } from "./layoutSpacing";
 
 export type AnomaliesStatus =
   | "idle"
@@ -26,12 +16,13 @@ export type AnomaliesStatus =
   | "backend-unreachable"
   | "invalid-request";
 
-export const MAX_ISSUES_SHOWN = 100;
 
 interface AnomaliesSectionProps {
   payload: SheetPayload;
   anomalies: SheetAnomalies | null;
   status: AnomaliesStatus;
+  /** Evita duplicar el aviso global del análisis agrupado en /analyze. */
+  suppressAnalyzeFailure?: boolean;
   onRetry: () => void;
   onAskAbout?: (question: string, evidenceId?: string) => void;
 }
@@ -57,7 +48,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -67,24 +58,6 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     overflowWrap: "anywhere",
     wordBreak: "break-word",
-  },
-  tableWrapper: {
-    width: "100%",
-    maxWidth: "100%",
-    minWidth: 0,
-    overflowX: "auto",
-    boxSizing: "border-box",
-  },
-  table: {
-    width: "100%",
-    tableLayout: "fixed",
-  },
-  cell: {
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-    whiteSpace: "normal",
-    minWidth: 0,
-    verticalAlign: "top",
   },
 });
 
@@ -103,7 +76,7 @@ function evidenceIdForAnomaly(anomaly: Anomaly): string {
 
 const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSectionProps) => {
   const styles = useStyles();
-  const { payload, anomalies, status, onRetry } = props;
+  const { payload, anomalies, status, onRetry, suppressAnalyzeFailure = false } = props;
   const { onAskAbout } = props;
 
   return (
@@ -112,29 +85,18 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
 
       {status === "requesting" ? <Spinner label="Buscando anomalías" /> : null}
 
-      {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>
-            El motor local no responde en {payload.sheetName}. La detección de anomalías no está
-            disponible; la lectura, la tabla, el perfil, la calidad, los gráficos y los periodos
-            siguen disponibles.
-          </Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+      {status === "backend-unreachable" && !suppressAnalyzeFailure ? (
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde en {payload.sheetName}. La detección de anomalías no está
+          disponible; la lectura, la tabla, el perfil, la calidad, los gráficos y los periodos
+          siguen disponibles.
+        </StatusCard>
       ) : null}
 
-      {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Petición no válida
-          </Badge>
-          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
-        </Card>
+      {status === "invalid-request" && !suppressAnalyzeFailure ? (
+        <StatusCard badge="Petición no válida" color="warning">
+          El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+        </StatusCard>
       ) : null}
 
       {status === "ready" && anomalies !== null ? (
@@ -142,66 +104,28 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
           <Text className={styles.note}>La hoja no tiene anomalías potenciales.</Text>
         ) : (
           <>
-            <div className={styles.tableWrapper}>
-              <Table
-                className={styles.table}
-                size="extra-small"
-                aria-label="Anomalías potenciales de la hoja"
-              >
-                <TableHeader>
-                  <TableRow>
-                    <TableHeaderCell className={styles.cell}>Método</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Columna</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Fila</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Desviación</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {anomalies.anomalies
-                    .slice(0, MAX_ISSUES_SHOWN)
-                    .map((anomaly: Anomaly, anomalyIndex) => (
-                      <TableRow key={anomalyIndex}>
-                        <TableCell className={styles.cell}>
-                          <Badge appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
-                            {ANOMALY_METHOD_LABELS[anomaly.method]}
-                          </Badge>
-                        </TableCell>
-                        <TableCellLayout className={styles.cell}>
-                          {anomaly.column === "" ? "—" : anomaly.column}
-                        </TableCellLayout>
-                        <TableCellLayout className={styles.cell}>{anomaly.row}</TableCellLayout>
-                        <TableCellLayout className={styles.cell}>
-                          {formatNumber(anomaly.value)}
-                        </TableCellLayout>
-                        <TableCellLayout className={styles.cell}>
-                          {formatNumber(anomaly.deviation)}
-                        </TableCellLayout>
-                        <TableCellLayout className={styles.cell}>{anomaly.reason}</TableCellLayout>
-                        <TableCellLayout className={styles.cell}>
-                          <Button
-                            size="small"
-                            onClick={() =>
-                              onAskAbout?.(
-                                questionForAnomaly(anomaly),
-                                evidenceIdForAnomaly(anomaly)
-                              )
-                            }
-                          >
-                            Preguntar sobre esto
-                          </Button>
-                        </TableCellLayout>
-                      </TableRow>
-                    ))}
-                </TableBody>
-              </Table>
-            </div>
-            {anomalies.anomalies.length > MAX_ISSUES_SHOWN ? (
-              <Text className={styles.note}>
-                y {formatNumber(anomalies.anomalies.length - MAX_ISSUES_SHOWN)} más
-              </Text>
+            <DataTable
+              label="Anomalías potenciales de la hoja"
+              headers={["Método", "Columna", "Fila", "Valor", "Desviación", "Motivo", "Acción"]}
+              rows={anomalies.anomalies.slice(0, MAX_ISSUES_SHOWN).map((anomaly: Anomaly) => [
+                <Badge key="metodo" appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
+                  {ANOMALY_METHOD_LABELS[anomaly.method]}
+                </Badge>,
+                anomaly.column === "" ? "—" : anomaly.column,
+                anomaly.row,
+                formatNumber(anomaly.value),
+                formatNumber(anomaly.deviation),
+                anomaly.reason,
+                <AskAboutButton
+                  key="accion"
+                  question={questionForAnomaly(anomaly)}
+                  evidenceId={evidenceIdForAnomaly(anomaly)}
+                  onAskAbout={onAskAbout}
+                />,
+              ])}
+            />
+            {anomalies.anomalyCount > MAX_ISSUES_SHOWN ? (
+              <Text className={styles.note}>{capNotice(anomalies.anomalyCount)}</Text>
             ) : null}
           </>
         )

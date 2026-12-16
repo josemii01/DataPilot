@@ -11,6 +11,7 @@ cifras calculadas.
 
 from __future__ import annotations
 
+from threading import Semaphore
 from typing import Any, Callable, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,7 +30,6 @@ from src.domain.insight_summary import (
     evidence_text,
     summary_as_data,
 )
-
 REPORT_INSTRUCTION = (
     'Devuelve solo {"insights":[{"text":"...","evidenceIds":["id"]}]}. '
     "Una frase breve por conclusión, cada una con al menos un id del bloque. "
@@ -37,8 +37,12 @@ REPORT_INSTRUCTION = (
 )
 
 CHAT_INSTRUCTION = (
-    'Devuelve solo {"text":"..."}. Explica la cifra calculada con frases '
-    "breves, sin añadir cifras ni causas."
+    'Devuelve solo {"text":"..."}. Escribe una sola frase con la etiqueta y '
+    "el valor exactos de la cifra calculada, como «Celdas vacías: 0». No añadas "
+    "la fuente ni el nombre de la hoja: viajan por separado. No añadas "
+    "cifras ni causas. Si el bloque contiene una lista de valores, usa solo "
+    "esos valores y sus recuentos; si contiene fechas, usa solo esas fechas, "
+    "sin añadir otras ni recuentos de fechas."
 )
 
 GenerateText = Callable[[str], str]
@@ -78,8 +82,11 @@ class OllamaExplainer:
         num_predict: int | None = None,
         think: bool = False,
         timeout_seconds: int | None = None,
+        max_concurrent: int = 1,
         generate: GenerateText | None = None,
     ) -> None:
+        if max_concurrent < 1:
+            raise ValueError("max_concurrent debe ser un entero positivo")
         self.model = model
         self.base_url = base_url
         # Con format json, Ollama fuerza salida JSON con cualquier modelo
@@ -92,6 +99,10 @@ class OllamaExplainer:
         self.num_predict = num_predict
         self.think = think
         self.timeout_seconds = timeout_seconds
+        self.max_concurrent = max_concurrent
+        # Semáforo del adaptador: limita las generaciones simultáneas por
+        # proceso local sin sacar el control de la capa de infraestructura.
+        self._generation_slots = Semaphore(max_concurrent)
         self._generate = generate if generate is not None else self._generate_with_langgraph
         # Grafo del modelo local: se compila en la primera llamada y se
         # reutiliza después, para no crear cliente ni grafo en cada pregunta.
@@ -100,13 +111,19 @@ class OllamaExplainer:
     def explain(self, request: ExplanationRequest) -> Explanation:
         """Pide la explicación y valida que tenga la forma acordada."""
         try:
-            raw = self._generate(self._prompt(request))
+            with self._generation_slots:
+                raw = self._generate(self._prompt(request))
         except Exception as error:
             raise ExplanationUnavailable(error) from error
         try:
             data = ExplanationModel.model_validate_json(_without_fences(raw))
         except ValidationError as error:
-            raise ExplanationUnavailable(error) from error
+            # El texto del modelo no se propaga al mensaje: puede repetir la
+            # pregunta o etiquetas de la hoja, y el log no debe incluirlos.
+            raise ExplanationUnavailable(
+                "respuesta del modelo no válida",
+                response_received=True,
+            ) from error
         if request.kind == "report":
             return Explanation(
                 insights=tuple(

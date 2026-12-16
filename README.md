@@ -1,110 +1,170 @@
 # DataPilot
 
-Complemento de Microsoft Excel (Task Pane) que analiza la hoja activa con cálculo estadístico en Python y explicaciones de un LLM local (Ollama). El usuario no sale de Excel, no exporta archivos y no escribe código.
+Complemento de Microsoft Excel para analizar la hoja activa con cálculo estadístico local en Python y explicaciones opcionales con Ollama. Excel sigue abierto durante el análisis y DataPilot no modifica el libro.
 
-Fases del MVP, criterios de hecho y mapeo de issues: [docs/FASES.md](docs/FASES.md).
+## Qué hace
 
-Mapa de capas (add-in y backend, dependencias, errores): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Calcula perfil, calidad de datos, anomalías y comparaciones entre periodos.
+- Muestra gráficos en el panel y explica resultados con evidencias calculadas.
+- Permite consultar el resumen con un chat; las cifras las calcula Python y el modelo solo redacta.
+- Si Ollama no está disponible, los resultados y las respuestas usan el resumen calculado.
 
-## Estado
+## Requisitos
 
-- **Gráficos:** además de elegir el tipo, se pueden configurar las columnas X, Y, categoría y medida entre las compatibles con el perfil y el gráfico.
-- **Chat:** conserva las preguntas y respuestas durante la sesión del panel, admite preguntas de seguimiento y consultas sobre varias cifras disponibles en el resumen, y ofrece sugerencias derivadas del resumen como acciones separadas de las respuestas.
-- **Salud del backend:** `GET https://localhost:8000/health` comprueba la disponibilidad del servicio sin recibir datos de la hoja.
-- **Add-in (fases 2 a 8):** lee la hoja activa con un tope de 50.000 filas o 500.000 celdas y muestra el rango con sus recuentos; si la hoja supera ese límite, el panel muestra «Hoja recortada» y trabaja con la parte leída; con el backend arrancado, envía la rejilla completa (con `values`, `text` y `formulas`) en una sola petición `POST /analyze` que devuelve perfil, calidad, anomalías, comparación de periodos y una referencia al resumen cacheado; las peticiones individuales al backend no envían `formulas` salvo `POST /quality`, que también las necesita; pinta el perfil por columna (tipo, únicos, estadísticas) y el diagnóstico de calidad (resumen por tipo y lista de incidencias, con «Reanalizar»); las tablas de calidad y anomalías muestran como mucho 100 incidencias, con «y N más» cuando hay más; detecta anomalías potenciales: el motor calcula los atípicos y el panel pinta la tabla de hallazgos con el método y la columna visibles, junto a fila, valor, desviación y motivo, y un mensaje cuando no hay ninguno; compara periodos: el más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con su tabla de periodos, valores, filas y variaciones; una hoja sin columna temporal válida no muestra comparaciones; con el perfil listo, añade la sección de gráficos: recomienda un tipo según las columnas y permite elegir entre líneas, barras, circular, histograma y dispersión, dibujados en el panel sin peticiones nuevas al backend; con el motor caído, muestra «Motor local no disponible» con «Reintentar»; en la fase 8 añade el informe de insights: «Explicar resultados» pide al motor conclusiones con evidencias, cada frase lleva sus datos calculados y se indica si la redacción vino del modelo local o del resumen; el chat consulta el resumen con la referencia vigente devuelta por `/analyze` o `/periods`, permite preguntas de seguimiento y preguntas sobre una o más cifras disponibles en el resumen, y muestra las cifras calculadas con su fuente y el aviso si la hoja se leyó recortada; autocompleta columnas del perfil y métricas admitidas con un tope de 500 caracteres, reconoce alias deterministas y compara dos meses nombrados solo con evidencia inequívoca; distingue los motivos de respaldo y permite copiar pregunta, respuesta, cifras y fuente por turno. El panel bloquea nuevas preguntas hasta recibir la referencia de la granularidad e intervalos activos; ver [add-in/README.md](add-in/README.md).
-- **Backend (fases 3, 4, 6, 7 y 8):** sirve `POST https://localhost:8000/analyze` con los cuatro análisis iniciales (perfil, calidad, anomalías y periodos) en una sola petición que recibe el payload completo con `values`, `text` y `formulas`, y devuelve una referencia al resumen cacheado; `POST https://localhost:8000/profile` con el perfil de la hoja: tipos de columna, valores únicos y estadísticas descriptivas; `POST https://localhost:8000/quality` con el diagnóstico de calidad: resumen por tipo de incidencia y lista de incidencias; `POST https://localhost:8000/periods` con la comparación de periodos: la del más reciente frente al anterior (mes, trimestre o año), a la que se suma la de dos intervalos elegidos, con los periodos, valores, filas y variaciones de cada comparación, y una referencia al resumen calculado para esa granularidad e intervalos; y `POST https://localhost:8000/anomalies` con la detección de anomalías potenciales: cada hallazgo lleva columna, fila, valor, método del catálogo (IQR, Z-Score, Modified Z-Score y media móvil), desviación y motivo; `POST https://localhost:8000/insights` devuelve el informe en lenguaje natural con cada conclusión ligada a evidencias del resumen, y `POST https://localhost:8000/chat` exige una referencia vigente y recibe la pregunta y el contexto mínimo (`previousEvidenceId`, `truncated`), sin rejilla; responde 422 si falta la referencia o se envía la rejilla, y 404 si ya no está vigente. El motor calcula de forma determinista las cifras solicitadas que están disponibles en el resumen y Ollama solo redacta a partir de las evidencias seleccionadas; `POST /chat` incluye `fallbackReason` para distinguir `sin-cifra-determinista`, `modelo-no-disponible` y `redaccion-rechazada`; ver [docs/FASES.md](docs/FASES.md).
+- Excel de escritorio en Windows.
+- Node.js y npm para el complemento. La CI usa Node 22.
+- Python 3.12 para el backend.
+- Ollama es opcional; sin él se mantienen los resultados deterministas.
+- Docker Compose es opcional y ejecuta el backend detrás de un proxy HTTPS; Ollama se puede activar aparte.
 
-## Entorno local
+## Instalación y arranque local
 
-```text
+Clona el repositorio y prepara el certificado local:
+
+```powershell
 git clone https://github.com/josemii01/DataPilot.git
 cd DataPilot
-```
-
-### Complemento Excel
-
-```bash
 cd add-in
 npm install
 npx office-addin-dev-certs install
+```
+
+En una terminal, arranca el complemento:
+
+```powershell
+cd add-in
 npm start
 ```
 
-En Excel (Windows), pestaña **Inicio** → **DataPilot** → **Abrir panel**.
+Abre DataPilot desde Excel: **Inicio → DataPilot → Abrir panel**.
 
-### Motor Python (backend)
+En otra terminal, prepara el backend:
 
 ```powershell
 cd backend
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"
 ```
 
-El informe y el chat funcionan sin modelo y se redactan solo con el resumen calculado. El chat reutiliza la referencia al resumen cacheado, resuelve preguntas de seguimiento y puede responder con las cifras deterministas que pide la pregunta y están disponibles en el resumen; si la hoja se leyó recortada, la respuesta avisa que las cifras cubren solo la parte leída. Para que Ollama redacte explicaciones con evidencia seleccionada:
+La API local queda en `https://localhost:8000`. `GET /health` comprueba su disponibilidad sin recibir datos de la hoja.
 
-1. Instala [Ollama](https://ollama.com/) y arranca `ollama serve`.
-2. Registra el modelo desde su GGUF (sirve cualquier modelo de Ollama o GGUF local; el nombre es el que uses en `ollama create`):
+### Ollama opcional
+
+El backend usa por defecto `qwen3.5-9b` en `http://localhost:11434`. Instala Ollama y registra el modelo local desde un GGUF:
 
 ```powershell
-"FROM <ruta al Qwen3.5-9B-Q4_K_M.gguf>" | Set-Content Modelfile
+ollama serve
+"FROM <ruta al archivo GGUF>" | Set-Content Modelfile
 ollama create qwen3.5-9b -f Modelfile
 ```
 
-3. Comprueba que está cargado con `ollama list`.
+Si no hay modelo disponible, el informe y el chat se construyen con el resumen. El adaptador solo puede generar una respuesta a la vez por proceso de backend de forma predeterminada. Se configura con `DATAPILOT_OLLAMA_MAX_CONCURRENT` (entero positivo). `DATAPILOT_OLLAMA_NUM_PREDICT` fija el tope de salida del modelo; el valor predeterminado es 1024.
 
-Por defecto el motor busca el modelo `qwen3.5-9b` en `http://localhost:11434`.
+## Demo de 2–3 minutos
 
-### Cambiar de modelo local
+1. Abre `demo-ventas.xlsx` en Excel y deja activa la hoja **Ventas**.
+2. Arranca el complemento con `npm start` en el host y elige el motor: FastAPI local con TLS o Docker con el proxy TLS incluido, como se explica abajo. Al abrir el panel, este lee y analiza la hoja automáticamente; si pregunta si la primera fila es encabezado, confirma que sí.
+3. Sin salir de Excel, recorre **Perfil**, **Calidad**, **Anomalías**, **Periodos** y **Gráficos**. Abre **Chat**: en esa misma sección están el chat y **Insights con evidencias**. Pulsa **Explicar resultados** para generar insights y **Preguntar** para enviar una pregunta.
+4. Comprueba los resultados de la tabla de abajo. En el chat, pregunta **«¿Cuántas celdas vacías hay?»**; la cifra esperada es **1**. Pregunta después **«¿Cuántas anomalías detecta IQR?»**; la cifra esperada es **1**. La respuesta debe mostrar la fuente calculada. Para repetir el análisis, pulsa **Reanalizar**.
 
-Las variables de entorno fijan el modelo sin tocar código; cámbialas antes de arrancar uvicorn y reinicia el servicio:
+### Catálogo verificado de los libros
+
+Los valores corresponden al análisis de los libros versionados. Las filas de anomalías son números de Excel e incluyen el encabezado en la numeración. En las tres hojas, el gráfico recomendado es de línea, con `fecha` en el eje y `unidades` como valor.
+
+| Libro y hoja | Perfil: columnas, tipo y valores |
+|---|---|
+| `demo-ventas.xlsx`, **Ventas** | `fecha`: temporal, 11 valores únicos, del 2026-01-08 al 2026-03-19; `producto`: categórica, 4 (Altavoz 5, Webcam 4, Cable HDMI 2, Soporte 1); `provincia`: categórica, 6 (Toledo 4, Murcia 3, Asturias 1, Sevilla 1, SEVILLA 1, `#N/A` 1); `unidades`: numérica, 8 valores únicos, mínimo 2, máximo 9, suma 58, media 5.27; `facturación`: numérica, 8 valores únicos, mínimo 90, máximo 5000, suma 6155, media 512.92. |
+| `hoja-prueba.xlsx`, **Ventas** | `fecha`: temporal, 12 valores únicos, del 2026-01-03 al 2026-03-28; `producto`: categórica, 4 (Teclado 4, Raton 3, Monitor 3, Portatil 2); `provincia`: categórica, 4 (Madrid 5, Barcelona 3, Valencia 3, Sevilla 1); `unidades`: numérica, 11 valores únicos, mínimo 1, máximo 500, suma 556, media 46.33; `facturación`: numérica, 12 valores únicos, mínimo 15, máximo 999, suma 2206.25, media 183.85. |
+| `hoja-prueba.xlsx`, **Calidad** | `fecha`: temporal, 9 valores únicos, del 2026-01-03 al 2026-03-21; `producto`: categórica, 4 (Monitor 3, Teclado 2, Raton 2, Portatil 1); `provincia`: categórica, 7 (Madrid 2, Barcelona 2, Ciudad Real 1, Valencia 1, C. Real 1, Sevilla 1, CIUDAD REAL 1); `unidades`: numérica, 7 valores únicos, mínimo 2, máximo 13, suma 44, media 6.29; `facturación`: numérica, 8 valores únicos, mínimo 45.5, máximo 200, suma 932.75, media 116.59. |
+
+| Libro y hoja | Gráfico recomendado | Periodos mensuales de `unidades` | Insights de respaldo: ID y texto |
+|---|---|---|---|
+| `demo-ventas.xlsx`, **Ventas** | Línea, `fecha` → `unidades`; 10 puntos, rango 2–9, máximo 9 el 05/03/2026. | 2026-03: suma 23 (4 filas); 2026-02: suma 17 (3 filas); variación +6 (+35.29 %). Trimestre y año 2026: suma 58; periodo anterior vacío. | `profile.column-3.mean`: «Media de unidades: 5.27.»; `quality.empty-cell`: «Celdas vacías: 1.»; `periods.latest.percentage-change`: «Variación porcentual del último periodo: 35.29.»; `anomalies.count`: «Anomalías potenciales: 4.». |
+| `hoja-prueba.xlsx`, **Ventas** | Línea, `fecha` → `unidades`; 12 puntos, rango 1–500, máximo 500 el 28/03/2026. | 2026-03: suma 519 (5 filas); 2026-02: suma 15 (3 filas); variación +504 (+3360 %). Trimestre y año 2026: suma 556; periodo anterior vacío. | `profile.column-3.mean`: «Media de unidades: 46.33.»; `quality.empty-cell`: «Celdas vacías: 0.»; `periods.latest.percentage-change`: «Variación porcentual del último periodo: 3360.»; `anomalies.count`: «Anomalías potenciales: 8.». |
+| `hoja-prueba.xlsx`, **Calidad** | Línea, `fecha` → `unidades`; 7 puntos, rango 2–13, máximo 13 el 21/03/2026. | 2026-03: suma 13 (1 fila); 2026-02: suma 14 (3 filas); variación -1 (-7.14 %). Trimestre y año 2026: suma 44; periodo anterior vacío. | `profile.column-3.mean`: «Media de unidades: 6.29.»; `quality.empty-cell`: «Celdas vacías: 6.»; `periods.latest.percentage-change`: «Variación porcentual del último periodo: -7.14.»; `anomalies.count`: «Anomalías potenciales: 1.». |
+
+Calidad y anomalías: `demo-ventas.xlsx` / **Ventas** tiene `empty-cell=1`, `duplicate-row=1`, `excel-error=1`, `wrong-type=1` e `inconsistent-category=1`; `facturación`, fila 13, valor 5000, aparece con `iqr`, `z-score`, `modified-z-score` y `moving-average`. `hoja-prueba.xlsx` / **Ventas** no tiene incidencias en esos cinco tipos; `facturación`, fila 12, valor 999, y `unidades`, fila 13, valor 500, aparecen con los cuatro métodos. **Calidad** tiene 10 filas de datos, `empty-cell=6`, `excel-error=1`, `wrong-type=1` e `inconsistent-category=2`; `unidades`, fila 11, valor 13, aparece con `moving-average`. La fórmula deliberada `=D2+D3` se conserva en el libro. El libro incluye además la hoja **Como probar**.
+
+Los tests deterministas comprueban los resultados calculados del catálogo, incluidos perfil, calidad, anomalías, periodos e insights de respaldo. Comprueba a mano en Excel que el panel presenta sus secciones y que el gráfico recomendado se dibuja correctamente; los tests no verifican esa visualización.
+
+### Docker opcional
+
+Docker ejecuta FastAPI detrás de un proxy TLS y puede añadir Ollama mediante su perfil. El compose no sustituye `npm start`: arranca el complemento en el host para abrir Excel y conectar Office.js. Instala primero el certificado local que usa Office:
 
 ```powershell
-$env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"          # el nombre de `ollama create` o `ollama pull`
-$env:DATAPILOT_OLLAMA_BASE_URL = "http://localhost:11434"  # otro servidor Ollama, si lo hay
-$env:DATAPILOT_OLLAMA_NUM_PREDICT = "1024"          # tope de tokens de la respuesta; 0 sin tope
-$env:DATAPILOT_OLLAMA_JSON_FORMAT = "0"             # solo si el modelo rinde peor con salida JSON forzada
-$env:DATAPILOT_OLLAMA_THINK = "1"                   # activa el razonamiento de los modelos que piensan
-$env:DATAPILOT_OLLAMA_TIMEOUT = "60"                # plazo del motor en segundos; 0 sin plazo (el panel corta a 90 s)
+npx office-addin-dev-certs install
+docker compose up --build api proxy
 ```
 
-Los modelos que razonan (p. ej. Qwen 3.5) llegan con el razonamiento apagado: con él activado gastan el tope de tokens pensando y la respuesta llega vacía; si lo activas, sube también `DATAPILOT_OLLAMA_NUM_PREDICT`.
+El proxy publica HTTPS en `127.0.0.1:8000` y reenvía al puerto 8000 HTTP del servicio `api`. La API también queda disponible directamente para diagnóstico como HTTP en `127.0.0.1:8001`, mapeado a `8000` dentro del contenedor. El proxy monta en solo lectura los certificados de desarrollo generados por `office-addin-dev-certs`; no copies certificados ni credenciales al repositorio. El bind `./backend/src` es deliberado para desarrollo local: el contenedor usa el código del host. Si ejecutas la imagen sin ese volumen, usa el código empaquetado mediante `COPY` durante el build.
 
-El adaptador pide siempre JSON y lo valida. Para el informe recibe el resumen; para el chat, solo las evidencias elegidas y como máximo dos titulares pertinentes. Si el modelo no está disponible, no responde o su redacción no valida, el informe se redacta solo con el resumen calculado; en el chat, `fallbackReason` distingue `modelo-no-disponible` y `redaccion-rechazada` cuando hay evidencia, y `sin-cifra-determinista` cuando la pregunta no tiene una cifra disponible.
+Para arrancar también Ollama, disponible en `127.0.0.1:11434`, y crear el modelo desde un GGUF local:
 
-Pruebas y verificación de fronteras:
+```powershell
+$env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"
+docker compose --profile ollama up --build --detach
+docker compose cp "${env:USERPROFILE}\Downloads\modelo.gguf" ollama:/tmp/modelo.gguf
+@'
+FROM /tmp/modelo.gguf
+'@ | Set-Content -Encoding ascii .\Modelfile.docker
+docker compose cp .\Modelfile.docker ollama:/tmp/Modelfile
+docker compose exec ollama ollama create $env:DATAPILOT_OLLAMA_MODEL -f /tmp/Modelfile
+```
+
+El complemento usa `https://localhost:8000`, atendido por el proxy. También puedes usar el arranque local de FastAPI con TLS descrito arriba. El certificado permanece en el host y se monta en el proxy en solo lectura.
+
+## Pruebas y comprobaciones
+
+Desde la raíz del repositorio:
 
 ```powershell
 cd backend
 .venv\Scripts\pytest
 .venv\Scripts\lint-imports
+cd ..\add-in
+npm test
+npx tsc --noEmit
+npm run lint
+npm run build
 ```
 
-Arranque del servicio con TLS en `https://localhost:8000`, reutilizando el certificado de desarrollo del complemento (instalado antes con `npx office-addin-dev-certs install` desde `add-in/`):
+En el add-in también se puede validar el manifiesto con `npm run validate`. En cada pull request y en pushes a `staging`, CI ejecuta `pytest` y `lint-imports` en el backend; en el add-in ejecuta `npm run lint`, `npx tsc --noEmit`, `npm test` y `npm run build`.
 
-```powershell
-cd backend
-.venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"
-```
+## Privacidad y seguridad
 
-El host y el puerto se pasan a uvicorn con `--host` y `--port`. Si el panel no usa el puerto 3000, permite su origen antes de arrancar:
+Office.js lee la hoja activa y envía el contenido al backend local para calcular los resultados. El modelo predeterminado es Ollama en el equipo; DataPilot no integra un LLM de terceros. El modelo recibe un resumen o evidencias seleccionadas, no todas las filas. El detalle de tratamiento conocido y los datos pendientes están en el [aviso de privacidad](docs/privacy.md).
 
-```powershell
-$env:DATAPILOT_CORS_ORIGINS = "https://localhost:3000,https://localhost:3001"
-```
+El backend registra métricas locales de `/insights` y `/chat`: `ollama_called` indica si se llamó a Ollama, `ollama_responded` si Ollama respondió y `explanation_accepted` si la explicación se aceptó; también registra `num_predict`, duración y respaldo. «Ollama respondió» no equivale a «la explicación fue aceptada»: una respuesta recibida puede no superar la validación. Los eventos no incluyen el texto de la pregunta ni las filas. La base de URL de Ollama se puede cambiar con `DATAPILOT_OLLAMA_BASE_URL`; si se configura una dirección remota, el contenido incluido en el prompt saldrá del equipo. No configures un servicio remoto si necesitas mantener el procesamiento local.
 
-El panel llama a `https://localhost:8000/analyze` (perfil, calidad, anomalías, comparación de periodos y referencia al resumen en una sola petición con el payload completo), `https://localhost:8000/periods` al cambiar la granularidad o los intervalos y recibe la referencia correspondiente a esa configuración, y `https://localhost:8000/insights`. Para `https://localhost:8000/chat`, envía la pregunta, la referencia vigente y solo el contexto mínimo de seguimiento (`previousEvidenceId`, `truncated`), sin reenviar la rejilla; el panel bloquea la consulta hasta tener la referencia vigente de la configuración activa. Con el motor parado o con un origen no permitido, el aviso «Motor local no disponible» ofrece reintentar.
+Las celdas y las preguntas se tratan como datos, no como instrucciones. El sistema valida las respuestas frente a evidencias y usa el resumen si no hay cifra determinista o si la salida del modelo no pasa la validación. Consulta [seguridad](docs/security.md) para los límites conocidos.
 
-## Delivery workflow (APM)
+### Accesibilidad del panel
 
-Instalado **venturars/delivery-workflow#v4.4.0** para **Cursor** y **OpenCode** (`apm.yml`).
+El panel incluye nombres accesibles para las secciones y tablas, roles de pestaña y estados de carga etiquetados; el chat expone avisos como estado o alerta. Este resumen describe atributos presentes en la interfaz, no una auditoría de accesibilidad: el contraste y la navegación completa por teclado no tienen una verificación publicada aquí.
 
-1. `cp .env.example .env` y define `FORGE_TOKEN` (o `GITHUB_TOKEN`).
-2. **Cursor:** abre el proyecto; skills en `.agents/skills/`; orquestador `/delivery-workflow`.
-3. **OpenCode:** ejecuta `/configure-models` una vez; luego `/delivery-workflow` o `/check-status`.
-4. Tras `apm install` / `apm update`, versiona `apm.yml` y `apm.lock.yaml`. Skills locales se regeneran con APM (no van en git).
+### Trazas locales del ciclo de desarrollo
 
-Documentación del paquete: [delivery-workflow](https://github.com/venturars/delivery-workflow).
+Phoenix es opcional y se usa en `127.0.0.1` para observar trazas del ciclo de trabajo. No es telemetría del producto ni se conecta a un servicio SaaS. En un entorno con las skills instaladas, se prepara con `setup-phoenix` y se inicia con `start-phoenix`. Las métricas locales del backend son independientes de Phoenix.
+
+## Contribuir y entregar cambios
+
+El flujo es **issue → rama → pull request → CI**. El trabajo parte de `staging` y las pull requests se prueban mediante CI; GitHub conserva `main` como rama predeterminada, mientras los pushes a `staging` también disparan la CI. La persona responsable integra los cambios en la rama elegida.
+
+Lee [CONTRIBUTING.md](CONTRIBUTING.md) antes de proponer cambios. No subas libros reales, certificados, claves, tokens ni ficheros `.env`; usa datos sintéticos y configura los secretos en el entorno de CI, nunca en el repositorio.
+
+## Documentación
+
+- [Fases y alcance del MVP](docs/FASES.md)
+- [Constitución del proyecto](docs/CONSTITUTION.md)
+- [Mapa de arquitectura](docs/ARCHITECTURE.md)
+- [Base orientativa AI Act](docs/ai-act.md)
+- [Base orientativa DPIA](docs/dpia.md)
+- [Modelo de amenazas y seguridad](docs/security.md)
+- [Ficha del sistema](docs/system-card.md)
+- [Aviso de privacidad](docs/privacy.md)
+- [README del complemento](add-in/README.md)
 
 ## Licencia
 
-MIT; el texto está en [LICENSE](LICENSE) y coincide con la declaración de `add-in/package.json`.
+MIT; consulta el texto en [LICENSE](LICENSE).

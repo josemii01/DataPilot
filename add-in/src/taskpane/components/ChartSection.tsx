@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Label, makeStyles, Select, Text, tokens } from "@fluentui/react-components";
+import { layoutSpacing } from "./layoutSpacing";
 import {
   Bar,
   BarChart,
@@ -67,7 +68,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -76,14 +77,14 @@ const useStyles = makeStyles({
   selectors: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stackLoose,
     width: "100%",
     minWidth: 0,
   },
   selector: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,
@@ -95,6 +96,7 @@ const useStyles = makeStyles({
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
+    marginTop: layoutSpacing.stackTight,
     height: "40vh",
     minHeight: "180px",
     maxHeight: "360px",
@@ -199,16 +201,17 @@ function renderBarChart(
 
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 24, left: 8 }}>
+      <BarChart data={rows} margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           dataKey="label"
           minTickGap={16}
-          label={{ value: data.xLabel, position: "insideBottom", offset: -12 }}
+          label={{ value: data.xLabel, position: "bottom", offset: 4 }}
         />
-        <YAxis label={{ value: data.yLabel, position: "insideLeft", offset: -8 }} />
+        <YAxis
+          label={{ value: data.yLabel, position: "left", angle: -90, textAnchor: "middle" }}
+        />
         <Tooltip />
-        <Legend />
         <Bar dataKey="value" name={data.seriesName} fill={SERIES_COLOR} />
       </BarChart>
     </ResponsiveContainer>
@@ -218,7 +221,7 @@ function renderBarChart(
 function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.ReactElement {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data.points} margin={{ top: 8, right: 8, bottom: 24, left: 8 }}>
+      <LineChart data={data.points} margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           type="number"
@@ -227,11 +230,12 @@ function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.Reac
           domain={["dataMin", "dataMax"]}
           tickFormatter={formatDateTick}
           minTickGap={24}
-          label={{ value: data.xLabel, position: "insideBottom", offset: -12 }}
+          label={{ value: data.xLabel, position: "bottom", offset: 4 }}
         />
-        <YAxis label={{ value: data.yLabel, position: "insideLeft", offset: -8 }} />
+        <YAxis
+          label={{ value: data.yLabel, position: "left", angle: -90, textAnchor: "middle" }}
+        />
         <Tooltip labelFormatter={(value) => formatDateTick(Number(value))} />
-        <Legend />
         <Line type="linear" dataKey="y" name={data.seriesName} stroke={SERIES_COLOR} dot={false} />
       </LineChart>
     </ResponsiveContainer>
@@ -241,17 +245,21 @@ function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.Reac
 function renderScatterChart(data: Extract<ChartData, { type: "scatter" }>): React.ReactElement {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ScatterChart margin={{ top: 8, right: 8, bottom: 24, left: 8 }}>
+      <ScatterChart margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           type="number"
           dataKey="x"
           name={data.xLabel}
-          label={{ value: data.xLabel, position: "insideBottom", offset: -12 }}
+          label={{ value: data.xLabel, position: "bottom", offset: 4 }}
         />
-        <YAxis type="number" dataKey="y" name={data.yLabel} />
+        <YAxis
+          type="number"
+          dataKey="y"
+          name={data.yLabel}
+          label={{ value: data.yLabel, position: "left", angle: -90, textAnchor: "middle" }}
+        />
         <Tooltip />
-        <Legend />
         <Scatter data={data.points} name={data.seriesName} fill={SERIES_COLOR} />
       </ScatterChart>
     </ResponsiveContainer>

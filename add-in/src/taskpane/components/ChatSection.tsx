@@ -1,4 +1,5 @@
 import * as React from "react";
+import StatusCard from "./StatusCard";
 import {
   Badge,
   Button,
@@ -12,9 +13,15 @@ import {
 import { MAX_QUESTION_LENGTH } from "../../shared/chat";
 import type { ChatAnswer, ChatFallbackReason, ChatTurn } from "../../shared/chat";
 import type { Evidence } from "../../shared/sheetInsights";
+import { layoutSpacing } from "./layoutSpacing";
 
 export type ChatStatus =
-  "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request"
+  | "stale-summary";
 
 interface ChatSectionProps {
   answer?: ChatAnswer | null;
@@ -27,6 +34,7 @@ interface ChatSectionProps {
   onQuestionChange: (question: string) => void;
   onAsk: () => void;
   onRetry: () => void;
+  onReanalyze: () => void;
   onSuggestion?: (question: string) => void;
 }
 
@@ -43,6 +51,15 @@ const HABITUAL_METRICS: string[] = [
   "mediana",
   "valores únicos",
   "anomalías",
+];
+
+// Preguntas que el selector determinista del motor puede responder sin depender
+// de una respuesta previa: se ofrecen desde que se abre el chat.
+const RECOMMENDED_QUESTIONS: string[] = [
+  "¿Cuántas celdas vacías hay?",
+  "¿Cuántas filas duplicadas hay?",
+  "¿Cuántos errores de Excel hay?",
+  "¿Cuántas anomalías hay?",
 ];
 
 const WORD_END = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]+$/;
@@ -112,18 +129,31 @@ function formatTurnForClipboard(turn: ChatTurn): string {
       lines.push(`- ${figure.label}: ${figure.value}`);
     }
   }
-  lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  if (shouldShowSourceBadge(turn.answer)) {
+    lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  }
   return lines.join("\n");
+}
+
+function shouldShowSourceBadge(answer: ChatAnswer): boolean {
+  const reason = answer.fallbackReason;
+  if (
+    answer.source === "resumen-calculado" &&
+    (reason === undefined || reason === null)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 const SOURCE_LABELS: Record<string, string> = {
   "modelo-local": "Explicado por el modelo local",
   "resumen-calculado": "Cifra calculada por el motor",
-  "resumen-sin-cifra": "Respuesta sin cifra determinista",
+  "resumen-sin-cifra": "Sin cifra para esta pregunta",
 };
 
 const FALLBACK_REASON_LABELS: Record<ChatFallbackReason, string> = {
-  "sin-cifra-determinista": "Respuesta sin cifra determinista",
+  "sin-cifra-determinista": "Sin cifra para esta pregunta",
   "modelo-no-disponible": "Respaldo del resumen: modelo local no disponible",
   "redaccion-rechazada": "Respaldo del resumen: redacción del modelo rechazada",
 };
@@ -140,7 +170,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -148,7 +178,7 @@ const useStyles = makeStyles({
   },
   question: {
     display: "flex",
-    gap: "8px",
+    gap: layoutSpacing.inline,
     flexWrap: "wrap",
     alignItems: "stretch",
     width: "100%",
@@ -169,17 +199,43 @@ const useStyles = makeStyles({
       width: "100%",
     },
   },
+  shell: {
+    display: "flex",
+    flexDirection: "column",
+    gap: layoutSpacing.stack,
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    padding: `${layoutSpacing.cardInner} 14px`,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: "12px",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
   history: {
+    display: "flex",
+    flexDirection: "column",
+    gap: layoutSpacing.stack,
+    width: "100%",
+    minWidth: 0,
+    maxHeight: "320px",
+    overflowY: "auto",
+    paddingRight: "4px",
+  },
+  composer: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
     width: "100%",
     minWidth: 0,
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    paddingTop: layoutSpacing.stack,
+    marginTop: layoutSpacing.stackTight,
   },
   turn: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -189,28 +245,34 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     wordBreak: "break-word",
   },
+  userBubble: {
+    alignSelf: "flex-end",
+    maxWidth: "85%",
+    padding: "8px 12px",
+    borderRadius: "12px 12px 4px 12px",
+    backgroundColor: tokens.colorBrandBackground,
+    color: tokens.colorNeutralForegroundInverted,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+  },
   answer: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
     boxSizing: "border-box",
     overflowWrap: "anywhere",
     wordBreak: "break-word",
-  },
-  figures: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "4px",
-    minWidth: 0,
-    maxWidth: "100%",
+    borderRadius: "12px 12px 12px 4px",
+    backgroundColor: tokens.colorNeutralBackground3,
+    padding: "10px 12px",
   },
   suggestions: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -218,7 +280,7 @@ const useStyles = makeStyles({
   suggestionList: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     minWidth: 0,
     maxWidth: "100%",
     "@media (max-width: 350px)": {
@@ -275,10 +337,12 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onQuestionChange,
     onAsk,
     onRetry,
+    onReanalyze,
     onSuggestion,
   } = props;
   const [copyErrorTurn, setCopyErrorTurn] = React.useState<number | null>(null);
   const [copiedTurn, setCopiedTurn] = React.useState<number | null>(null);
+  const historyRef = React.useRef<HTMLDivElement>(null);
 
   const history = React.useMemo<ChatTurn[]>(() => {
     if (turns !== undefined) {
@@ -289,6 +353,13 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     }
     return [];
   }, [turns, status, answer]);
+
+  // El historial crece hacia abajo: al llegar un turno nuevo se baja al final
+  // y los anteriores van subiendo fuera del área visible.
+  React.useEffect(() => {
+    const node = historyRef.current;
+    if (node !== null) node.scrollTop = node.scrollHeight;
+  }, [history.length, status]);
 
   const suggestions = React.useMemo<Evidence[]>(() => {
     if (suggestionsProp !== undefined) {
@@ -355,97 +426,85 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onAsk();
   };
 
+  const askRecommendedQuestion = (nextQuestion: string) => {
+    if (disabled || status === "requesting") {
+      return;
+    }
+    if (onSuggestion !== undefined) {
+      onSuggestion(nextQuestion);
+      return;
+    }
+    onQuestionChange(nextQuestion);
+    onAsk();
+  };
+
+  // Se detiene la propagación para que Office WebView no reenvíe el menú al
+  // host (Excel), pero no se cancela: el menú del navegador sigue disponible
+  // para copiar o inspeccionar.
+  const keepFocusInPane = (event: React.MouseEvent) => {
+    event.stopPropagation();
+  };
+
   return (
-    <section className={styles.root} aria-label="Chat sobre el resumen calculado">
+    <section
+      className={styles.root}
+      aria-label="Chat sobre el resumen calculado"
+      onContextMenu={keepFocusInPane}
+    >
       <Text weight="semibold">Pregunta sobre la hoja</Text>
       <Text className={styles.note}>
         Las cifras salen del resumen calculado; el modelo solo las explica.
       </Text>
 
-      <form className={styles.question} onSubmit={submit}>
-        <Input
-          className={styles.input}
-          value={question}
-          maxLength={MAX_QUESTION_LENGTH}
-          onChange={(_event, data) => changeQuestion(data.value)}
-          placeholder="¿Cuántas celdas vacías hay?"
-          aria-label="Pregunta sobre la hoja"
-        />
-        <Button
-          className={styles.submit}
-          type="submit"
-          appearance="primary"
-          disabled={question.trim() === "" || status === "requesting" || disabled}
+
+      <div className={styles.shell} onContextMenu={keepFocusInPane}>
+        <div
+          className={styles.history}
+          ref={historyRef}
+          aria-label="Historial del chat"
+          onContextMenu={keepFocusInPane}
         >
-          Preguntar
-        </Button>
-      </form>
-
-      {matchingOptions.length > 0 ? (
-        <div className={styles.autocomplete} aria-label="Sugerencias de autocompletado">
-          <div className={styles.suggestionList}>
-            {matchingOptions.map((option) => (
-              <Button
-                key={option}
-                size="small"
-                className={styles.suggestionButton}
-                disabled={disabled}
-                onClick={() => applyAutocomplete(option)}
-              >
-                {option}
-              </Button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
       {status === "requesting" ? <Spinner label="Consultando el resumen" /> : null}
 
       {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>El motor local no responde. Vuelve a intentarlo cuando esté arrancado.</Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde. Vuelve a intentarlo cuando esté arrancado.
+        </StatusCard>
       ) : null}
 
       {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Pregunta no válida
-          </Badge>
-          <Text>
-            El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
-            arrancado.
-          </Text>
-        </Card>
+        <StatusCard badge="Pregunta no válida" color="warning">
+          El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
+          arrancado.
+        </StatusCard>
+      ) : null}
+
+      {status === "stale-summary" ? (
+        <StatusCard
+          badge="Resumen caducado"
+          color="warning"
+          actionLabel="Analizar de nuevo"
+          onAction={onReanalyze}
+        >
+          El resumen ya no está en el motor; vuelve a analizar la hoja para obtener una
+          referencia nueva.
+        </StatusCard>
       ) : null}
 
       {history.length > 0 ? (
-        <div className={styles.history} aria-label="Historial del chat">
+        <React.Fragment>
           {history.map((turn, index) => (
             <div key={index} className={styles.turn}>
-              <Text weight="semibold" className={styles.turnQuestion}>
-                {turn.question}
-              </Text>
+              <div className={styles.userBubble}>
+                <Text className={styles.turnQuestion}>{turn.question}</Text>
+              </div>
               <Card className={styles.answer}>
-                <Badge appearance="tint" color="brand">
-                  {turnLabel(turn.answer)}
-                </Badge>
-                <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
-                {(turn.answer.figures ?? []).length > 0 ? (
-                  <div className={styles.figures}>
-                    {turn.answer.figures.map((figure) => (
-                      <Badge key={figure.id} appearance="tint" color="informative">
-                        {figure.label}: {figure.value}
-                      </Badge>
-                    ))}
-                  </div>
+                {shouldShowSourceBadge(turn.answer) ? (
+                  <Badge appearance="tint" color="brand">
+                    {turnLabel(turn.answer)}
+                  </Badge>
                 ) : null}
+                <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
                 <div className={styles.turnActions}>
                   <Button size="small" onClick={() => void copyTurn(turn, index)}>
                     Copiar
@@ -465,8 +524,49 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
               </Card>
             </div>
           ))}
+        </React.Fragment>
+      ) : null}
+
+        </div>
+        <div className={styles.composer}>
+      {matchingOptions.length > 0 ? (
+        <div className={styles.autocomplete} aria-label="Sugerencias de autocompletado">
+          <div className={styles.suggestionList}>
+            {matchingOptions.map((option) => (
+              <Button
+                key={option}
+                size="small"
+                className={styles.suggestionButton}
+                disabled={disabled}
+                onClick={() => applyAutocomplete(option)}
+              >
+                {option}
+              </Button>
+            ))}
+          </div>
         </div>
       ) : null}
+
+      <form className={styles.question} onSubmit={submit}>
+        <Input
+          className={styles.input}
+          value={question}
+          maxLength={MAX_QUESTION_LENGTH}
+          onChange={(_event, data) => changeQuestion(data.value)}
+          placeholder="¿Cuántas celdas vacías hay?"
+          aria-label="Pregunta sobre la hoja"
+        />
+        <Button
+          className={styles.submit}
+          type="submit"
+          appearance="primary"
+          disabled={question.trim() === "" || status === "requesting" || disabled}
+        >
+          Preguntar
+        </Button>
+      </form>
+        </div>
+      </div>
 
       {suggestions.length > 0 ? (
         <div className={styles.suggestions} aria-label="Sugerencias del chat">
@@ -484,7 +584,23 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
             ))}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className={styles.suggestions} aria-label="Preguntas recomendadas">
+          <Text className={styles.note}>Preguntas recomendadas</Text>
+          <div className={styles.suggestionList}>
+            {RECOMMENDED_QUESTIONS.map((text) => (
+              <Button
+                key={text}
+                className={styles.suggestionButton}
+                disabled={disabled || status === "requesting"}
+                onClick={() => askRecommendedQuestion(text)}
+              >
+                {text}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

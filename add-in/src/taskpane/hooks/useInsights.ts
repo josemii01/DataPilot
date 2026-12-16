@@ -1,14 +1,9 @@
 import * as React from "react";
-import type { SheetPayload } from "../../shared/sheetPayload";
 import type { InsightsReport } from "../../shared/sheetInsights";
 import type { InsightsStatus } from "../components/InsightsSection";
 import { InsightsRequestError } from "../../services/insightsRequestError";
-import type { ComparePeriodsOptions } from "../../services/comparePeriods";
 
-export type ExplainInsightsPort = (
-  payload: SheetPayload,
-  options?: ComparePeriodsOptions
-) => Promise<InsightsReport>;
+export type ExplainInsightsPort = (summaryReference: string) => Promise<InsightsReport>;
 
 export function useInsights(explainInsights: ExplainInsightsPort) {
   const [report, setReport] = React.useState<InsightsReport | null>(null);
@@ -22,22 +17,24 @@ export function useInsights(explainInsights: ExplainInsightsPort) {
   }, []);
 
   const request = React.useCallback(
-    async (payload: SheetPayload, options?: ComparePeriodsOptions) => {
+    async (summaryReference: string) => {
       const current = ++run.current;
       setReport(null);
       setStatus("requesting");
       try {
-        const next = await explainInsights(payload, options);
+        const next = await explainInsights(summaryReference);
         if (current !== run.current) return;
         setReport(next);
         setStatus("ready");
       } catch (error) {
         if (current !== run.current) return;
-        setStatus(
-          error instanceof InsightsRequestError && error.kind === "invalid-request"
-            ? "invalid-request"
-            : "backend-unreachable"
-        );
+        if (error instanceof InsightsRequestError && error.kind === "invalid-request") {
+          setStatus("invalid-request");
+        } else if (error instanceof InsightsRequestError && error.kind === "stale-summary") {
+          setStatus("stale-summary");
+        } else {
+          setStatus("backend-unreachable");
+        }
       }
     },
     [explainInsights]

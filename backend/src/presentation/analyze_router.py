@@ -20,6 +20,7 @@ from src.application.compare_periods import SheetPeriodComparison
 from src.application.detect_anomalies import SheetAnomalies
 from src.application.diagnose_quality import SheetQuality
 from src.application.profile_sheet import SheetProfile
+from src.application.choose_measure_column import resolve_measure_column_index
 from src.application.sheet_payload import SheetPayload
 from src.domain.anomaly_rules import DEFAULT_ANOMALY_THRESHOLDS, AnomalyThresholds
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
@@ -41,12 +42,29 @@ ProfileSheet = Callable[[SheetPayload, int | None], SheetProfile]
 DiagnoseQuality = Callable[[SheetPayload, int | None], SheetQuality]
 DetectAnomalies = Callable[[SheetPayload, AnomalyThresholds, int | None], SheetAnomalies]
 ComparePeriods = Callable[
-    [SheetPayload, PeriodGranularity, PeriodIntervals | None, int | None],
+    [
+        SheetPayload,
+        PeriodGranularity,
+        PeriodIntervals | None,
+        int | None,
+        int | None,
+        str | None,
+        int | None,
+    ],
     SheetPeriodComparison,
 ]
 SheetFingerprint = Callable[[SheetPayload], int]
 SummaryReference = Callable[
-    [SheetPayload, PeriodGranularity, PeriodIntervals | None, int | None], str
+    [
+        SheetPayload,
+        PeriodGranularity,
+        PeriodIntervals | None,
+        int | None,
+        int | None,
+        str | None,
+        int | None,
+    ],
+    str,
 ]
 
 
@@ -60,6 +78,8 @@ class AnalyzeRequest(SheetPayloadRequest):
     formulas: list[list[str]]
     granularity: PeriodGranularityName = "month"
     intervals: IntervalRequest | None = None
+    measure_column_index: int | None = Field(default=None, alias="measureColumnIndex")
+    measure_column: str | None = Field(default=None, alias="measureColumn")
 
 
 class AnalyzeResponse(BaseModel):
@@ -91,13 +111,35 @@ def create_analyze_router(
         fingerprint = sheet_fingerprint(sheet_payload)
         granularity = PeriodGranularity(payload.granularity)
         intervals = payload.intervals.to_domain() if payload.intervals is not None else None
-        profile_response = _profile_response(profile(sheet_payload, fingerprint))
+        sheet_profile = profile(sheet_payload, fingerprint)
+        profile_response = _profile_response(sheet_profile)
+        resolved_measure = resolve_measure_column_index(
+            sheet_profile,
+            payload.measure_column_index,
+            payload.measure_column,
+        )
         quality_response = _quality_response(quality(sheet_payload, fingerprint))
         anomalies_response = _anomalies_response(
             detect(sheet_payload, DEFAULT_ANOMALY_THRESHOLDS, fingerprint)
         )
-        comparison = compare(sheet_payload, granularity, intervals, fingerprint)
-        reference = summary_reference(sheet_payload, granularity, intervals, fingerprint)
+        comparison = compare(
+            sheet_payload,
+            granularity,
+            intervals,
+            fingerprint,
+            payload.measure_column_index,
+            payload.measure_column,
+            resolved_measure,
+        )
+        reference = summary_reference(
+            sheet_payload,
+            granularity,
+            intervals,
+            fingerprint,
+            payload.measure_column_index,
+            payload.measure_column,
+            resolved_measure,
+        )
         return AnalyzeResponse(
             profile=profile_response,
             quality=quality_response,

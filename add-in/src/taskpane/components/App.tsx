@@ -1,5 +1,9 @@
 import * as React from "react";
-import Header from "./Header";
+import SectionMenu from "./SectionMenu";
+import DataTable from "./DataTable";
+import StatusCard from "./StatusCard";
+import AskAboutButton from "./AskAboutButton";
+import { capNotice, MAX_ISSUES_SHOWN } from "./listLimits";
 import ChartSection from "./ChartSection";
 import { formatNumber } from "./formatNumber";
 import {
@@ -7,14 +11,8 @@ import {
   Button,
   Card,
   makeStyles,
+  mergeClasses,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableCellLayout,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
   Text,
   tokens,
 } from "@fluentui/react-components";
@@ -35,7 +33,8 @@ import AnomaliesSection from "./AnomaliesSection";
 import type { AnomaliesStatus } from "./AnomaliesSection";
 import type { SheetAnomalies } from "../../shared/sheetAnomalies";
 import type { SheetPeriodComparison } from "../../shared/sheetPeriods";
-import type { InsightsReport } from "../../shared/sheetInsights";
+import { explainInsights } from "../../services/explainInsights";
+import { httpExplainInsights } from "../../excel/httpExplainInsights";
 import type { ChatAnswer, ChatQuestionContext } from "../../shared/chat";
 import { useChat } from "../hooks/useChat";
 import { useInsights } from "../hooks/useInsights";
@@ -44,17 +43,17 @@ import InsightsSection from "./InsightsSection";
 import type { InsightsStatus } from "./InsightsSection";
 import ChatSection from "./ChatSection";
 import type { ChatStatus } from "./ChatSection";
+import { layoutSpacing } from "./layoutSpacing";
+import type { ThemeMode } from "../themeMode";
 
 interface AppProps {
   title: string;
+  themeMode?: ThemeMode;
+  onToggleTheme?: () => void;
+  initialSection?: string;
   loadSheet: () => Promise<SheetPayload>;
   analyzeSheet: AnalyzeSheet;
   comparePeriods: (input: ComparePeriodsInput) => Promise<SheetPeriodComparison>;
-  explainInsights: (
-    payload: SheetPayload,
-    options?: ComparePeriodsOptions,
-    hasHeader?: boolean
-  ) => Promise<InsightsReport>;
   askQuestion: (
     payload: SheetPayload,
     question: string,
@@ -80,7 +79,6 @@ type QualityStatus =
   | "backend-unreachable"
   | "invalid-request";
 
-export const MAX_ISSUES_SHOWN = 100;
 
 const DEFAULT_PERIODS_OPTIONS: ComparePeriodsOptions = {
   granularity: "month",
@@ -129,22 +127,44 @@ const useStyles = makeStyles({
     minWidth: 0,
     minHeight: "100vh",
     boxSizing: "border-box",
-    overflowX: "hidden",
     backgroundColor: tokens.colorNeutralBackground1,
   },
   content: {
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
-    padding: "16px",
+    gap: layoutSpacing.pageGap,
+    padding: layoutSpacing.pagePadding,
+    width: "100%",
+    maxWidth: "800px",
+    margin: "0 auto",
+    minWidth: 0,
+    boxSizing: "border-box",
+    "@media (max-width: 350px)": {
+      padding: layoutSpacing.inline,
+      gap: layoutSpacing.stack,
+    },
+  },
+  tabPanel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
     boxSizing: "border-box",
-    "@media (max-width: 350px)": {
-      padding: "8px",
-      gap: "12px",
-    },
+  },
+  chatPanel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: layoutSpacing.sectionMajor,
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+  },
+  // Office WebView a veces ignora el atributo hidden si el panel usa flex.
+  tabPanelHidden: {
+    display: "none",
   },
   summary: {
     color: tokens.colorNeutralForeground2,
@@ -159,13 +179,13 @@ const useStyles = makeStyles({
   question: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stack,
     minWidth: 0,
     maxWidth: "100%",
   },
   actions: {
     display: "flex",
-    gap: "8px",
+    gap: layoutSpacing.inline,
     flexWrap: "wrap",
     minWidth: 0,
     "@media (max-width: 350px)": {
@@ -173,28 +193,10 @@ const useStyles = makeStyles({
       alignItems: "stretch",
     },
   },
-  tableWrapper: {
-    width: "100%",
-    maxWidth: "100%",
-    minWidth: 0,
-    overflowX: "auto",
-    boxSizing: "border-box",
-  },
-  table: {
-    width: "100%",
-    tableLayout: "fixed",
-  },
-  cell: {
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-    whiteSpace: "normal",
-    minWidth: 0,
-    verticalAlign: "top",
-  },
   profile: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -203,7 +205,8 @@ const useStyles = makeStyles({
   columnCard: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
+    padding: `${layoutSpacing.cardInner} 14px`,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -221,7 +224,7 @@ const useStyles = makeStyles({
   quality: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -241,7 +244,7 @@ const useStyles = makeStyles({
   },
   qualitySummary: {
     display: "flex",
-    gap: "8px",
+    gap: layoutSpacing.inline,
     flexWrap: "wrap",
     minWidth: 0,
   },
@@ -283,10 +286,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
   const {
     title,
+    themeMode = "light",
+    onToggleTheme = () => undefined,
+    initialSection,
     loadSheet,
     analyzeSheet,
     comparePeriods,
-    explainInsights,
     askQuestion,
   } = props;
   const [status, setStatus] = React.useState<"reading" | "read" | "empty-sheet" | "invalid-range">(
@@ -304,6 +309,19 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     null
   );
   const [summaryReference, setSummaryReference] = React.useState<string | null>(null);
+  const [reanalyzeVersion, setReanalyzeVersion] = React.useState(0);
+  const [activeSection, setActiveSection] = React.useState(initialSection ?? "hoja");
+
+  const sectionPanelClass = (sectionId: string, variant: "default" | "chat" = "default"): string =>
+    mergeClasses(
+      variant === "chat" ? styles.chatPanel : styles.tabPanel,
+      activeSection === sectionId ? "" : styles.tabPanelHidden,
+    );
+
+  const analyzeFailedGlobally =
+    profileStatus === qualityStatus &&
+    profileStatus === anomaliesStatus &&
+    (profileStatus === "backend-unreachable" || profileStatus === "invalid-request");
   const headerState = React.useMemo<HeaderState>(
     () => (payload ? detectHeader(payload) : "none"),
     [payload]
@@ -315,10 +333,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
       comparePeriods({ payload: requestPayload, hasHeader: showsHeader, options }),
     [comparePeriods, showsHeader]
   );
-  const explainInsightsWithHeader = React.useCallback(
-    (requestPayload: SheetPayload, options?: ComparePeriodsOptions) =>
-      explainInsights(requestPayload, options, showsHeader),
-    [explainInsights, showsHeader]
+  const explainInsightsPort = React.useCallback(
+    (summaryReference: string) => explainInsights(httpExplainInsights, summaryReference),
+    []
   );
   const askQuestionWithHeader = React.useCallback(
     (
@@ -332,10 +349,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
         : askQuestion(requestPayload, question, options, showsHeader, context),
     [askQuestion, showsHeader]
   );
-  const insights = useInsights(explainInsightsWithHeader);
+  const insights = useInsights(explainInsightsPort);
   const chat = useChat(askQuestionWithHeader);
   const { clear: clearInsights } = insights;
-  const { clear: clearChat, ask: askChat, prefill: prefillChatQuestion } = chat;
+  const { clear: clearChat, ask: askChat, prefill: prefillChatQuestion, syncSheet: syncChatSheet, resetStatus: resetChatStatus } =
+    chat;
   // Identidad estable: `usePeriods` recibe este callback en cada render y una
   // función nueva por render volvería a pedir la comparación sin fin.
   const handlePeriodsChanged = React.useCallback(() => {
@@ -402,6 +420,18 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     [analyzeSheet]
   );
 
+  // «Analizar de nuevo» debe descartar la referencia caducada: sin limpiar
+  // periods, su comparación seguiría imponiendo el summaryReference antiguo
+  // aunque /analyze haya devuelto uno nuevo.
+  const reanalyzeActiveSheet = React.useCallback(() => {
+    if (payload === null) return;
+    setReanalyzeVersion((version) => version + 1);
+    clearPeriods();
+    clearInsights();
+    resetChatStatus();
+    void requestAnalyze(payload, showsHeader);
+  }, [payload, showsHeader, clearPeriods, clearInsights, resetChatStatus, requestAnalyze]);
+
   const askChatSection = React.useCallback(
     (question: string) => {
       // Sin la referencia vigente para la configuración activa no se envía la
@@ -457,6 +487,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   }, [readSheet]);
 
   React.useEffect(() => {
+    if (payload !== null) {
+      syncChatSheet(payload.sheetName);
+    }
+  }, [payload, syncChatSheet]);
+
+  React.useEffect(() => {
     if (status !== "read" || payload === null) {
       return;
     }
@@ -491,56 +527,62 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const headerRow = showsHeader && table ? (table.rows[0] ?? []) : null;
   const bodyRows = table ? (showsHeader ? table.rows.slice(1) : table.rows) : [];
 
+  const menuItems = [
+    { id: "hoja", label: "Hoja", enabled: status === "read" && payload !== null && table !== null, hint: "Lee la hoja activa" },
+    { id: "perfil", label: "Perfil", enabled: profileStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "calidad", label: "Calidad", enabled: qualityStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "anomalias", label: "Anomalías", enabled: anomaliesStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "periodos", label: "Periodos", enabled: periods.comparison !== null || initialPeriods !== null, hint: "Disponible tras analizar la hoja" },
+    { id: "graficos", label: "Gráficos", enabled: profileStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "chat", label: "Chat", enabled: activeSummaryReference !== null, hint: "Disponible tras analizar la hoja" },
+  ];
+  const activeEnabled = menuItems.some((item) => item.id === activeSection && item.enabled);
+  const loading =
+    status === "reading" ||
+    profileStatus === "idle" ||
+    profileStatus === "requesting" ||
+    qualityStatus === "idle" ||
+    qualityStatus === "requesting" ||
+    anomaliesStatus === "idle" ||
+    anomaliesStatus === "requesting" ||
+    periods.status === "idle" ||
+    periods.status === "requesting";
+  React.useEffect(() => {
+    if (!activeEnabled && !loading) setActiveSection("hoja");
+  }, [activeEnabled, loading]);
+
   return (
     <div className={styles.root}>
-      <Header logo="assets/logo-filled.png" title={title} sheetName={payload?.sheetName} />
+      <SectionMenu
+        items={menuItems}
+        active={activeSection}
+        onSelect={setActiveSection}
+        logo="assets/logo-round.png"
+        title={title}
+        sheetName={payload?.sheetName}
+        themeMode={themeMode}
+        onToggleTheme={onToggleTheme}
+      />
       <div className={styles.content}>
         {status === "reading" ? <Spinner label="Leyendo la hoja activa" /> : null}
 
         {status === "empty-sheet" ? (
-          <Card>
-            <Badge appearance="filled" color="warning">
-              Hoja vacía
-            </Badge>
-            <Text>La hoja activa no tiene celdas usadas visibles.</Text>
-            <Button appearance="primary" onClick={() => void readSheet()}>
-              Leer de nuevo
-            </Button>
-          </Card>
+          <StatusCard badge="Hoja vacía" color="warning" actionLabel="Leer de nuevo" onAction={() => void readSheet()}>
+            La hoja activa no tiene celdas usadas visibles.
+          </StatusCard>
         ) : null}
 
         {status === "invalid-range" ? (
-          <Card>
-            <Badge appearance="filled" color="danger">
-              Rango ilegible
-            </Badge>
-            <Text>El rango de la hoja activa no se puede leer.</Text>
-            <Button appearance="primary" onClick={() => void readSheet()}>
-              Leer de nuevo
-            </Button>
-          </Card>
+          <StatusCard badge="Rango ilegible" actionLabel="Leer de nuevo" onAction={() => void readSheet()}>
+            El rango de la hoja activa no se puede leer.
+          </StatusCard>
         ) : null}
 
         {status === "read" && payload && table ? (
           <>
-            <Text className={styles.summary}>
-              {payload.address} · {payload.rowCount} filas × {payload.columnCount} columnas
-            </Text>
-
-            {payload.truncation ? (
-              <Card>
-                <Badge appearance="filled" color="warning">
-                  Hoja recortada
-                </Badge>
-                <Text>
-                  La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel ha
-                  leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos y
-                  el chat usan solo esa parte, por el tope de{" "}
-                  {formatNumber(payload.truncation.maxRows)} filas y{" "}
-                  {formatNumber(payload.truncation.maxCells)} celdas.
-                </Text>
-              </Card>
-            ) : null}
+            <div className={styles.actions} id="global-reanalyze">
+              <Button onClick={() => void readSheet()}>Reanalizar</Button>
+            </div>
 
             {headerState === "ambiguous" && headerAnswer === null ? (
               <div className={styles.question}>
@@ -554,36 +596,54 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </div>
             ) : null}
 
+            {analyzeFailedGlobally && profileStatus === "backend-unreachable" ? (
+              <StatusCard
+                badge="Motor local no disponible"
+                actionLabel="Reintentar"
+                onAction={() => void requestAnalyze(payload, showsHeader)}
+              >
+                El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
+                disponibles; reintenta cuando el backend esté activo.
+              </StatusCard>
+            ) : null}
+
+            {analyzeFailedGlobally && profileStatus === "invalid-request" ? (
+              <StatusCard badge="Petición no válida" color="warning">
+                El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+              </StatusCard>
+            ) : null}
+
+            <div role="tabpanel" id="panel-hoja" className={sectionPanelClass("hoja")}>
+            <Text className={styles.summary}>
+              {payload.address} · {payload.rowCount} filas × {payload.columnCount} columnas
+            </Text>
+
+            {payload.truncation ? (
+              <StatusCard badge="Hoja recortada" color="warning">
+                La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel ha
+                leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos y
+                el chat usan solo esa parte, por el tope de{" "}
+                {formatNumber(payload.truncation.maxRows)} filas y{" "}
+                {formatNumber(payload.truncation.maxCells)} celdas.
+              </StatusCard>
+            ) : null}
+
+            {isTrimmed ? (
+              <Text className={styles.note}>
+                Mostrando {table.shownRowCount} de {payload.rowCount} filas y{" "}
+                {table.shownColumnCount} de {payload.columnCount} columnas.
+              </Text>
+            ) : null}
+
+            <DataTable
+              label="Vista previa de la hoja activa"
+              headers={headerRow ?? []}
+              rows={bodyRows}
+            />
+            </div>
+
+            <div role="tabpanel" id="panel-perfil" className={sectionPanelClass("perfil")}>
             {profileStatus === "requesting" ? <Spinner label="Perfilando la hoja" /> : null}
-
-            {profileStatus === "backend-unreachable" ? (
-              <Card>
-                <Badge appearance="filled" color="danger">
-                  Motor local no disponible
-                </Badge>
-                <Text>
-                  El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
-                  disponibles.
-                </Text>
-                <Button
-                  appearance="primary"
-                  onClick={() => void requestAnalyze(payload, showsHeader)}
-                >
-                  Reintentar
-                </Button>
-              </Card>
-            ) : null}
-
-            {profileStatus === "invalid-request" ? (
-              <Card>
-                <Badge appearance="filled" color="warning">
-                  Petición no válida
-                </Badge>
-                <Text>
-                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
-                </Text>
-              </Card>
-            ) : null}
 
             {profileStatus === "ready" && profile ? (
               <section className={styles.profile} aria-label="Perfil de la hoja activa">
@@ -608,42 +668,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </section>
             ) : null}
 
+            </div>
+
+            <div role="tabpanel" id="panel-calidad" className={sectionPanelClass("calidad")}>
             {qualityStatus === "requesting" ? <Spinner label="Diagnosticando la calidad" /> : null}
-
-            {qualityStatus === "backend-unreachable" ? (
-              <Card>
-                <Badge appearance="filled" color="danger">
-                  Motor local no disponible
-                </Badge>
-                <Text>
-                  El motor local no responde en {payload.sheetName}. El diagnóstico no está
-                  disponible; la lectura, la tabla y el perfil siguen disponibles.
-                </Text>
-                <Button
-                  appearance="primary"
-                  onClick={() => void requestAnalyze(payload, showsHeader)}
-                >
-                  Reintentar
-                </Button>
-              </Card>
-            ) : null}
-
-            {qualityStatus === "invalid-request" ? (
-              <Card>
-                <Badge appearance="filled" color="warning">
-                  Petición no válida
-                </Badge>
-                <Text>
-                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
-                </Text>
-              </Card>
-            ) : null}
 
             {qualityStatus === "ready" && quality ? (
               <section className={styles.quality} aria-label="Diagnóstico de calidad de la hoja">
                 <div className={styles.qualityHeading}>
                   <Text weight="semibold">Diagnóstico de calidad</Text>
-                  <Button onClick={() => void readSheet()}>Reanalizar</Button>
                 </div>
                 <div className={styles.qualitySummary}>
                   {QUALITY_ISSUE_TYPES.map((type) => (
@@ -656,107 +689,74 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   <Text className={styles.note}>La hoja no tiene incidencias de calidad.</Text>
                 ) : (
                   <>
-                    <div className={styles.tableWrapper}>
-                      <Table
-                        className={styles.table}
-                        size="extra-small"
-                        aria-label="Incidencias de calidad de la hoja"
-                      >
-                        <TableHeader>
-                          <TableRow>
-                            <TableHeaderCell className={styles.cell}>Tipo</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Columna</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Fila</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {quality.issues
-                            .slice(0, MAX_ISSUES_SHOWN)
-                            .map((issue, issueIndex) => (
-                              <TableRow key={issueIndex}>
-                                <TableCell className={styles.cell}>
-                                  <Badge
-                                    appearance="tint"
-                                    color={QUALITY_ISSUE_COLORS[issue.type]}
-                                  >
-                                    {QUALITY_ISSUE_LABELS[issue.type]}
-                                  </Badge>
-                                </TableCell>
-                                <TableCellLayout className={styles.cell}>
-                                  {issue.column === "" ? "—" : issue.column}
-                                </TableCellLayout>
-                                <TableCellLayout className={styles.cell}>
-                                  {issue.row}
-                                </TableCellLayout>
-                                <TableCellLayout className={styles.cell}>
-                                  {issue.reason}
-                                </TableCellLayout>
-                                <TableCellLayout className={styles.cell}>
-                                  <Button
-                                    size="small"
-                                    onClick={() =>
-                                      askAboutEvidence(
-                                        QUALITY_QUESTIONS[issue.type],
-                                        `quality.${issue.type}`
-                                      )
-                                    }
-                                  >
-                                    Preguntar sobre esto
-                                  </Button>
-                                </TableCellLayout>
-                              </TableRow>
-                            ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                    {quality.issues.length > MAX_ISSUES_SHOWN ? (
-                      <Text className={styles.note}>
-                        y {formatNumber(quality.issues.length - MAX_ISSUES_SHOWN)} más
-                      </Text>
+                    <DataTable
+                      label="Incidencias de calidad de la hoja"
+                      headers={["Tipo", "Columna", "Fila", "Motivo", "Acción"]}
+                      rows={quality.issues.slice(0, MAX_ISSUES_SHOWN).map((issue) => [
+                        <Badge
+                          key="tipo"
+                          appearance="tint"
+                          color={QUALITY_ISSUE_COLORS[issue.type]}
+                        >
+                          {QUALITY_ISSUE_LABELS[issue.type]}
+                        </Badge>,
+                        issue.column === "" ? "—" : issue.column,
+                        issue.row,
+                        issue.reason,
+                        <AskAboutButton
+                          key="accion"
+                          question={QUALITY_QUESTIONS[issue.type]}
+                          evidenceId={`quality.${issue.type}`}
+                          onAskAbout={askAboutEvidence}
+                        />,
+                      ])}
+                    />
+                    {quality.issueCount > MAX_ISSUES_SHOWN ? (
+                      <Text className={styles.note}>{capNotice(quality.issueCount)}</Text>
                     ) : null}
                   </>
                 )}
               </section>
             ) : null}
 
+            </div>
+            <div role="tabpanel" id="panel-anomalias" className={sectionPanelClass("anomalias")}>
             <AnomaliesSection
               payload={payload}
               anomalies={anomalies}
               status={anomaliesStatus}
+              suppressAnalyzeFailure={analyzeFailedGlobally}
               onRetry={() => void requestAnalyze(payload, showsHeader)}
               onAskAbout={askAboutEvidence}
             />
+            </div>
 
             {payload ? (
+            <div role="tabpanel" id="panel-periodos" className={sectionPanelClass("periodos")}>
               <PeriodsSection
                 payload={payload}
                 hasHeader={showsHeader}
+                profile={profileStatus === "ready" ? profile : null}
                 comparison={periods.comparison}
                 status={periods.status}
                 initialPeriods={
                   headerPending || profileStatus !== "ready" ? undefined : initialPeriods
                 }
+                resetKey={reanalyzeVersion}
                 onCompare={comparePeriodsSection}
                 onRetry={() => periods.retry(payload)}
                 onAskAbout={askAboutEvidence}
               />
+            </div>
             ) : null}
 
             {profileStatus === "ready" && profile ? (
+            <div role="tabpanel" id="panel-graficos" className={sectionPanelClass("graficos")}>
               <ChartSection payload={payload} profile={profile} hasHeader={showsHeader} />
+            </div>
             ) : null}
 
-            <InsightsSection
-              payload={payload}
-              report={insights.report}
-              status={insights.status}
-              disabled={headerPending}
-              onExplain={() => void insights.request(payload, periodsOptions)}
-              onRetry={() => void insights.request(payload, periodsOptions)}
-            />
-
+            <div role="tabpanel" id="panel-chat" className={sectionPanelClass("chat", "chat")}>
             <ChatSection
               answer={chat.answer}
               turns={chat.turns}
@@ -780,48 +780,31 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   chat.retry(payload, periodsOptions, chatContext);
                 }
               }}
+              onReanalyze={reanalyzeActiveSheet}
               onSuggestion={(question) => {
                 chat.setQuestion(question);
                 askChatSection(question);
               }}
             />
 
-            {isTrimmed ? (
-              <Text className={styles.note}>
-                Mostrando {table.shownRowCount} de {payload.rowCount} filas y{" "}
-                {table.shownColumnCount} de {payload.columnCount} columnas.
-              </Text>
-            ) : null}
+            <InsightsSection
+              payload={payload}
+              report={insights.report}
+              status={insights.status}
+              disabled={headerPending || activeSummaryReference === null}
+              onExplain={() => {
+                if (activeSummaryReference !== null) {
+                  void insights.request(activeSummaryReference);
+                }
+              }}
+              onRetry={() => {
+                if (activeSummaryReference !== null) {
+                  void insights.request(activeSummaryReference);
+                }
+              }}
+              onReanalyze={reanalyzeActiveSheet}
+            />
 
-            <div className={styles.tableWrapper}>
-              <Table
-                className={styles.table}
-                size="extra-small"
-                aria-label="Vista previa de la hoja activa"
-              >
-                {headerRow ? (
-                  <TableHeader>
-                    <TableRow>
-                      {headerRow.map((cell, columnIndex) => (
-                        <TableHeaderCell key={columnIndex} className={styles.cell}>
-                          {cell}
-                        </TableHeaderCell>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                ) : null}
-                <TableBody>
-                  {bodyRows.map((row, rowIndex) => (
-                    <TableRow key={rowIndex}>
-                      {row.map((cell, columnIndex) => (
-                        <TableCell key={columnIndex} className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>{cell}</TableCellLayout>
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
             </div>
           </>
         ) : null}

@@ -9,7 +9,8 @@ import type {
 } from "../../shared/chat";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import { INSIGHT_SOURCES } from "../../shared/sheetInsights";
-import type { InsightSource } from "../../shared/sheetInsights";
+import type { Evidence, EvidenceSource, InsightSource } from "../../shared/sheetInsights";
+import { EVIDENCE_SOURCES } from "../../shared/sheetInsights";
 import type { ChatStatus } from "../components/ChatSection";
 import { ChatRequestError } from "../../services/chatRequestError";
 import type { ComparePeriodsOptions } from "../../services/comparePeriods";
@@ -25,12 +26,20 @@ const ACTIVE_SHEET_STORAGE_KEY = "datapilot.chat.active-sheet";
 const TURNS_STORAGE_PREFIX = "datapilot.chat.turns.";
 const EVIDENCE_STORAGE_PREFIX = "datapilot.chat.evidence.";
 
+type StoredFigure = {
+  id: string;
+  label: string;
+  value: string;
+  source: EvidenceSource;
+};
+
 type StoredTurn = {
   question: string;
   answer: {
     question: string;
     answer: string;
     source: InsightSource;
+    figures?: StoredFigure[];
     fallbackReason?: ChatFallbackReason | null;
   };
 };
@@ -58,14 +67,23 @@ function getSessionStorage() {
   }
 }
 
-// Solo se guardan la pregunta, el texto de la respuesta y el motivo del
-// respaldo: nunca el payload de la hoja, cifras ni evidencias de las celdas.
+// Se guardan la pregunta, la respuesta, las cifras del resumen (no la rejilla)
+// y el motivo del respaldo; nunca el payload de la hoja.
 function toStoredTurn(turn: ChatTurn): StoredTurn {
   const storedAnswer: StoredTurn["answer"] = {
     question: turn.answer.question,
     answer: turn.answer.answer,
     source: turn.answer.source,
   };
+  const figures = turn.answer.figures ?? [];
+  if (figures.length > 0) {
+    storedAnswer.figures = figures.map((figure) => ({
+      id: figure.id,
+      label: figure.label,
+      value: figure.value,
+      source: figure.source,
+    }));
+  }
   if (turn.answer.fallbackReason !== undefined && turn.answer.fallbackReason !== null) {
     storedAnswer.fallbackReason = turn.answer.fallbackReason;
   }
@@ -83,6 +101,21 @@ function isChatFallbackReason(value: unknown): value is ChatFallbackReason {
   return typeof value === "string" && (CHAT_FALLBACK_REASONS as readonly string[]).includes(value);
 }
 
+function isEvidenceSource(value: unknown): value is EvidenceSource {
+  return typeof value === "string" && (EVIDENCE_SOURCES as readonly string[]).includes(value);
+}
+
+function isStoredFigure(value: unknown): value is StoredFigure {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.id === "string" &&
+    typeof record.label === "string" &&
+    typeof record.value === "string" &&
+    isEvidenceSource(record.source)
+  );
+}
+
 function fromStoredTurn(value: unknown): ChatTurn | null {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
@@ -98,10 +131,25 @@ function fromStoredTurn(value: unknown): ChatTurn | null {
     return null;
   }
   const fallbackReason = answerRecord.fallbackReason;
+  const storedFigures = answerRecord.figures;
+  const figures: Evidence[] = [];
+  if (Array.isArray(storedFigures)) {
+    for (const item of storedFigures) {
+      if (isStoredFigure(item)) {
+        figures.push({
+          id: item.id,
+          label: item.label,
+          value: item.value,
+          source: item.source,
+          number: null,
+        });
+      }
+    }
+  }
   const restoredAnswer: ChatAnswer = {
     question: answerRecord.question,
     answer: answerRecord.answer,
-    figures: [],
+    figures,
     source: answerRecord.source,
   };
   // Un motivo futuro que este panel no conoce no descarta el turno: se
@@ -113,6 +161,32 @@ function fromStoredTurn(value: unknown): ChatTurn | null {
     question,
     answer: restoredAnswer,
   };
+}
+
+function readHistoryForSheet(sheetName: string): StoredHistory {
+  const storage = getSessionStorage();
+  if (storage === null) return { sheetName, turns: [], previousEvidenceId: null };
+  try {
+    const raw = storage.getItem(turnsStorageKey(sheetName));
+    if (raw === null) return { sheetName, turns: [], previousEvidenceId: null };
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return { sheetName, turns: [], previousEvidenceId: null };
+    }
+    const turns: ChatTurn[] = [];
+    for (const item of parsed) {
+      const turn = fromStoredTurn(item);
+      if (turn !== null) turns.push(turn);
+    }
+    const storedEvidence = storage.getItem(evidenceStorageKey(sheetName));
+    const previousEvidenceId =
+      turns.length > 0 && storedEvidence !== null && storedEvidence.trim() !== ""
+        ? storedEvidence.trim()
+        : null;
+    return { sheetName, turns, previousEvidenceId };
+  } catch {
+    return { sheetName, turns: [], previousEvidenceId: null };
+  }
 }
 
 function readStoredHistory(): StoredHistory | null {
@@ -278,11 +352,13 @@ export function useChat(askQuestion: AskQuestionPort) {
         setStatus("ready");
       } catch (error) {
         if (current !== run.current) return;
-        setStatus(
-          error instanceof ChatRequestError && error.kind === "invalid-request"
-            ? "invalid-request"
-            : "backend-unreachable"
-        );
+        if (error instanceof ChatRequestError && error.kind === "invalid-request") {
+          setStatus("invalid-request");
+        } else if (error instanceof ChatRequestError && error.kind === "stale-summary") {
+          setStatus("stale-summary");
+        } else {
+          setStatus("backend-unreachable");
+        }
       }
     },
     [askQuestion]
@@ -295,8 +371,54 @@ export function useChat(askQuestion: AskQuestionPort) {
     [ask, lastQuestion]
   );
 
+  const syncSheet = React.useCallback((sheetName: string) => {
+    if (activeSheet.current === sheetName) return;
+    const restored = readHistoryForSheet(sheetName);
+    activeSheet.current = sheetName;
+    askedInPane.current = false;
+    setTurns(restored.turns);
+    previousEvidenceId.current = restored.previousEvidenceId;
+    setAnswer(null);
+    setStatus("idle");
+    setLastQuestion("");
+    pendingEvidenceId.current = null;
+  }, []);
+
+  // Limpia el estado de la petición sin borrar el historial: se usa al
+  // reanalizar la hoja, cuando la referencia anterior ha caducado.
+  const resetStatus = React.useCallback(() => {
+    run.current += 1;
+    setStatus("idle");
+    setAnswer(null);
+    pendingEvidenceId.current = null;
+  }, []);
+
   return React.useMemo(
-    () => ({ answer, turns, status, question, setQuestion, prefill, ask, retry, clear }),
-    [answer, turns, status, question, setQuestion, prefill, ask, retry, clear]
+    () => ({
+      answer,
+      turns,
+      status,
+      question,
+      setQuestion,
+      prefill,
+      ask,
+      retry,
+      clear,
+      resetStatus,
+      syncSheet,
+    }),
+    [
+      answer,
+      turns,
+      status,
+      question,
+      setQuestion,
+      prefill,
+      ask,
+      retry,
+      clear,
+      resetStatus,
+      syncSheet,
+    ]
   );
 }

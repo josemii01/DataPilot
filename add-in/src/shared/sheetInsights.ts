@@ -1,6 +1,3 @@
-import type { SheetPayload } from "./sheetPayload";
-import type { PeriodGranularity, PeriodIntervals } from "./sheetPeriods";
-
 // Mismo catálogo que EVIDENCE_SOURCES en
 // backend/src/domain/insight_summary.py. Cambiar los dos sitios a la vez.
 export const EVIDENCE_SOURCES = ["profile", "quality", "periods", "anomalies"] as const;
@@ -32,8 +29,6 @@ export type InsightsReport = {
   source: InsightSource;
 };
 
-export type ExplainInsightsRequest = SheetPayload & {
-  hasHeader: boolean;
-  granularity?: PeriodGranularity;
-  intervals?: PeriodIntervals | null;
+export type ExplainInsightsRequest = {
+  summaryReference: string;
 };

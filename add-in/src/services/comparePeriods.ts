@@ -15,6 +15,7 @@ import { PeriodsRequestError } from "./periodsRequestError";
 export type ComparePeriodsOptions = {
   granularity: PeriodGranularity;
   intervals?: PeriodIntervals | null;
+  measureColumnIndex?: number;
 };
 
 export type ComparePeriodsInput = {
@@ -101,12 +102,16 @@ function buildRequest(
   hasHeader: boolean,
   options: ComparePeriodsOptions
 ): ComparePeriodsRequest {
-  return {
+  const request: ComparePeriodsRequest = {
     ...payload,
     hasHeader,
     granularity: options.granularity,
     intervals: options.intervals ?? null,
   };
+  if (options.measureColumnIndex !== undefined) {
+    request.measureColumnIndex = options.measureColumnIndex;
+  }
+  return request;
 }
 
 export async function comparePeriods(

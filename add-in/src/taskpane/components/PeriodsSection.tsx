@@ -1,25 +1,23 @@
 import * as React from "react";
+import DataTable from "./DataTable";
+import { layoutSpacing } from "./layoutSpacing";
+import StatusCard from "./StatusCard";
+import AskAboutButton from "./AskAboutButton";
 import {
   Badge,
   Button,
-  Card,
   Input,
   Label,
   makeStyles,
   Select,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableCellLayout,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
   Text,
   tokens,
 } from "@fluentui/react-components";
 import type { ComparePeriodsOptions } from "../../services/comparePeriods";
 import type { SheetPayload } from "../../shared/sheetPayload";
+import type { SheetProfile } from "../../shared/sheetProfile";
+import { findMeasureColumn } from "../../services/recommendCharts";
 import { PERIOD_GRANULARITIES } from "../../shared/sheetPeriods";
 import type {
   PeriodComparison,
@@ -40,9 +38,11 @@ export type PeriodsStatus =
 interface PeriodsSectionProps {
   payload: SheetPayload;
   hasHeader?: boolean;
+  profile?: SheetProfile | null;
   comparison: SheetPeriodComparison | null;
   status: PeriodsStatus;
   initialPeriods?: SheetPeriodComparison | null;
+  resetKey?: number;
   onCompare: (options: ComparePeriodsOptions) => void;
   onRetry: () => void;
   onAskAbout?: (question: string, evidenceId?: string) => void;
@@ -63,7 +63,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -72,14 +72,25 @@ const useStyles = makeStyles({
   form: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stackLoose,
     width: "100%",
     minWidth: 0,
+  },
+  topFields: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 240px))",
+    gap: layoutSpacing.stackLoose,
+    justifyContent: "start",
+    width: "100%",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      gridTemplateColumns: "1fr",
+    },
   },
   field: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,
@@ -101,8 +112,9 @@ const useStyles = makeStyles({
   },
   intervalFields: {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: "8px",
+    gridTemplateColumns: "repeat(2, minmax(0, 240px))",
+    gap: layoutSpacing.stackLoose,
+    justifyContent: "start",
     width: "100%",
     minWidth: 0,
     "@media (max-width: 350px)": {
@@ -113,24 +125,6 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     overflowWrap: "anywhere",
     wordBreak: "break-word",
-  },
-  tableWrapper: {
-    width: "100%",
-    maxWidth: "100%",
-    minWidth: 0,
-    overflowX: "auto",
-    boxSizing: "border-box",
-  },
-  table: {
-    width: "100%",
-    tableLayout: "fixed",
-  },
-  cell: {
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-    whiteSpace: "normal",
-    minWidth: 0,
-    verticalAlign: "top",
   },
 });
 
@@ -165,7 +159,8 @@ function evidenceIdForComparison(item: PeriodComparison): string {
 
 const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProps) => {
   const styles = useStyles();
-  const { payload, hasHeader, comparison, status, initialPeriods, onCompare, onRetry } = props;
+  const { payload, hasHeader, profile, comparison, status, initialPeriods, resetKey, onCompare, onRetry } =
+    props;
   const { onAskAbout } = props;
   const [granularity, setGranularity] = React.useState<PeriodGranularity>("month");
   const [currentStart, setCurrentStart] = React.useState("");
@@ -185,6 +180,24 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
     onCompareRef.current = onCompare;
   });
 
+  // Un reanálisis entrega periodos nuevos con la configuración por defecto:
+  // los selectores locales vuelven a ese estado para no mostrar una
+  // granularidad o intervalos que ya no respaldan la tabla.
+  const previousResetKeyRef = React.useRef(resetKey);
+  const resetPendingRef = React.useRef(false);
+  React.useEffect(() => {
+    if (resetKey === previousResetKeyRef.current) return;
+    previousResetKeyRef.current = resetKey;
+    resetPendingRef.current = true;
+    previousGranularityRef.current = "month";
+    setGranularity("month");
+    requestedIntervalsRef.current = null;
+    setCurrentStart("");
+    setCurrentEnd("");
+    setPreviousStart("");
+    setPreviousEnd("");
+  }, [resetKey]);
+
   React.useEffect(() => {
     requestedIntervalsRef.current = null;
     setCurrentStart("");
@@ -193,7 +206,56 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
     setPreviousEnd("");
   }, [payload]);
 
+  // Los periodos iniciales de /analyze no dependen del estado de una petición
+  // previa a /periods: si llegaron con datos, se muestran igualmente.
+  const displayedComparison = comparison ?? initialPeriods ?? null;
+
+  const numericColumnOptions = React.useMemo(() => {
+    if (profile === null || profile === undefined) return [];
+    return profile.columns
+      .map((column, index) => ({ index, name: column.name, type: column.type }))
+      .filter((column) => column.type === "numeric");
+  }, [profile]);
+
+  const defaultMeasureIndex = React.useMemo(() => {
+    if (profile !== null && profile !== undefined) {
+      const fromProfile = findMeasureColumn(profile.columns);
+      if (fromProfile >= 0) return fromProfile;
+    }
+    if (displayedComparison?.measureColumn !== null && displayedComparison?.measureColumn !== undefined) {
+      const index = numericColumnOptions.findIndex(
+        (column) => column.name === displayedComparison.measureColumn
+      );
+      if (index >= 0) return numericColumnOptions[index]?.index ?? -1;
+    }
+    return numericColumnOptions[0]?.index ?? -1;
+  }, [profile, displayedComparison, numericColumnOptions]);
+
+  const [measureIndex, setMeasureIndex] = React.useState(defaultMeasureIndex);
+
   React.useEffect(() => {
+    setMeasureIndex(defaultMeasureIndex);
+  }, [defaultMeasureIndex, payload.sheetName]);
+
+  const periodsOptions = React.useCallback(
+    (intervalsValue: PeriodIntervals | null): ComparePeriodsOptions => {
+      const options: ComparePeriodsOptions = {
+        granularity,
+        intervals: intervalsValue,
+      };
+      if (measureIndex >= 0) {
+        options.measureColumnIndex = measureIndex;
+      }
+      return options;
+    },
+    [granularity, measureIndex]
+  );
+
+  React.useEffect(() => {
+    if (resetPendingRef.current) {
+      if (initialPeriods != null) resetPendingRef.current = false;
+      return;
+    }
     const granularityChanged = granularity !== previousGranularityRef.current;
     previousGranularityRef.current = granularity;
     if (initialPeriods === undefined && !granularityChanged) {
@@ -202,12 +264,8 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
     if (initialPeriods != null && !granularityChanged) {
       return;
     }
-    onCompareRef.current({ granularity, intervals: requestedIntervalsRef.current });
-  }, [granularity, payload, hasHeader, initialPeriods]);
-
-  // Los periodos iniciales de /analyze no dependen del estado de una petición
-  // previa a /periods: si llegaron con datos, se muestran igualmente.
-  const displayedComparison = comparison ?? initialPeriods ?? null;
+    onCompareRef.current(periodsOptions(requestedIntervalsRef.current));
+  }, [granularity, payload, hasHeader, initialPeriods, periodsOptions]);
 
   const intervals: PeriodIntervals | null =
     currentStart !== "" && currentEnd !== "" && previousStart !== "" && previousEnd !== ""
@@ -223,7 +281,11 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       return;
     }
     requestedIntervalsRef.current = intervals;
-    onCompare({ granularity, intervals });
+    onCompare(periodsOptions(intervals));
+  };
+
+  const compareWithMeasure = () => {
+    onCompare(periodsOptions(requestedIntervalsRef.current));
   };
 
   return (
@@ -231,6 +293,33 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       <Text weight="semibold">Comparación de periodos</Text>
 
       <div className={styles.form}>
+        <div className={styles.topFields}>
+          {numericColumnOptions.length > 0 ? (
+            <div className={styles.field}>
+            <Label htmlFor="periods-measure">Medida</Label>
+            <Select
+              className={styles.control}
+              id="periods-measure"
+              value={String(measureIndex)}
+              onChange={(_event, data) => {
+                const next = Number(data.value);
+                if (Number.isInteger(next) && next >= 0) {
+                  setMeasureIndex(next);
+                }
+              }}
+            >
+              {numericColumnOptions.map((column) => (
+                <option key={column.index} value={String(column.index)}>
+                  {column.name}
+                </option>
+              ))}
+            </Select>
+            <Button className={styles.actionButton} onClick={compareWithMeasure}>
+              Comparar con esta medida
+            </Button>
+          </div>
+        ) : null}
+
         <div className={styles.field}>
           <Label htmlFor="periods-granularity">Granularidad</Label>
           <Select
@@ -245,6 +334,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
               </option>
             ))}
           </Select>
+        </div>
         </div>
 
         <div className={styles.intervalFields}>
@@ -309,28 +399,17 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       {status === "requesting" ? <Spinner label="Comparando periodos" /> : null}
 
       {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>
-            El motor local no responde en {payload.sheetName}. La comparación de periodos no está
-            disponible; la lectura, la tabla, el perfil, la calidad y los gráficos siguen
-            disponibles.
-          </Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde en {payload.sheetName}. La comparación de periodos no está
+          disponible; la lectura, la tabla, el perfil, la calidad y los gráficos siguen
+          disponibles.
+        </StatusCard>
       ) : null}
 
       {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Petición no válida
-          </Badge>
-          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
-        </Card>
+        <StatusCard badge="Petición no válida" color="warning">
+          El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+        </StatusCard>
       ) : null}
 
       {displayedComparison !== null ? (
@@ -342,74 +421,40 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           {displayedComparison.comparisons.length === 0 ? (
             <Text className={styles.note}>{emptyReason(displayedComparison)}</Text>
           ) : (
-            <div className={styles.tableWrapper}>
-              <Table
-                className={styles.table}
-                size="extra-small"
-                aria-label="Comparaciones de periodos de la hoja"
-              >
-                <TableHeader>
-                  <TableRow>
-                    <TableHeaderCell className={styles.cell}>Comparación</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Periodo actual</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Filas</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Periodo anterior</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Filas</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Variación</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Variación %</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {displayedComparison.comparisons.map((item: PeriodComparison) => (
-                    <TableRow key={item.kind}>
-                      <TableCellLayout className={styles.cell}>
-                        {COMPARISON_KIND_LABELS[item.kind]}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {item.current.period}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatValue(item.current.value)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatRows(item.current.rows)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {item.previous.period}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatValue(item.previous.value)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatRows(item.previous.rows)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatValue(item.absoluteChange)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatPercentage(item.percentageChange)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        <Button
-                          size="small"
-                          onClick={() =>
-                            onAskAbout?.(
-                              questionForComparison(item),
-                              evidenceIdForComparison(item)
-                            )
-                          }
-                        >
-                          Preguntar sobre esto
-                        </Button>
-                      </TableCellLayout>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <DataTable
+              label="Comparaciones de periodos de la hoja"
+              roomy
+              fixed
+              headers={[
+                "Comparación",
+                "Periodo actual",
+                "Valor",
+                "Filas",
+                "Periodo anterior",
+                "Valor",
+                "Filas",
+                "Variación",
+                "Variación %",
+                "Acción",
+              ]}
+              rows={displayedComparison.comparisons.map((item: PeriodComparison) => [
+                COMPARISON_KIND_LABELS[item.kind],
+                item.current.period,
+                formatValue(item.current.value),
+                formatRows(item.current.rows),
+                item.previous.period,
+                formatValue(item.previous.value),
+                formatRows(item.previous.rows),
+                formatValue(item.absoluteChange),
+                formatPercentage(item.percentageChange),
+                <AskAboutButton
+                  key="accion"
+                  question={questionForComparison(item)}
+                  evidenceId={evidenceIdForComparison(item)}
+                  onAskAbout={onAskAbout}
+                />,
+              ])}
+            />
           )}
         </>
       ) : null}

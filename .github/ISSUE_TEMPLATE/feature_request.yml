@@ -1,0 +1,30 @@
+name: Propuesta de mejora
+description: Propón una mejora para DataPilot.
+title: "[Mejora] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: "Describe el caso con datos sintéticos. No incluyas libros reales ni datos personales."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Necesidad
+      description: ¿Qué tarea o limitación quieres resolver?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: Explica el comportamiento que esperas.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impacto y riesgos
+      description: Indica si afecta a datos, privacidad, seguridad o accesibilidad.
+    validations:
+      required: false

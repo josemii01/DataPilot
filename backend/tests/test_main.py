@@ -47,8 +47,14 @@ def counting_summarize(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return calls
 
 
-def _post_insights(client: TestClient, payload: dict[str, Any]) -> dict[str, Any]:
-    response = client.post("/insights", json=payload)
+def _analyze_reference(client: TestClient, payload: dict[str, Any]) -> str:
+    response = client.post("/analyze", json=payload)
+    assert response.status_code == 200, response.text
+    return response.json()["summaryReference"]
+
+
+def _post_insights(client: TestClient, reference: str) -> dict[str, Any]:
+    response = client.post("/insights", json={"summaryReference": reference})
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -59,8 +65,9 @@ def test_the_same_sheet_only_summarizes_once(counting_summarize: list[Any]) -> N
     client = TestClient(create_app())
     payload = sales_payload()
 
-    first = _post_insights(client, payload)
-    second = _post_insights(client, payload)
+    reference = _analyze_reference(client, payload)
+    first = _post_insights(client, reference)
+    second = _post_insights(client, reference)
 
     assert len(counting_summarize) == 1
     assert second == first
@@ -72,9 +79,12 @@ def test_a_different_granularity_or_sheet_summarizes_again(
     client = TestClient(create_app())
     payload = sales_payload()
 
-    _post_insights(client, payload)
-    _post_insights(client, {**payload, "granularity": "year"})
-    _post_insights(client, {**payload, "sheetName": "Compras"})
+    _post_insights(client, _analyze_reference(client, payload))
+    _post_insights(client, _analyze_reference(client, {**payload, "granularity": "year"}))
+    _post_insights(
+        client,
+        _analyze_reference(client, {**payload, "sheetName": "Compras"}),
+    )
 
     assert [(call["granularity"], call["sheet"]) for call in counting_summarize] == [
         ("month", "Ventas"),
@@ -89,9 +99,9 @@ def counting_analyses(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     counts = {"profile": 0, "quality": 0, "compare": 0, "detect": 0}
 
     def counted(name: str, real: Any) -> Any:
-        def wrapper(*args: Any) -> Any:
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
             counts[name] += 1
-            return real(*args)
+            return real(*args, **kwargs)
 
         return wrapper
 
@@ -124,12 +134,7 @@ def test_insights_reuses_the_analyses_already_requested(
     client = TestClient(create_app())
     payload = sales_payload()
 
-    assert client.post("/profile", json=payload).status_code == 200
-    assert client.post("/quality", json=payload).status_code == 200
-    assert client.post(
-        "/periods", json={**payload, "granularity": "month"}
-    ).status_code == 200
-    assert client.post("/anomalies", json=payload).status_code == 200
+    reference = _analyze_reference(client, payload)
     assert counting_analyses == {
         "profile": 1,
         "quality": 1,
@@ -137,9 +142,7 @@ def test_insights_reuses_the_analyses_already_requested(
         "detect": 1,
     }
 
-    report = _post_insights(
-        client, {field: value for field, value in payload.items() if field != "formulas"}
-    )
+    report = _post_insights(client, reference)
 
     assert report["sheetName"] == "Ventas"
     assert counting_analyses == {
@@ -150,23 +153,22 @@ def test_insights_reuses_the_analyses_already_requested(
     }
 
 
-def test_insights_without_prior_requests_runs_the_four_analyses(
+def test_insights_without_prior_requests_returns_not_found(
     counting_analyses: dict[str, int],
 ) -> None:
-    # Contraste del escenario 12: sin peticiones previas del panel, /insights
-    # sí calcula los cuatro análisis una vez.
+    # Sin un resumen cacheado, /insights no recalcula la hoja: responde 404.
     client = TestClient(create_app())
-    payload = sales_payload()
 
-    _post_insights(
-        client, {field: value for field, value in payload.items() if field != "formulas"}
+    response = client.post(
+        "/insights", json={"summaryReference": "referencia-inexistente"}
     )
 
+    assert response.status_code == 404
     assert counting_analyses == {
-        "profile": 1,
-        "quality": 1,
-        "compare": 1,
-        "detect": 1,
+        "profile": 0,
+        "quality": 0,
+        "compare": 0,
+        "detect": 0,
     }
 
 
@@ -176,11 +178,8 @@ def test_chat_and_insights_share_the_same_summary(counting_summarize: list[Any])
     client = TestClient(create_app())
     payload = sales_payload()
 
-    insights = _post_insights(client, payload)
-
-    analyze = client.post("/analyze", json=payload)
-    assert analyze.status_code == 200, analyze.text
-    reference = analyze.json()["summaryReference"]
+    reference = _analyze_reference(client, payload)
+    insights = _post_insights(client, reference)
 
     chat = client.post("/chat", json={"summaryReference": reference, "question": "¿Cuántas celdas vacías hay?"})
     assert chat.status_code == 200, chat.text
@@ -262,13 +261,16 @@ def test_a_full_cache_evicts_the_oldest_entry_without_error(
 ) -> None:
     # CB-04: con la caché llena se evicta la más antigua y la siguiente hoja
     # se calcula sin fallo.
-    assert SUMMARY_CACHE_SIZE == 4
+    assert SUMMARY_CACHE_SIZE == 16
     client = TestClient(create_app())
     base = sales_payload()
 
     for index in range(SUMMARY_CACHE_SIZE + 1):
         payload = {**base, "sheetName": f"Hoja {index}", "address": f"A{index + 1}:E7"}
-        report = _post_insights(client, payload)
+        analyze = client.post("/analyze", json=payload)
+        assert analyze.status_code == 200, analyze.text
+        reference = analyze.json()["summaryReference"]
+        report = _post_insights(client, reference)
         assert report["sheetName"] == f"Hoja {index}"
 
     assert len(counting_summarize) == SUMMARY_CACHE_SIZE + 1
@@ -286,7 +288,11 @@ def test_concurrent_requests_do_not_fail_when_the_cache_is_full() -> None:
             "sheetName": f"Concurrente {index}",
             "address": f"A{index + 1}:E7",
         }
-        return client.post("/insights", json=payload).status_code
+        analyze = client.post("/analyze", json=payload)
+        if analyze.status_code != 200:
+            return analyze.status_code
+        reference = analyze.json()["summaryReference"]
+        return client.post("/insights", json={"summaryReference": reference}).status_code
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         statuses = list(pool.map(request, range(8)))
@@ -302,8 +308,9 @@ def test_the_cache_key_uses_the_grid_fingerprint(counting_summarize: list[Any]) 
     client = TestClient(create_app())
     payload = sales_payload()
 
-    _post_insights(client, payload)
-    _post_insights(client, dict(payload))
+    reference = _analyze_reference(client, payload)
+    _post_insights(client, reference)
+    _post_insights(client, reference)
 
     assert len(counting_summarize) == 1
 
@@ -514,12 +521,20 @@ def test_analyze_computes_the_fingerprint_once_and_reuses_it(
     # Las cachés guardan su análisis bajo la misma huella: perfil y calidad
     # por la huella sola, anomalías y periodos con su configuración, y el
     # resumen cacheado que respalda la referencia de /analyze.
+    measure_index = response.json()["periods"]["measureColumn"]
+    columns = response.json()["profile"]["columns"]
+    measure_key = next(
+        index
+        for index, column in enumerate(columns)
+        if column["name"] == measure_index
+    )
+    period_key = (fingerprint, PeriodGranularity.MONTH, None, measure_key)
     assert kept_keys == [
         fingerprint,
         fingerprint,
         (fingerprint, DEFAULT_ANOMALY_THRESHOLDS),
-        (fingerprint, PeriodGranularity.MONTH, None),
-        (fingerprint, PeriodGranularity.MONTH, None),
+        period_key,
+        period_key,
     ]
     assert counting_analyses == {"profile": 1, "quality": 1, "compare": 1, "detect": 1}
 
@@ -530,11 +545,11 @@ def counting_slow_quality(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     counts = {"profile": 0, "quality": 0, "compare": 0, "detect": 0}
 
     def counted(name: str, real: Any, delay: float) -> Any:
-        def wrapper(*args: Any) -> Any:
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
             counts[name] += 1
             if delay > 0:
                 time.sleep(delay)
-            return real(*args)
+            return real(*args, **kwargs)
 
         return wrapper
 
@@ -594,12 +609,12 @@ def test_quality_read_without_formulas_is_recomputed_and_then_reused(
     payload = sales_payload()
     without_formulas = {field: value for field, value in payload.items() if field != "formulas"}
 
-    assert _post_insights(client, without_formulas)["sheetName"] == "Ventas"
+    assert client.post("/quality", json=without_formulas).status_code == 200
     assert counting_analyses["quality"] == 1
 
     assert client.post("/quality", json=payload).status_code == 200
     assert counting_analyses["quality"] == 2
 
     assert client.post("/quality", json=payload).status_code == 200
-    assert _post_insights(client, without_formulas)["sheetName"] == "Ventas"
+    assert client.post("/quality", json=without_formulas).status_code == 200
     assert counting_analyses["quality"] == 2
