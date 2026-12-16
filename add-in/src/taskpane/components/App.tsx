@@ -299,6 +299,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     null
   );
   const [summaryReference, setSummaryReference] = React.useState<string | null>(null);
+  const [reanalyzeVersion, setReanalyzeVersion] = React.useState(0);
   const headerState = React.useMemo<HeaderState>(
     () => (payload ? detectHeader(payload) : "none"),
     [payload]
@@ -402,6 +403,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   // aunque /analyze haya devuelto uno nuevo.
   const reanalyzeActiveSheet = React.useCallback(() => {
     if (payload === null) return;
+    setReanalyzeVersion((version) => version + 1);
     clearPeriods();
     clearInsights();
     resetChatStatus();
@@ -751,6 +753,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 initialPeriods={
                   headerPending || profileStatus !== "ready" ? undefined : initialPeriods
                 }
+                resetKey={reanalyzeVersion}
                 onCompare={comparePeriodsSection}
                 onRetry={() => periods.retry(payload)}
                 onAskAbout={askAboutEvidence}

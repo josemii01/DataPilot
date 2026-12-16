@@ -46,6 +46,7 @@ interface PeriodsSectionProps {
   comparison: SheetPeriodComparison | null;
   status: PeriodsStatus;
   initialPeriods?: SheetPeriodComparison | null;
+  resetKey?: number;
   onCompare: (options: ComparePeriodsOptions) => void;
   onRetry: () => void;
   onAskAbout?: (question: string, evidenceId?: string) => void;
@@ -168,7 +169,7 @@ function evidenceIdForComparison(item: PeriodComparison): string {
 
 const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProps) => {
   const styles = useStyles();
-  const { payload, hasHeader, profile, comparison, status, initialPeriods, onCompare, onRetry } =
+  const { payload, hasHeader, profile, comparison, status, initialPeriods, resetKey, onCompare, onRetry } =
     props;
   const { onAskAbout } = props;
   const [granularity, setGranularity] = React.useState<PeriodGranularity>("month");
@@ -188,6 +189,24 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   React.useEffect(() => {
     onCompareRef.current = onCompare;
   });
+
+  // Un reanálisis entrega periodos nuevos con la configuración por defecto:
+  // los selectores locales vuelven a ese estado para no mostrar una
+  // granularidad o intervalos que ya no respaldan la tabla.
+  const previousResetKeyRef = React.useRef(resetKey);
+  const resetPendingRef = React.useRef(false);
+  React.useEffect(() => {
+    if (resetKey === previousResetKeyRef.current) return;
+    previousResetKeyRef.current = resetKey;
+    resetPendingRef.current = true;
+    previousGranularityRef.current = "month";
+    setGranularity("month");
+    requestedIntervalsRef.current = null;
+    setCurrentStart("");
+    setCurrentEnd("");
+    setPreviousStart("");
+    setPreviousEnd("");
+  }, [resetKey]);
 
   React.useEffect(() => {
     requestedIntervalsRef.current = null;
@@ -243,6 +262,10 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
   );
 
   React.useEffect(() => {
+    if (resetPendingRef.current) {
+      if (initialPeriods != null) resetPendingRef.current = false;
+      return;
+    }
     const granularityChanged = granularity !== previousGranularityRef.current;
     previousGranularityRef.current = granularity;
     if (initialPeriods === undefined && !granularityChanged) {
