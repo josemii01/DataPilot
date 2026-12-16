@@ -17,8 +17,6 @@ export interface SectionMenuProps {
   sheetName?: string;
 }
 
-const MAX_WIDTH = "1200px";
-
 const useStyles = makeStyles({
   bar: {
     position: "sticky",
@@ -36,8 +34,7 @@ const useStyles = makeStyles({
     alignItems: "center",
     gap: "16px",
     width: "100%",
-    maxWidth: MAX_WIDTH,
-    margin: "0 auto",
+    maxWidth: "100%",
     padding: "0 12px",
     boxSizing: "border-box",
   },

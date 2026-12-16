@@ -130,7 +130,7 @@ const useStyles = makeStyles({
     gap: "12px",
     padding: "12px",
     width: "100%",
-    maxWidth: "1200px",
+    maxWidth: "800px",
     margin: "0 auto",
     minWidth: 0,
     boxSizing: "border-box",
