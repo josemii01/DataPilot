@@ -32,6 +32,7 @@ const useStyles = makeStyles({
   tabs: {
     display: "flex",
     flexWrap: "nowrap",
+    justifyContent: "center",
     gap: "4px",
     width: "100%",
     overflowX: "auto",
@@ -41,10 +42,11 @@ const useStyles = makeStyles({
   },
   narrow: {
     display: "none",
+    justifyContent: "center",
     width: "100%",
     position: "relative",
     "@media (max-width: 350px)": {
-      display: "block",
+      display: "flex",
     },
   },
   dropdown: {
