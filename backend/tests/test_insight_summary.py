@@ -1320,6 +1320,34 @@ def test_a_value_made_from_words_of_a_listed_value_is_rejected() -> None:
     assert invented.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
 
 
+def test_a_value_word_shared_with_the_column_name_is_not_a_standalone_value() -> None:
+    payload = {
+        "sheetName": "Ventas",
+        "address": "A1:B2",
+        "values": [["ciudad", "unidades"], ["Nueva Ciudad", 1]],
+        "formulas": [["", ""], ["", ""]],
+        "text": [["ciudad", "unidades"], ["Nueva Ciudad", "1"]],
+        "rowCount": 2,
+        "columnCount": 2,
+        "hasHeader": True,
+    }
+    summary = make_summary(payload)
+    valid = answer_question(
+        summary,
+        "¿Qué ciudades hay?",
+        RecordingExplain(Explanation(text="Hay Nueva Ciudad (1).")),
+    )
+    assert valid.source == SOURCE_MODEL
+
+    invented = answer_question(
+        summary,
+        "¿Qué ciudades hay?",
+        RecordingExplain(Explanation(text="Hay Nueva Ciudad (1) y Ciudad.")),
+    )
+    assert invented.source == SOURCE_SUMMARY
+    assert invented.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+
+
 def test_a_model_draft_with_a_writing_verb_is_accepted(
     sales_summary: InsightSummary,
 ) -> None:

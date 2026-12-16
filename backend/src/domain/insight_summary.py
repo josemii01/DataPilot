@@ -707,11 +707,17 @@ def _listed_text_matches(
     # Un valor puede tener varias palabras. Comprobar solo que cada palabra
     # esté en el vocabulario permite colar «York» cuando el valor listado es
     # «Nueva York». Exigimos que las palabras propias de un valor aparezcan
-    # formando el valor completo en algún punto del texto.
+    # formando el valor completo en algún punto del texto. La prosa y el
+    # nombre de la hoja quedan exentos; el nombre de la columna no, porque
+    # también puede ser la primera palabra de un valor inventado.
+    prose_stems = {
+        _stem(word) for word in _LIST_PROSE_WORDS | _GENERIC_LABEL_WORDS
+    }
+    prose_stems.update(_listed_tokens(summary.sheet_name))
     value_sequences = tuple(name for name in top_counts if name)
     value_stems = {word for sequence in value_sequences for word in sequence}
-    value_only_stems = value_stems - base_stems
-    if value_only_stems:
+    coverage_stems = value_stems - prose_stems
+    if coverage_stems:
         tokens = tuple(_stem(word) for word in _WORD_PATTERN.findall(normalized))
         covered: set[int] = set()
         for sequence in value_sequences:
@@ -720,7 +726,7 @@ def _listed_text_matches(
                 if tokens[position : position + length] == sequence:
                     covered.update(range(position, position + length))
         for position, token in enumerate(tokens):
-            if token in value_only_stems and position not in covered:
+            if token in coverage_stems and position not in covered:
                 return False
 
     allowed_stems = base_stems | value_stems
