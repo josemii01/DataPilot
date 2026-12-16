@@ -520,6 +520,33 @@ describe("App", () => {
     expect(within(qualitySection).getByText("y 5 más")).toBeTruthy();
   });
 
+  it("alinea la tabla de calidad en cinco celdas por incidencia al reanalizar", async () => {
+    const analyzeSheet = vi.fn(async () => ({
+      profile,
+      quality: qualityWithIssues(3),
+      anomalies,
+      periods: comparison,
+      summaryReference,
+    }));
+    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+
+    const qualitySection = await screen.findByRole("region", {
+      name: "Diagnóstico de calidad de la hoja",
+    });
+    const rows = within(qualitySection).getAllByRole("row");
+    await waitFor(() => expect(rows).toHaveLength(4));
+    for (const row of rows) {
+      expect(row.children).toHaveLength(5);
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Reanalizar" }));
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(2));
+    const rowsAfter = within(qualitySection).getAllByRole("row");
+    for (const row of rowsAfter) {
+      expect(row.children).toHaveLength(5);
+    }
+  });
+
   // CB-02: con exactamente 100 incidencias, se muestran todas sin «y N más».
   it("muestra 100 incidencias de calidad sin el texto «y N más»", async () => {
     renderApp({

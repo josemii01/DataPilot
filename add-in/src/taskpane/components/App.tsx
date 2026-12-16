@@ -698,28 +698,36 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                                     {QUALITY_ISSUE_LABELS[issue.type]}
                                   </Badge>
                                 </TableCell>
-                                <TableCellLayout className={styles.cell}>
-                                  {issue.column === "" ? "—" : issue.column}
-                                </TableCellLayout>
-                                <TableCellLayout className={styles.cell}>
-                                  {issue.row}
-                                </TableCellLayout>
-                                <TableCellLayout className={styles.cell}>
-                                  {issue.reason}
-                                </TableCellLayout>
-                                <TableCellLayout className={styles.cell}>
-                                  <Button
-                                    size="small"
-                                    onClick={() =>
-                                      askAboutEvidence(
-                                        QUALITY_QUESTIONS[issue.type],
-                                        `quality.${issue.type}`
-                                      )
-                                    }
-                                  >
-                                    Preguntar sobre esto
-                                  </Button>
-                                </TableCellLayout>
+                                <TableCell className={styles.cell}>
+                                  <TableCellLayout className={styles.cell}>
+                                    {issue.column === "" ? "—" : issue.column}
+                                  </TableCellLayout>
+                                </TableCell>
+                                <TableCell className={styles.cell}>
+                                  <TableCellLayout className={styles.cell}>
+                                    {issue.row}
+                                  </TableCellLayout>
+                                </TableCell>
+                                <TableCell className={styles.cell}>
+                                  <TableCellLayout className={styles.cell}>
+                                    {issue.reason}
+                                  </TableCellLayout>
+                                </TableCell>
+                                <TableCell className={styles.cell}>
+                                  <TableCellLayout className={styles.cell}>
+                                    <Button
+                                      size="small"
+                                      onClick={() =>
+                                        askAboutEvidence(
+                                          QUALITY_QUESTIONS[issue.type],
+                                          `quality.${issue.type}`
+                                        )
+                                      }
+                                    >
+                                      Preguntar sobre esto
+                                    </Button>
+                                  </TableCellLayout>
+                                </TableCell>
                               </TableRow>
                             ))}
                         </TableBody>
