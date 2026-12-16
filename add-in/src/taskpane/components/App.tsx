@@ -765,6 +765,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   void insights.request(activeSummaryReference);
                 }
               }}
+              onReanalyze={() => {
+                if (payload !== null) {
+                  void requestAnalyze(payload, showsHeader);
+                }
+              }}
             />
 
             <ChatSection

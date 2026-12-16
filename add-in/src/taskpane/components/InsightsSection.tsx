@@ -4,7 +4,12 @@ import type { SheetPayload } from "../../shared/sheetPayload";
 import type { InsightsReport } from "../../shared/sheetInsights";
 
 export type InsightsStatus =
-  "idle" | "requesting" | "ready" | "backend-unreachable" | "invalid-request";
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "backend-unreachable"
+  | "invalid-request"
+  | "stale-summary";
 
 interface InsightsSectionProps {
   payload: SheetPayload;
@@ -13,6 +18,7 @@ interface InsightsSectionProps {
   disabled?: boolean;
   onExplain: () => void;
   onRetry: () => void;
+  onReanalyze: () => void;
 }
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -69,7 +75,7 @@ const useStyles = makeStyles({
 
 const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionProps) => {
   const styles = useStyles();
-  const { payload, report, status, disabled, onExplain, onRetry } = props;
+  const { payload, report, status, disabled, onExplain, onRetry, onReanalyze } = props;
   const evidenceById = React.useMemo(
     () => new Map((report?.evidence ?? []).map((item) => [item.id, item])),
     [report]
@@ -97,6 +103,21 @@ const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionP
           </Text>
           <Button appearance="primary" onClick={onRetry}>
             Reintentar
+          </Button>
+        </Card>
+      ) : null}
+
+      {status === "stale-summary" ? (
+        <Card>
+          <Badge appearance="filled" color="warning">
+            Resumen caducado
+          </Badge>
+          <Text>
+            El resumen ya no está en el motor; vuelve a analizar la hoja para obtener una referencia
+            nueva.
+          </Text>
+          <Button appearance="primary" onClick={onReanalyze}>
+            Analizar de nuevo
           </Button>
         </Card>
       ) : null}

@@ -31,7 +31,7 @@ export function useInsights(explainInsights: ExplainInsightsPort) {
         if (error instanceof InsightsRequestError && error.kind === "invalid-request") {
           setStatus("invalid-request");
         } else if (error instanceof InsightsRequestError && error.kind === "stale-summary") {
-          setStatus("backend-unreachable");
+          setStatus("stale-summary");
         } else {
           setStatus("backend-unreachable");
         }

@@ -198,9 +198,9 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
                 </TableBody>
               </Table>
             </div>
-            {anomalies.anomalies.length > MAX_ISSUES_SHOWN ? (
+            {anomalies.anomalyCount > MAX_ISSUES_SHOWN ? (
               <Text className={styles.note}>
-                y {formatNumber(anomalies.anomalies.length - MAX_ISSUES_SHOWN)} más
+                y {formatNumber(anomalies.anomalyCount - MAX_ISSUES_SHOWN)} más
               </Text>
             ) : null}
           </>
