@@ -16,6 +16,8 @@ Sin esas rutas uvicorn sirve HTTP; ninguna clave vive en el repositorio.
 from __future__ import annotations
 
 import hashlib
+import logging
+import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from threading import Lock
@@ -37,8 +39,8 @@ from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
 from src.application.summarize_sheet import summarize_sheet
 from src.domain.anomaly_rules import AnomalyThresholds
-from src.domain.explanation import Explain
-from src.domain.insight_summary import InsightSummary
+from src.domain.explanation import Explanation, ExplanationRequest, Explain
+from src.domain.insight_summary import SOURCE_MODEL, InsightSummary
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 from src.infrastructure.ollama_explainer import OllamaExplainer
 from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
@@ -52,6 +54,8 @@ from src.presentation.periods_router import create_periods_router
 from src.presentation.profile_router import create_profile_router
 from src.presentation.quality_router import create_quality_router
 from src.shared.config import load_settings
+
+logger = logging.getLogger(__name__)
 
 # Resúmenes y análisis que se conservan de cada hoja: cuatro hojas activas
 # caben sin retener la rejilla.
@@ -83,6 +87,54 @@ class _CachedQuality:
 
     quality: SheetQuality
     reads_formulas: bool
+
+
+class _TrackedExplain:
+    """Envuelve el explicador para saber si la petición invocó al modelo."""
+
+    def __init__(self, explain: Explain) -> None:
+        self._explain = explain
+        self.called = False
+        self.succeeded = False
+
+    def explain(self, request: ExplanationRequest) -> Explanation:
+        self.called = True
+        explanation = self._explain.explain(request)
+        self.succeeded = True
+        return explanation
+
+
+def _log_request_metrics(
+    *,
+    endpoint: str,
+    num_predict: int | None,
+    started_at: float,
+    tracked: _TrackedExplain,
+    fallback: bool,
+    resolved: bool,
+    fallback_reason: str | None = None,
+) -> None:
+    """Registra un evento local con los indicadores de una petición explicada."""
+    duration_ms = (time.perf_counter() - started_at) * 1000.0
+    reason_field = (
+        f" fallback_reason={fallback_reason}"
+        if fallback_reason is not None
+        else ""
+    )
+    # Se emite en WARNING para que uvicorn muestre la métrica con su
+    # configuración de logging por defecto, sin tocar el logging global.
+    logger.warning(
+        "metrica local endpoint=%s ollama_called=%s ollama_output=%s "
+        "num_predict=%s duration_ms=%.2f fallback=%s resolved=%s%s",
+        endpoint,
+        str(tracked.called).lower(),
+        str(tracked.succeeded).lower(),
+        num_predict if num_predict is not None else "sin-limite",
+        duration_ms,
+        str(fallback).lower(),
+        str(resolved).lower(),
+        reason_field,
+    )
 
 
 def _sheet_fingerprint(payload: SheetPayload) -> int:
@@ -301,6 +353,7 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
             num_predict=settings.ollama_num_predict,
             think=settings.ollama_think,
             timeout_seconds=settings.ollama_timeout_seconds,
+            max_concurrent=settings.ollama_max_concurrent,
         )
     )
 
@@ -385,10 +438,23 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
 
     def explain_cached(reference: str) -> InsightsReport | None:
         """Redacta el informe sobre el resumen cacheado al que apunta la referencia."""
-        summary = resolve_summary(reference)
-        if summary is None:
-            return None
-        return explain_results(summary, local_explainer)
+        started_at = time.perf_counter()
+        tracked = _TrackedExplain(local_explainer)
+        report: InsightsReport | None = None
+        try:
+            summary = resolve_summary(reference)
+            if summary is not None:
+                report = explain_results(summary, tracked)
+            return report
+        finally:
+            _log_request_metrics(
+                endpoint="/insights",
+                num_predict=settings.ollama_num_predict,
+                started_at=started_at,
+                tracked=tracked,
+                fallback=report is not None and report.source != SOURCE_MODEL,
+                resolved=report is not None,
+            )
 
     def answer_cached(
         reference: str,
@@ -397,16 +463,30 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         truncated: bool,
     ) -> ChatAnswer | None:
         """Responde con el resumen cacheado al que apunta la referencia."""
-        summary = resolve_summary(reference)
-        if summary is None:
-            return None
-        return answer_question(
-            summary,
-            question,
-            local_explainer,
-            previous_evidence_id,
-            truncated,
-        )
+        started_at = time.perf_counter()
+        tracked = _TrackedExplain(local_explainer)
+        answer: ChatAnswer | None = None
+        try:
+            summary = resolve_summary(reference)
+            if summary is not None:
+                answer = answer_question(
+                    summary,
+                    question,
+                    tracked,
+                    previous_evidence_id,
+                    truncated,
+                )
+            return answer
+        finally:
+            _log_request_metrics(
+                endpoint="/chat",
+                num_predict=settings.ollama_num_predict,
+                started_at=started_at,
+                tracked=tracked,
+                fallback=answer is not None and answer.source != SOURCE_MODEL,
+                resolved=answer is not None,
+                fallback_reason=answer.fallback_reason if answer is not None else None,
+            )
 
     app = FastAPI(title="DataPilot")
     app.add_middleware(

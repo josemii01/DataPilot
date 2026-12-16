@@ -15,6 +15,7 @@ DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_NUM_PREDICT = 1024
 DEFAULT_OLLAMA_THINK = False
 DEFAULT_OLLAMA_TIMEOUT = 60
+DEFAULT_OLLAMA_MAX_CONCURRENT = 1
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class Settings:
     ollama_num_predict: int | None
     ollama_think: bool
     ollama_timeout_seconds: int | None
+    ollama_max_concurrent: int
 
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -51,6 +53,17 @@ def _env_optional_int(name: str, default: int | None) -> int | None:
     return parsed if parsed > 0 else None
 
 
+def _env_positive_int(name: str, default: int) -> int:
+    """Entero positivo del entorno; un valor vacío usa el predeterminado."""
+    value = os.environ.get(name, "").strip()
+    if value == "":
+        return default
+    parsed = int(value)
+    if parsed <= 0:
+        raise ValueError(f"{name} debe ser un entero positivo")
+    return parsed
+
+
 def load_settings() -> Settings:
     """Lee la configuración del entorno y aplica los valores de desarrollo."""
     origins = os.environ.get("DATAPILOT_CORS_ORIGINS", "")
@@ -68,5 +81,8 @@ def load_settings() -> Settings:
         ollama_think=_env_flag("DATAPILOT_OLLAMA_THINK", DEFAULT_OLLAMA_THINK),
         ollama_timeout_seconds=_env_optional_int(
             "DATAPILOT_OLLAMA_TIMEOUT", DEFAULT_OLLAMA_TIMEOUT
+        ),
+        ollama_max_concurrent=_env_positive_int(
+            "DATAPILOT_OLLAMA_MAX_CONCURRENT", DEFAULT_OLLAMA_MAX_CONCURRENT
         ),
     )

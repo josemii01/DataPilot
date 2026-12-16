@@ -11,6 +11,7 @@ cifras calculadas.
 
 from __future__ import annotations
 
+from threading import Semaphore
 from typing import Any, Callable, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -81,8 +82,11 @@ class OllamaExplainer:
         num_predict: int | None = None,
         think: bool = False,
         timeout_seconds: int | None = None,
+        max_concurrent: int = 1,
         generate: GenerateText | None = None,
     ) -> None:
+        if max_concurrent < 1:
+            raise ValueError("max_concurrent debe ser un entero positivo")
         self.model = model
         self.base_url = base_url
         # Con format json, Ollama fuerza salida JSON con cualquier modelo
@@ -95,6 +99,10 @@ class OllamaExplainer:
         self.num_predict = num_predict
         self.think = think
         self.timeout_seconds = timeout_seconds
+        self.max_concurrent = max_concurrent
+        # Semáforo del adaptador: limita las generaciones simultáneas por
+        # proceso local sin sacar el control de la capa de infraestructura.
+        self._generation_slots = Semaphore(max_concurrent)
         self._generate = generate if generate is not None else self._generate_with_langgraph
         # Grafo del modelo local: se compila en la primera llamada y se
         # reutiliza después, para no crear cliente ni grafo en cada pregunta.
@@ -103,7 +111,8 @@ class OllamaExplainer:
     def explain(self, request: ExplanationRequest) -> Explanation:
         """Pide la explicación y valida que tenga la forma acordada."""
         try:
-            raw = self._generate(self._prompt(request))
+            with self._generation_slots:
+                raw = self._generate(self._prompt(request))
         except Exception as error:
             raise ExplanationUnavailable(error) from error
         try:
