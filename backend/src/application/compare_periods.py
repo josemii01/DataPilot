@@ -84,6 +84,8 @@ def compare_periods(
     granularity: PeriodGranularity,
     intervals: PeriodIntervals | None,
     date_text: DateTextParser,
+    *,
+    measure_column_index: int | None = None,
 ) -> SheetPeriodComparison:
     """Compara los periodos de la hoja con las reglas de dominio."""
     first_data_row = 1 if payload.has_header else 0
@@ -91,7 +93,17 @@ def compare_periods(
     classified_rows = _classified_rows(payload, date_text, first_data_row)
     column_types = _column_types(classified_rows, payload.column_count)
     date_index = _first_column_index(column_types, ColumnType.TEMPORAL)
-    measure_index = _first_column_index(column_types, ColumnType.NUMERIC)
+    measure_index = (
+        measure_column_index
+        if measure_column_index is not None
+        else _first_column_index(column_types, ColumnType.NUMERIC)
+    )
+    if measure_index is not None and (
+        measure_index < 0 or measure_index >= len(column_types)
+    ):
+        measure_index = None
+    elif measure_index is not None and column_types[measure_index] is not ColumnType.NUMERIC:
+        measure_index = None
     date_column = names[date_index] if date_index is not None else None
     measure_column = names[measure_index] if measure_index is not None else None
     if date_index is None or measure_index is None:

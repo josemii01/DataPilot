@@ -44,6 +44,7 @@ function makeQuality(): SheetQuality {
       "wrong-type": 0,
       "inconsistent-category": 0,
     },
+    issueCount: 2,
     issues: [
       {
         type: "empty-cell",

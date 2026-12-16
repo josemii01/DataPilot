@@ -38,5 +38,6 @@ export type Anomaly = {
 export type SheetAnomalies = {
   sheetName: string;
   address: string;
+  anomalyCount: number;
   anomalies: Anomaly[];
 };

@@ -103,6 +103,32 @@ describe("PeriodsSection", () => {
     expect(onCompare).toHaveBeenLastCalledWith({ granularity: "year", intervals: null });
   });
 
+  it("vuelve a la granularidad del análisis cuando cambia resetKey", () => {
+    const onCompare = vi.fn();
+    const payload = makePayload();
+    const renderWithKey = (resetKey: number) => (
+      <PeriodsSection
+        payload={payload}
+        comparison={null}
+        status="idle"
+        initialPeriods={initialComparison}
+        resetKey={resetKey}
+        onCompare={onCompare}
+        onRetry={() => undefined}
+      />
+    );
+    const { rerender } = render(renderWithKey(0));
+
+    fireEvent.change(screen.getByLabelText("Granularidad"), { target: { value: "year" } });
+    expect(onCompare).toHaveBeenCalledWith({ granularity: "year", intervals: null });
+    onCompare.mockClear();
+
+    rerender(renderWithKey(1));
+
+    expect(screen.getByLabelText("Granularidad")).toHaveValue("month");
+    expect(onCompare).not.toHaveBeenCalled();
+  });
+
   // RF-01 / escenario 1: al confirmar «Sí, es encabezado», App pasa otro
   // valor de `hasHeader` y la comparación se relanza con el valor nuevo.
   it("relanza la comparación cuando cambia hasHeader", () => {

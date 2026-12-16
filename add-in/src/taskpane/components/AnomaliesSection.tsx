@@ -165,42 +165,56 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
                     .map((anomaly: Anomaly, anomalyIndex) => (
                       <TableRow key={anomalyIndex}>
                         <TableCell className={styles.cell}>
-                          <Badge appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
-                            {ANOMALY_METHOD_LABELS[anomaly.method]}
-                          </Badge>
+                          <TableCellLayout className={styles.cell}>
+                            <Badge appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
+                              {ANOMALY_METHOD_LABELS[anomaly.method]}
+                            </Badge>
+                          </TableCellLayout>
                         </TableCell>
-                        <TableCellLayout className={styles.cell}>
-                          {anomaly.column === "" ? "—" : anomaly.column}
-                        </TableCellLayout>
-                        <TableCellLayout className={styles.cell}>{anomaly.row}</TableCellLayout>
-                        <TableCellLayout className={styles.cell}>
-                          {formatNumber(anomaly.value)}
-                        </TableCellLayout>
-                        <TableCellLayout className={styles.cell}>
-                          {formatNumber(anomaly.deviation)}
-                        </TableCellLayout>
-                        <TableCellLayout className={styles.cell}>{anomaly.reason}</TableCellLayout>
-                        <TableCellLayout className={styles.cell}>
-                          <Button
-                            size="small"
-                            onClick={() =>
-                              onAskAbout?.(
-                                questionForAnomaly(anomaly),
-                                evidenceIdForAnomaly(anomaly)
-                              )
-                            }
-                          >
-                            Preguntar sobre esto
-                          </Button>
-                        </TableCellLayout>
+                        <TableCell className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>
+                            {anomaly.column === "" ? "—" : anomaly.column}
+                          </TableCellLayout>
+                        </TableCell>
+                        <TableCell className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>{anomaly.row}</TableCellLayout>
+                        </TableCell>
+                        <TableCell className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>
+                            {formatNumber(anomaly.value)}
+                          </TableCellLayout>
+                        </TableCell>
+                        <TableCell className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>
+                            {formatNumber(anomaly.deviation)}
+                          </TableCellLayout>
+                        </TableCell>
+                        <TableCell className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>{anomaly.reason}</TableCellLayout>
+                        </TableCell>
+                        <TableCell className={styles.cell}>
+                          <TableCellLayout className={styles.cell}>
+                            <Button
+                              size="small"
+                              onClick={() =>
+                                onAskAbout?.(
+                                  questionForAnomaly(anomaly),
+                                  evidenceIdForAnomaly(anomaly)
+                                )
+                              }
+                            >
+                              Preguntar sobre esto
+                            </Button>
+                          </TableCellLayout>
+                        </TableCell>
                       </TableRow>
                     ))}
                 </TableBody>
               </Table>
             </div>
-            {anomalies.anomalies.length > MAX_ISSUES_SHOWN ? (
+            {anomalies.anomalyCount > MAX_ISSUES_SHOWN ? (
               <Text className={styles.note}>
-                y {formatNumber(anomalies.anomalies.length - MAX_ISSUES_SHOWN)} más
+                y {formatNumber(anomalies.anomalyCount - MAX_ISSUES_SHOWN)} más
               </Text>
             ) : null}
           </>

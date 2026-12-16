@@ -58,11 +58,13 @@ function makeAnalyzeResponse(): AnalyzeResponse {
         "wrong-type": 0,
         "inconsistent-category": 0,
       },
+      issueCount: 0,
       issues: [],
     },
     anomalies: {
       sheetName: "Ventas",
       address: "A1:E4",
+      anomalyCount: 1,
       anomalies: [
         {
           column: "unidades",

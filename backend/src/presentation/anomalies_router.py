@@ -23,6 +23,7 @@ from src.domain.anomaly_rules import (
     DEFAULT_ANOMALY_THRESHOLDS,
     AnomalyThresholds,
 )
+from src.presentation.http_list_limits import MAX_LISTED_ISSUES
 from src.presentation.sheet_payload_request import SheetPayloadRequest
 
 AnomalyMethod = Literal[*ANOMALY_METHODS]
@@ -92,6 +93,7 @@ class SheetAnomaliesResponse(BaseModel):
 
     sheet_name: str = Field(alias="sheetName")
     address: str
+    anomaly_count: int = Field(alias="anomalyCount")
     anomalies: list[AnomalyResponse]
 
 
@@ -111,11 +113,13 @@ def create_anomalies_router(detect: DetectAnomalies) -> APIRouter:
 
 
 def _anomalies_response(sheet_anomalies: SheetAnomalies) -> SheetAnomaliesResponse:
+    all_anomalies = sheet_anomalies.anomalies
     return SheetAnomaliesResponse(
         sheet_name=sheet_anomalies.sheet_name,
         address=sheet_anomalies.address,
+        anomaly_count=len(all_anomalies),
         anomalies=[
-            _anomaly_response(anomaly) for anomaly in sheet_anomalies.anomalies
+            _anomaly_response(anomaly) for anomaly in all_anomalies[:MAX_LISTED_ISSUES]
         ],
     )
 

@@ -18,9 +18,9 @@ def counting_analyses(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
     counts = {"profile": 0, "quality": 0, "compare": 0, "detect": 0}
 
     def counted(name: str, real: Any) -> Any:
-        def wrapper(*args: Any) -> Any:
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
             counts[name] += 1
-            return real(*args)
+            return real(*args, **kwargs)
 
         return wrapper
 

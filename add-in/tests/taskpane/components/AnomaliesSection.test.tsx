@@ -37,6 +37,7 @@ function makeAnomalies(anomalyCount: number): SheetAnomalies {
   return {
     sheetName: "Ventas",
     address: "A1:C4",
+    anomalyCount,
     anomalies: Array.from({ length: anomalyCount }, (_, anomalyIndex) => ({
       column: "unidades",
       columnIndex: 1,
@@ -75,7 +76,19 @@ describe("AnomaliesSection", () => {
     expect(within(section).getByText("y 200 más")).toBeTruthy();
   });
 
-  // CB-02: con exactamente 100 hallazgos se muestran todos sin «y N más».
+  it("usa el total del backend para «y N más» cuando la lista viene recortada", async () => {
+    const truncated = makeAnomalies(105);
+    truncated.anomalies = truncated.anomalies.slice(0, 100);
+    renderAnomalies(truncated);
+
+    const section = await screen.findByRole("region", {
+      name: "Anomalías potenciales de la hoja activa",
+    });
+    await waitFor(() => expect(within(section).getAllByRole("row")).toHaveLength(101));
+    expect(within(section).getByText("y 5 más")).toBeTruthy();
+  });
+
+// CB-02: con exactamente 100 hallazgos se muestran todos sin «y N más».
   it("muestra 100 anomalías sin el texto «y N más»", async () => {
     renderAnomalies(makeAnomalies(100));
 
@@ -87,7 +100,7 @@ describe("AnomaliesSection", () => {
   });
 
   it("avisa cuando la hoja no tiene anomalías potenciales", () => {
-    renderAnomalies({ sheetName: "Ventas", address: "A1:C4", anomalies: [] });
+    renderAnomalies({ sheetName: "Ventas", address: "A1:C4", anomalyCount: 0, anomalies: [] });
 
     expect(screen.getByText("La hoja no tiene anomalías potenciales.")).toBeTruthy();
   });
@@ -154,6 +167,7 @@ describe("AnomaliesSection", () => {
         anomalies={{
           sheetName: "Ventas",
           address: "A1:C4",
+          anomalyCount: 1,
           anomalies: [
             {
               column: "",

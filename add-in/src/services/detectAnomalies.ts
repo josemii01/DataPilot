@@ -52,9 +52,13 @@ export function isSheetAnomalies(value: unknown): value is SheetAnomalies {
   if (!isRecord(value)) {
     return false;
   }
+  const anomalyCount = value.anomalyCount;
   return (
     typeof value.sheetName === "string" &&
     typeof value.address === "string" &&
+    typeof anomalyCount === "number" &&
+    Number.isInteger(anomalyCount) &&
+    anomalyCount >= 0 &&
     Array.isArray(value.anomalies) &&
     value.anomalies.every(isAnomaly)
   );

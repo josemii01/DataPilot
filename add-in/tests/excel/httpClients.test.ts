@@ -101,12 +101,12 @@ describe("clientes HTTP", () => {
     expect(JSON.parse(body)).toEqual(withoutFormulas(request));
   });
 
-  it("httpExplainInsights no duplica hasHeader en el cuerpo", async () => {
-    const payload: ExplainInsightsRequest = { ...makePayload(), hasHeader: true };
+  it("httpExplainInsights envía solo la referencia del resumen", async () => {
+    const payload: ExplainInsightsRequest = { summaryReference: "resumen-ventas" };
     const body = await captureBody(() => httpExplainInsights(payload));
 
-    expect(body).toBe(JSON.stringify(withoutFormulas(payload)));
-    expect(JSON.parse(body)).toEqual(withoutFormulas(payload));
+    expect(body).toBe(JSON.stringify(payload));
+    expect(JSON.parse(body)).toEqual(payload);
   });
 
   it("apunta a los cuatro endpoints del motor local", () => {

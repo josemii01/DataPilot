@@ -66,7 +66,7 @@ function findModerateCategory(columns: ColumnProfile[]): number {
 // Medida: entre las numéricas de cardinalidad moderada, la de menos valores
 // únicos. Una columna de identificadores tiene casi tantos valores como filas
 // y no es una magnitud que sumar.
-function findMeasureColumn(columns: ColumnProfile[], exclude = -1): number {
+export function findMeasureColumn(columns: ColumnProfile[], exclude = -1): number {
   let chosen = -1;
   let chosenUnique = Number.POSITIVE_INFINITY;
   for (let index = 0; index < columns.length; index += 1) {

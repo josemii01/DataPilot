@@ -25,6 +25,7 @@ export type ComparePeriodsRequest = SheetPayload & {
   hasHeader: boolean;
   granularity: PeriodGranularity;
   intervals: PeriodIntervals | null;
+  measureColumnIndex?: number;
 };
 
 export type PeriodValue = {

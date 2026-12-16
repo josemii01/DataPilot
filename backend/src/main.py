@@ -25,6 +25,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.application.answer_question import ChatAnswer, answer_question
+from src.application.choose_measure_column import resolve_measure_column_index
 from src.application.compare_periods import (
     SheetPeriodComparison,
     compare_periods,
@@ -54,12 +55,12 @@ from src.shared.config import load_settings
 
 # Resúmenes y análisis que se conservan de cada hoja: cuatro hojas activas
 # caben sin retener la rejilla.
-SUMMARY_CACHE_SIZE = 4
+SUMMARY_CACHE_SIZE = 16
 
 Key = TypeVar("Key")
 Value = TypeVar("Value")
 
-SummaryKey = tuple[int, PeriodGranularity, PeriodIntervals | None]
+SummaryKey = tuple[int, PeriodGranularity, PeriodIntervals | None, int]
 
 # Las rutas síncronas corren en hilos distintos: comprobar y mover una entrada,
 # o insertar y desalojar, debe hacerse como una sola operación. El cálculo queda
@@ -112,7 +113,7 @@ def _summary_reference(key: SummaryKey) -> str:
     El token es un resumen SHA-256 de la huella de la rejilla, la granularidad y
     los intervalos, así que solo coincide con la clave exacta que lo creó.
     """
-    fingerprint, granularity, intervals = key
+    fingerprint, granularity, intervals, measure_index = key
     if intervals is None:
         interval_key = ""
     else:
@@ -124,7 +125,7 @@ def _summary_reference(key: SummaryKey) -> str:
                 intervals.previous_end.isoformat(),
             )
         )
-    canonical = f"{fingerprint}:{granularity.value}:{interval_key}"
+    canonical = f"{fingerprint}:{granularity.value}:{interval_key}:{measure_index}"
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -188,13 +189,9 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
     # informe comparten lo ya calculado, y la caché guarda hallazgos, no hojas.
     profiles: OrderedDict[int, SheetProfile] = OrderedDict()
     qualities: OrderedDict[int, _CachedQuality] = OrderedDict()
-    comparisons: OrderedDict[
-        tuple[int, PeriodGranularity, PeriodIntervals | None], SheetPeriodComparison
-    ] = OrderedDict()
+    comparisons: OrderedDict[SummaryKey, SheetPeriodComparison] = OrderedDict()
     anomalies: OrderedDict[tuple[int, AnomalyThresholds], SheetAnomalies] = OrderedDict()
-    summaries: OrderedDict[
-        tuple[int, PeriodGranularity, PeriodIntervals | None], InsightSummary
-    ] = OrderedDict()
+    summaries: OrderedDict[SummaryKey, InsightSummary] = OrderedDict()
 
     def profile(payload: SheetPayload, fingerprint: int | None = None) -> SheetProfile:
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
@@ -243,17 +240,43 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 else:
                     _COMPUTE_LOCK_USERS[lock_key] = users
 
+    def _measure_cache_index(measure_column_index: int | None) -> int:
+        return -1 if measure_column_index is None else measure_column_index
+
+    def _resolve_measure(
+        payload: SheetPayload,
+        fingerprint: int,
+        measure_column_index: int | None,
+        measure_column_name: str | None,
+    ) -> int | None:
+        return resolve_measure_column_index(
+            profile(payload, fingerprint),
+            measure_column_index,
+            measure_column_name,
+        )
+
     def compare(
         payload: SheetPayload,
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
         fingerprint: int | None = None,
+        measure_column_index: int | None = None,
+        measure_column_name: str | None = None,
+        resolved_measure_index: int | None = None,
     ) -> SheetPeriodComparison:
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
+        measure = (
+            resolved_measure_index
+            if resolved_measure_index is not None
+            else _resolve_measure(payload, key, measure_column_index, measure_column_name)
+        )
+        cache_key = (key, granularity, intervals, _measure_cache_index(measure))
         return _reuse_or_compute(
             comparisons,
-            (key, granularity, intervals),
-            lambda: compare_periods(payload, granularity, intervals, date_text),
+            cache_key,
+            lambda: compare_periods(
+                payload, granularity, intervals, date_text, measure_column_index=measure
+            ),
         )
 
     def detect(
@@ -288,6 +311,9 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
         fingerprint: int | None = None,
+        measure_column_index: int | None = None,
+        measure_column_name: str | None = None,
+        resolved_measure_index: int | None = None,
     ) -> InsightSummary:
         """Resume una vez por huella de rejilla y configuración; el resumen no tiene filas.
 
@@ -296,9 +322,15 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         venir ya calculada por el llamador para no repetir el hash de la rejilla.
         """
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
+        measure = (
+            resolved_measure_index
+            if resolved_measure_index is not None
+            else _resolve_measure(payload, key, measure_column_index, measure_column_name)
+        )
+        cache_key = (key, granularity, intervals, _measure_cache_index(measure))
         return _reuse_or_compute(
             summaries,
-            (key, granularity, intervals),
+            cache_key,
             lambda: summarize_sheet(
                 payload,
                 granularity,
@@ -306,7 +338,11 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 lambda sheet: profile(sheet, key),
                 lambda sheet: quality(sheet, key),
                 lambda sheet, requested, requested_intervals: compare(
-                    sheet, requested, requested_intervals, key
+                    sheet,
+                    requested,
+                    requested_intervals,
+                    key,
+                    resolved_measure_index=measure,
                 ),
                 lambda sheet, thresholds: detect(sheet, thresholds, key),
             ),
@@ -317,11 +353,26 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
         granularity: PeriodGranularity,
         intervals: PeriodIntervals | None,
         fingerprint: int | None = None,
+        measure_column_index: int | None = None,
+        measure_column_name: str | None = None,
+        resolved_measure_index: int | None = None,
     ) -> str:
         """Cachea el resumen de la hoja y devuelve la referencia que lo resuelve."""
         key = _sheet_fingerprint(payload) if fingerprint is None else fingerprint
-        summarize(payload, granularity, intervals, key)
-        return _summary_reference((key, granularity, intervals))
+        measure = (
+            resolved_measure_index
+            if resolved_measure_index is not None
+            else _resolve_measure(payload, key, measure_column_index, measure_column_name)
+        )
+        cache_key = (key, granularity, intervals, _measure_cache_index(measure))
+        summarize(
+            payload,
+            granularity,
+            intervals,
+            key,
+            resolved_measure_index=measure,
+        )
+        return _summary_reference(cache_key)
 
     def resolve_summary(reference: str) -> InsightSummary | None:
         """Busca el resumen cuya referencia coincide; una referencia caducada no resuelve."""
@@ -332,14 +383,12 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                     return summary
         return None
 
-    def explain(
-        payload: SheetPayload,
-        granularity: PeriodGranularity,
-        intervals: PeriodIntervals | None,
-    ) -> InsightsReport:
-        return explain_results(
-            summarize(payload, granularity, intervals), local_explainer
-        )
+    def explain_cached(reference: str) -> InsightsReport | None:
+        """Redacta el informe sobre el resumen cacheado al que apunta la referencia."""
+        summary = resolve_summary(reference)
+        if summary is None:
+            return None
+        return explain_results(summary, local_explainer)
 
     def answer_cached(
         reference: str,
@@ -380,11 +429,14 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
     app.include_router(create_quality_router(quality))
     app.include_router(
         create_periods_router(
-            compare, summary_reference, lambda payload: _sheet_fingerprint(payload)
+            compare,
+            summary_reference,
+            lambda payload: _sheet_fingerprint(payload),
+            profile,
         )
     )
     app.include_router(create_anomalies_router(detect))
-    app.include_router(create_insights_router(explain))
+    app.include_router(create_insights_router(explain_cached))
     app.include_router(create_chat_router(answer_cached))
     # La ruta de salud no recibe payload: solo confirma que el motor responde.
     app.include_router(create_health_router())
