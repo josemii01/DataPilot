@@ -1,9 +1,10 @@
 import * as React from "react";
 import DataTable from "./DataTable";
+import StatusCard from "./StatusCard";
+import AskAboutButton from "./AskAboutButton";
 import {
   Badge,
   Button,
-  Card,
   Input,
   Label,
   makeStyles,
@@ -123,24 +124,6 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     overflowWrap: "anywhere",
     wordBreak: "break-word",
-  },
-  tableWrapper: {
-    width: "100%",
-    maxWidth: "100%",
-    minWidth: 0,
-    overflowX: "auto",
-    boxSizing: "border-box",
-  },
-  table: {
-    width: "100%",
-    tableLayout: "fixed",
-  },
-  cell: {
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-    whiteSpace: "normal",
-    minWidth: 0,
-    verticalAlign: "top",
   },
 });
 
@@ -415,28 +398,17 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       {status === "requesting" ? <Spinner label="Comparando periodos" /> : null}
 
       {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>
-            El motor local no responde en {payload.sheetName}. La comparación de periodos no está
-            disponible; la lectura, la tabla, el perfil, la calidad y los gráficos siguen
-            disponibles.
-          </Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde en {payload.sheetName}. La comparación de periodos no está
+          disponible; la lectura, la tabla, el perfil, la calidad y los gráficos siguen
+          disponibles.
+        </StatusCard>
       ) : null}
 
       {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Petición no válida
-          </Badge>
-          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
-        </Card>
+        <StatusCard badge="Petición no válida" color="warning">
+          El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+        </StatusCard>
       ) : null}
 
       {displayedComparison !== null ? (
@@ -472,18 +444,12 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
                 formatRows(item.previous.rows),
                 formatValue(item.absoluteChange),
                 formatPercentage(item.percentageChange),
-                <Button
+                <AskAboutButton
                   key="accion"
-                  size="small"
-                  onClick={() =>
-                    onAskAbout?.(
-                      questionForComparison(item),
-                      evidenceIdForComparison(item)
-                    )
-                  }
-                >
-                  Preguntar sobre esto
-                </Button>,
+                  question={questionForComparison(item)}
+                  evidenceId={evidenceIdForComparison(item)}
+                  onAskAbout={onAskAbout}
+                />,
               ])}
             />
           )}

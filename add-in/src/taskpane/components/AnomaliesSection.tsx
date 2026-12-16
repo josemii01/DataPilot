@@ -1,9 +1,10 @@
 import * as React from "react";
 import DataTable from "./DataTable";
+import StatusCard from "./StatusCard";
+import AskAboutButton from "./AskAboutButton";
+import { capNotice, MAX_ISSUES_SHOWN } from "./listLimits";
 import {
   Badge,
-  Button,
-  Card,
   makeStyles,
   Spinner,
   Text,
@@ -20,7 +21,6 @@ export type AnomaliesStatus =
   | "backend-unreachable"
   | "invalid-request";
 
-export const MAX_ISSUES_SHOWN = 100;
 
 interface AnomaliesSectionProps {
   payload: SheetPayload;
@@ -62,24 +62,6 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     wordBreak: "break-word",
   },
-  tableWrapper: {
-    width: "100%",
-    maxWidth: "100%",
-    minWidth: 0,
-    overflowX: "auto",
-    boxSizing: "border-box",
-  },
-  table: {
-    width: "100%",
-    tableLayout: "fixed",
-  },
-  cell: {
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-    whiteSpace: "normal",
-    minWidth: 0,
-    verticalAlign: "top",
-  },
 });
 
 function questionForAnomaly(anomaly: Anomaly): string {
@@ -107,28 +89,17 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
       {status === "requesting" ? <Spinner label="Buscando anomalías" /> : null}
 
       {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>
-            El motor local no responde en {payload.sheetName}. La detección de anomalías no está
-            disponible; la lectura, la tabla, el perfil, la calidad, los gráficos y los periodos
-            siguen disponibles.
-          </Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde en {payload.sheetName}. La detección de anomalías no está
+          disponible; la lectura, la tabla, el perfil, la calidad, los gráficos y los periodos
+          siguen disponibles.
+        </StatusCard>
       ) : null}
 
       {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Petición no válida
-          </Badge>
-          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
-        </Card>
+        <StatusCard badge="Petición no válida" color="warning">
+          El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+        </StatusCard>
       ) : null}
 
       {status === "ready" && anomalies !== null ? (
@@ -148,24 +119,16 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
                 formatNumber(anomaly.value),
                 formatNumber(anomaly.deviation),
                 anomaly.reason,
-                <Button
+                <AskAboutButton
                   key="accion"
-                  size="small"
-                  onClick={() =>
-                    onAskAbout?.(
-                      questionForAnomaly(anomaly),
-                      evidenceIdForAnomaly(anomaly)
-                    )
-                  }
-                >
-                  Preguntar sobre esto
-                </Button>,
+                  question={questionForAnomaly(anomaly)}
+                  evidenceId={evidenceIdForAnomaly(anomaly)}
+                  onAskAbout={onAskAbout}
+                />,
               ])}
             />
             {anomalies.anomalyCount > MAX_ISSUES_SHOWN ? (
-              <Text className={styles.note}>
-                y {formatNumber(anomalies.anomalyCount - MAX_ISSUES_SHOWN)} más
-              </Text>
+              <Text className={styles.note}>{capNotice(anomalies.anomalyCount)}</Text>
             ) : null}
           </>
         )

@@ -1,6 +1,9 @@
 import * as React from "react";
 import Header from "./Header";
 import DataTable from "./DataTable";
+import StatusCard from "./StatusCard";
+import AskAboutButton from "./AskAboutButton";
+import { capNotice, MAX_ISSUES_SHOWN } from "./listLimits";
 import ChartSection from "./ChartSection";
 import { formatNumber } from "./formatNumber";
 import {
@@ -70,7 +73,6 @@ type QualityStatus =
   | "backend-unreachable"
   | "invalid-request";
 
-export const MAX_ISSUES_SHOWN = 100;
 
 const DEFAULT_PERIODS_OPTIONS: ComparePeriodsOptions = {
   granularity: "month",
@@ -162,24 +164,6 @@ const useStyles = makeStyles({
       flexDirection: "column",
       alignItems: "stretch",
     },
-  },
-  tableWrapper: {
-    width: "100%",
-    maxWidth: "100%",
-    minWidth: 0,
-    overflowX: "auto",
-    boxSizing: "border-box",
-  },
-  table: {
-    width: "100%",
-    tableLayout: "fixed",
-  },
-  cell: {
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-    whiteSpace: "normal",
-    minWidth: 0,
-    verticalAlign: "top",
   },
   profile: {
     display: "flex",
@@ -506,27 +490,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
         {status === "reading" ? <Spinner label="Leyendo la hoja activa" /> : null}
 
         {status === "empty-sheet" ? (
-          <Card>
-            <Badge appearance="filled" color="warning">
-              Hoja vacía
-            </Badge>
-            <Text>La hoja activa no tiene celdas usadas visibles.</Text>
-            <Button appearance="primary" onClick={() => void readSheet()}>
-              Leer de nuevo
-            </Button>
-          </Card>
+          <StatusCard badge="Hoja vacía" color="warning" actionLabel="Leer de nuevo" onAction={() => void readSheet()}>
+            La hoja activa no tiene celdas usadas visibles.
+          </StatusCard>
         ) : null}
 
         {status === "invalid-range" ? (
-          <Card>
-            <Badge appearance="filled" color="danger">
-              Rango ilegible
-            </Badge>
-            <Text>El rango de la hoja activa no se puede leer.</Text>
-            <Button appearance="primary" onClick={() => void readSheet()}>
-              Leer de nuevo
-            </Button>
-          </Card>
+          <StatusCard badge="Rango ilegible" actionLabel="Leer de nuevo" onAction={() => void readSheet()}>
+            El rango de la hoja activa no se puede leer.
+          </StatusCard>
         ) : null}
 
         {status === "read" && payload && table ? (
@@ -536,18 +508,13 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             </Text>
 
             {payload.truncation ? (
-              <Card>
-                <Badge appearance="filled" color="warning">
-                  Hoja recortada
-                </Badge>
-                <Text>
-                  La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel ha
-                  leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos y
-                  el chat usan solo esa parte, por el tope de{" "}
-                  {formatNumber(payload.truncation.maxRows)} filas y{" "}
-                  {formatNumber(payload.truncation.maxCells)} celdas.
-                </Text>
-              </Card>
+              <StatusCard badge="Hoja recortada" color="warning">
+                La hoja tiene {formatNumber(payload.truncation.usedRowCount)} filas y el panel ha
+                leído las primeras {formatNumber(payload.rowCount)}. El análisis, los gráficos y
+                el chat usan solo esa parte, por el tope de{" "}
+                {formatNumber(payload.truncation.maxRows)} filas y{" "}
+                {formatNumber(payload.truncation.maxCells)} celdas.
+              </StatusCard>
             ) : null}
 
             {headerState === "ambiguous" && headerAnswer === null ? (
@@ -565,32 +532,20 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             {profileStatus === "requesting" ? <Spinner label="Perfilando la hoja" /> : null}
 
             {profileStatus === "backend-unreachable" ? (
-              <Card>
-                <Badge appearance="filled" color="danger">
-                  Motor local no disponible
-                </Badge>
-                <Text>
-                  El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
-                  disponibles.
-                </Text>
-                <Button
-                  appearance="primary"
-                  onClick={() => void requestAnalyze(payload, showsHeader)}
-                >
-                  Reintentar
-                </Button>
-              </Card>
+              <StatusCard
+                badge="Motor local no disponible"
+                actionLabel="Reintentar"
+                onAction={() => void requestAnalyze(payload, showsHeader)}
+              >
+                El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
+                disponibles.
+              </StatusCard>
             ) : null}
 
             {profileStatus === "invalid-request" ? (
-              <Card>
-                <Badge appearance="filled" color="warning">
-                  Petición no válida
-                </Badge>
-                <Text>
-                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
-                </Text>
-              </Card>
+              <StatusCard badge="Petición no válida" color="warning">
+                El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+              </StatusCard>
             ) : null}
 
             {profileStatus === "ready" && profile ? (
@@ -619,32 +574,20 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             {qualityStatus === "requesting" ? <Spinner label="Diagnosticando la calidad" /> : null}
 
             {qualityStatus === "backend-unreachable" ? (
-              <Card>
-                <Badge appearance="filled" color="danger">
-                  Motor local no disponible
-                </Badge>
-                <Text>
-                  El motor local no responde en {payload.sheetName}. El diagnóstico no está
-                  disponible; la lectura, la tabla y el perfil siguen disponibles.
-                </Text>
-                <Button
-                  appearance="primary"
-                  onClick={() => void requestAnalyze(payload, showsHeader)}
-                >
-                  Reintentar
-                </Button>
-              </Card>
+              <StatusCard
+                badge="Motor local no disponible"
+                actionLabel="Reintentar"
+                onAction={() => void requestAnalyze(payload, showsHeader)}
+              >
+                El motor local no responde en {payload.sheetName}. El diagnóstico no está
+                disponible; la lectura, la tabla y el perfil siguen disponibles.
+              </StatusCard>
             ) : null}
 
             {qualityStatus === "invalid-request" ? (
-              <Card>
-                <Badge appearance="filled" color="warning">
-                  Petición no válida
-                </Badge>
-                <Text>
-                  El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
-                </Text>
-              </Card>
+              <StatusCard badge="Petición no válida" color="warning">
+                El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+              </StatusCard>
             ) : null}
 
             {qualityStatus === "ready" && quality ? (
@@ -678,24 +621,16 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                         issue.column === "" ? "—" : issue.column,
                         issue.row,
                         issue.reason,
-                        <Button
+                        <AskAboutButton
                           key="accion"
-                          size="small"
-                          onClick={() =>
-                            askAboutEvidence(
-                              QUALITY_QUESTIONS[issue.type],
-                              `quality.${issue.type}`
-                            )
-                          }
-                        >
-                          Preguntar sobre esto
-                        </Button>,
+                          question={QUALITY_QUESTIONS[issue.type]}
+                          evidenceId={`quality.${issue.type}`}
+                          onAskAbout={askAboutEvidence}
+                        />,
                       ])}
                     />
                     {quality.issueCount > MAX_ISSUES_SHOWN ? (
-                      <Text className={styles.note}>
-                        y {formatNumber(quality.issueCount - MAX_ISSUES_SHOWN)} más
-                      </Text>
+                      <Text className={styles.note}>{capNotice(quality.issueCount)}</Text>
                     ) : null}
                   </>
                 )}

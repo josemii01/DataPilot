@@ -1,4 +1,5 @@
 import * as React from "react";
+import StatusCard from "./StatusCard";
 import {
   Badge,
   Button,
@@ -421,42 +422,28 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
       {status === "requesting" ? <Spinner label="Consultando el resumen" /> : null}
 
       {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>El motor local no responde. Vuelve a intentarlo cuando esté arrancado.</Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde. Vuelve a intentarlo cuando esté arrancado.
+        </StatusCard>
       ) : null}
 
       {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Pregunta no válida
-          </Badge>
-          <Text>
-            El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
-            arrancado.
-          </Text>
-        </Card>
+        <StatusCard badge="Pregunta no válida" color="warning">
+          El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
+          arrancado.
+        </StatusCard>
       ) : null}
 
       {status === "stale-summary" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Resumen caducado
-          </Badge>
-          <Text>
-            El resumen ya no está en el motor; vuelve a analizar la hoja para obtener una
-            referencia nueva.
-          </Text>
-          <Button appearance="primary" onClick={onReanalyze}>
-            Analizar de nuevo
-          </Button>
-        </Card>
+        <StatusCard
+          badge="Resumen caducado"
+          color="warning"
+          actionLabel="Analizar de nuevo"
+          onAction={onReanalyze}
+        >
+          El resumen ya no está en el motor; vuelve a analizar la hoja para obtener una
+          referencia nueva.
+        </StatusCard>
       ) : null}
 
       {history.length > 0 ? (
