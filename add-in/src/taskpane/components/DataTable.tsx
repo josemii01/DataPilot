@@ -138,7 +138,7 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground1,
     fontWeight: tokens.fontWeightSemibold,
     padding: "8px 12px",
-    textAlign: "left",
+    textAlign: "center",
     verticalAlign: "middle",
   },
   headerTitle: {
@@ -153,6 +153,7 @@ const useStyles = makeStyles({
     minHeight: "2rem",
     minWidth: 0,
     boxSizing: "border-box",
+    textAlign: "center",
     verticalAlign: "middle",
     paddingTop: "8px",
     paddingBottom: "8px",
@@ -173,14 +174,15 @@ const useStyles = makeStyles({
   bodyAction: {
     overflow: "visible",
     whiteSpace: "normal",
-    verticalAlign: "top",
+    verticalAlign: "middle",
   },
   roomyCell: {
     paddingLeft: "10px",
     paddingRight: "10px",
   },
   cellLayout: {
-    alignItems: "flex-start",
+    alignItems: "center",
+    justifyContent: "center",
     alignSelf: "stretch",
     height: "auto",
     minHeight: "unset",
@@ -206,7 +208,7 @@ const useStyles = makeStyles({
   cellLayoutAction: {
     flexWrap: "wrap",
     overflow: "visible",
-    justifyContent: "flex-start",
+    justifyContent: "center",
     "& .fui-Button": {
       maxWidth: "100%",
       whiteSpace: "nowrap",
