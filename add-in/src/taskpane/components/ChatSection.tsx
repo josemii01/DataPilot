@@ -175,12 +175,37 @@ const useStyles = makeStyles({
       width: "100%",
     },
   },
+  shell: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+    padding: "12px",
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: "12px",
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
   history: {
     display: "flex",
     flexDirection: "column",
     gap: "8px",
     width: "100%",
     minWidth: 0,
+    maxHeight: "320px",
+    overflowY: "auto",
+    paddingRight: "4px",
+  },
+  composer: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    width: "100%",
+    minWidth: 0,
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    paddingTop: "10px",
   },
   turn: {
     display: "flex",
@@ -299,6 +324,7 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
   } = props;
   const [copyErrorTurn, setCopyErrorTurn] = React.useState<number | null>(null);
   const [copiedTurn, setCopiedTurn] = React.useState<number | null>(null);
+  const historyRef = React.useRef<HTMLDivElement>(null);
 
   const history = React.useMemo<ChatTurn[]>(() => {
     if (turns !== undefined) {
@@ -309,6 +335,13 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     }
     return [];
   }, [turns, status, answer]);
+
+  // El historial crece hacia abajo: al llegar un turno nuevo se baja al final
+  // y los anteriores van subiendo fuera del área visible.
+  React.useEffect(() => {
+    const node = historyRef.current;
+    if (node !== null) node.scrollTop = node.scrollHeight;
+  }, [history.length, status]);
 
   const suggestions = React.useMemo<Evidence[]>(() => {
     if (suggestionsProp !== undefined) {
@@ -382,43 +415,9 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
         Las cifras salen del resumen calculado; el modelo solo las explica.
       </Text>
 
-      <form className={styles.question} onSubmit={submit}>
-        <Input
-          className={styles.input}
-          value={question}
-          maxLength={MAX_QUESTION_LENGTH}
-          onChange={(_event, data) => changeQuestion(data.value)}
-          placeholder="¿Cuántas celdas vacías hay?"
-          aria-label="Pregunta sobre la hoja"
-        />
-        <Button
-          className={styles.submit}
-          type="submit"
-          appearance="primary"
-          disabled={question.trim() === "" || status === "requesting" || disabled}
-        >
-          Preguntar
-        </Button>
-      </form>
 
-      {matchingOptions.length > 0 ? (
-        <div className={styles.autocomplete} aria-label="Sugerencias de autocompletado">
-          <div className={styles.suggestionList}>
-            {matchingOptions.map((option) => (
-              <Button
-                key={option}
-                size="small"
-                className={styles.suggestionButton}
-                disabled={disabled}
-                onClick={() => applyAutocomplete(option)}
-              >
-                {option}
-              </Button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
+      <div className={styles.shell}>
+        <div className={styles.history} ref={historyRef} aria-label="Historial del chat">
       {status === "requesting" ? <Spinner label="Consultando el resumen" /> : null}
 
       {status === "backend-unreachable" ? (
@@ -461,7 +460,7 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
       ) : null}
 
       {history.length > 0 ? (
-        <div className={styles.history} aria-label="Historial del chat">
+        <React.Fragment>
           {history.map((turn, index) => (
             <div key={index} className={styles.turn}>
               <div className={styles.userBubble}>
@@ -500,8 +499,49 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
               </Card>
             </div>
           ))}
+        </React.Fragment>
+      ) : null}
+
+        </div>
+        <div className={styles.composer}>
+      {matchingOptions.length > 0 ? (
+        <div className={styles.autocomplete} aria-label="Sugerencias de autocompletado">
+          <div className={styles.suggestionList}>
+            {matchingOptions.map((option) => (
+              <Button
+                key={option}
+                size="small"
+                className={styles.suggestionButton}
+                disabled={disabled}
+                onClick={() => applyAutocomplete(option)}
+              >
+                {option}
+              </Button>
+            ))}
+          </div>
         </div>
       ) : null}
+
+      <form className={styles.question} onSubmit={submit}>
+        <Input
+          className={styles.input}
+          value={question}
+          maxLength={MAX_QUESTION_LENGTH}
+          onChange={(_event, data) => changeQuestion(data.value)}
+          placeholder="¿Cuántas celdas vacías hay?"
+          aria-label="Pregunta sobre la hoja"
+        />
+        <Button
+          className={styles.submit}
+          type="submit"
+          appearance="primary"
+          disabled={question.trim() === "" || status === "requesting" || disabled}
+        >
+          Preguntar
+        </Button>
+      </form>
+        </div>
+      </div>
 
       {suggestions.length > 0 ? (
         <div className={styles.suggestions} aria-label="Sugerencias del chat">
