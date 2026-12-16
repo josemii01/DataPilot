@@ -11,6 +11,7 @@ Documento de trabajo para el producto mínimo viable. No hay calendario: cada fa
 - Solo lectura: DataPilot no modifica el libro.
 - Datos del libro: Office.js los lee y el backend local los procesa. El LLM recibe un resumen estructurado de resultados, no todas las filas.
 - El chat responde solo desde ese resumen: si la pregunta pide una cifra, la calcula código determinista, no el modelo.
+- `/insights` y `/chat` no llaman a Ollama si falta una cifra determinista; el adaptador limita por defecto a una generación simultánea por proceso y registra métricas locales sin pregunta ni filas.
 - Gráficos en el panel: **Recharts** (React + Fluent UI). No Plotly.
 
 ## Arquitectura (MVP)
@@ -106,7 +107,7 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 - Nulos, duplicados, errores de Excel (`#N/A`, `#VALUE!`, `#DIV/0!` y equivalentes), tipos incorrectos, inconsistencias categóricas (p. ej. «Ciudad Real» / «CIUDAD REAL» / «C. Real»).
 - Botón de reanálisis tras cambiar el libro.
 
-**Criterio de hecho:** con hojas de fixture, se detectan 10 celdas vacías, 5 filas duplicadas y celdas `#N/A` según los casos de la propuesta.
+**Criterio de hecho:** los resultados de `demo-ventas.xlsx` y `hoja-prueba.xlsx` coinciden con el catálogo verificado del README; la hoja de demo contiene datos sintéticos.
 
 ## Fase 5 — Visualizaciones
 
@@ -157,6 +158,7 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 - Salida JSON con esquema, validada con Pydantic.
 - Cada conclusión incluye evidencias (métricas, periodos, columnas).
 - El contenido de las celdas se trata como datos, no como instrucciones.
+- Si el resumen no contiene una cifra determinista, `/insights` y `/chat` responden desde el resumen sin llamar a Ollama. El backend limita las generaciones simultáneas con `DATAPILOT_OLLAMA_MAX_CONCURRENT` (predeterminado: una por proceso) y emite métricas locales para ambas rutas.
 - Chat sobre el resumen cacheado: la referencia vigente vincula la pregunta con la hoja y la granularidad e intervalos activos. Al cambiar esa configuración, el panel espera la referencia nueva que devuelve `/periods` antes de permitir otra consulta. El chat envía la pregunta, la referencia y solo el contexto mínimo de seguimiento (`previousEvidenceId`, `truncated`), nunca la rejilla. El código determinista selecciona todas las cifras solicitadas que estén disponibles; las preguntas de seguimiento reutilizan la evidencia anterior. Si Ollama está disponible, recibe solo las evidencias elegidas y como máximo uno o dos titulares pertinentes para redactar la explicación. Sin Ollama, la respuesta se construye de forma determinista desde el resumen. No se ejecuta código generado por el modelo. Si la lectura de la hoja se recortó, el chat avisa que las cifras corresponden solo a la parte leída.
 - El chat consulta valores categóricos con recuentos, fechas distintas del perfil, rankings, conteo de columnas, rango temporal, titulares y tres cifras derivadas: porcentaje de celdas vacías, periodo con mayor valor y suma de totales numéricos. Las listas incluyen hasta 20 valores y avisan «y N más» si quedan fuera; las fechas se muestran sin recuentos. El modelo recibe solo evidencias seleccionadas, nunca filas, y su redacción no puede añadir valores ni cifras ajenos a ellas.
 
@@ -171,8 +173,10 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 
 - Pytest del motor de análisis y Vitest de la interfaz.
 - Libros de Excel de demostración con problemas conocidos y resultados esperados (ventas ficticias: fecha, producto, provincia, unidades, facturación).
-- README de instalación y ejecución: add-in, FastAPI, Ollama. Docker del backend, si se documenta, es opcional.
+- README de instalación, ejecución, privacidad y demo: add-in, FastAPI, Ollama y catálogo verificado. Docker del backend es opcional; el add-in permanece en el host.
 - Demo de punta a punta sobre el caso de ventas, sin salir de Excel.
+- Documentación orientativa de seguridad, privacidad, AI Act y DPIA, con huecos explícitos y sin declarar conformidad legal.
+- La CI comprueba las pull requests y los pushes a `staging`; `main` sigue como rama predeterminada de GitHub. Phoenix local es opcional para las trazas del ciclo de trabajo.
 
 **Criterio de hecho:** un tercero puede seguir el README, abrir el complemento, analizar la hoja de demo y ver perfil, calidad, gráficos, periodos o anomalías según los datos, e insights con evidencias.
 

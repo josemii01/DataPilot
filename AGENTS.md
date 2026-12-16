@@ -11,6 +11,10 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - [docs/CONSTITUTION.md](docs/CONSTITUTION.md): objetivo, alcance y principios.
 - [docs/FASES.md](docs/FASES.md): fases del MVP y límites de cada una.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): capas, módulos y fronteras.
+- [docs/privacy.md](docs/privacy.md): aviso informativo sobre el tratamiento local.
+- [docs/security.md](docs/security.md): guardrails, riesgos y límites de seguridad.
+- [docs/ai-act.md](docs/ai-act.md), [docs/dpia.md](docs/dpia.md) y [docs/system-card.md](docs/system-card.md): bases orientativas con datos pendientes marcados.
+- [CONTRIBUTING.md](CONTRIBUTING.md) y [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): contribuciones y conducta esperada.
 
 ## Comandos
 
@@ -27,11 +31,16 @@ Objetivo, alcance y principios: [docs/CONSTITUTION.md](docs/CONSTITUTION.md).
 - Pruebas del backend (pytest): `cd backend && .venv\Scripts\pytest`
 - Fronteras del backend (import-linter): `cd backend && .venv\Scripts\lint-imports`
 - Arrancar el backend (uvicorn con TLS en `https://localhost:8000`): `cd backend && .venv\Scripts\uvicorn src.main:app --host 127.0.0.1 --port 8000 --ssl-keyfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.key" --ssl-certfile "$env:USERPROFILE\.office-addin-dev-certs\localhost.crt"`
+- Docker opcional (solo API): `docker compose up --build api`
+- Docker opcional (API y perfil Ollama): `docker compose --profile ollama up --build`
 - Explicaciones locales (opcional): modelo por defecto `qwen3.5-9b`, registrado en Ollama desde su GGUF con `ollama create`; se cambia sin tocar código con `DATAPILOT_OLLAMA_MODEL`, `DATAPILOT_OLLAMA_BASE_URL`, `DATAPILOT_OLLAMA_NUM_PREDICT`, `DATAPILOT_OLLAMA_JSON_FORMAT`, `DATAPILOT_OLLAMA_THINK` y `DATAPILOT_OLLAMA_TIMEOUT` (el panel corta a 90 s). Sin Ollama, el informe y el chat se redactan solo con el resumen calculado.
+- Concurrencia Ollama: `DATAPILOT_OLLAMA_MAX_CONCURRENT` fija un entero positivo y vale `1` por proceso local si no se configura. `/insights` y `/chat` emiten métricas locales sin texto de pregunta ni filas de la hoja.
 
 ## Cómo se trabaja
 
-Mode: team. Rama base: `staging`. Una issue por sesión; merge a la rama base lo hace la persona.
+Mode: team. Rama base de trabajo: `staging`; GitHub tiene `main` como rama predeterminada. Las pull requests ejecutan CI y los pushes a `staging` también. Una issue por sesión; merge a la rama base lo hace la persona. No se guardan tokens, certificados ni `.env` en Git.
+
+Phoenix es opcional para las trazas locales del ciclo de trabajo y escucha en `127.0.0.1`; se configura con `setup-phoenix` y se inicia con `start-phoenix`. No sustituye a las métricas locales de las peticiones del backend.
 
 ## Idioma
 
@@ -86,4 +95,12 @@ Español en documentación, commits y respuestas. Identificadores de código en 
 - `pytest`
 - `httpx`
 - `import-linter`
+- `@types/lodash`
+- `@types/office-js`
+- `@types/office-runtime`
+- `@types/react`
+- `@types/react-dom`
+- `@types/webpack`
+- `typescript`
+- `openpyxl`
 <!-- /delivery-workflow:context7 -->
