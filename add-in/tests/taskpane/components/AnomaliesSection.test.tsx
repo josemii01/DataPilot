@@ -155,6 +155,7 @@ describe("AnomaliesSection", () => {
         anomalies={{
           sheetName: "Ventas",
           address: "A1:C4",
+          anomalyCount: 1,
           anomalies: [
             {
               column: "",

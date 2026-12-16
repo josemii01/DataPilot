@@ -1,7 +1,7 @@
 import type { AskQuestion } from "../services/askQuestion";
 import { ChatRequestError } from "../services/chatRequestError";
 import type { ChatAnswer, ChatRequest } from "../shared/chat";
-import { BACKEND_URL, postJson } from "./postJson";
+import { BACKEND_URL, type RequestKind, postJson } from "./postJson";
 
 export const CHAT_ENDPOINT = `${BACKEND_URL}/chat`;
 
@@ -28,6 +28,6 @@ export const httpAskQuestion: AskQuestion = async (request: ChatRequest): Promis
   postJson(
     "/chat",
     toChatBody(request),
-    (kind, cause) => new ChatRequestError(kind, cause),
+    (kind: RequestKind, cause?: unknown) => new ChatRequestError(kind, cause),
     mapChatClientError
   );
