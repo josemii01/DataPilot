@@ -33,6 +33,23 @@ describe("SectionMenu", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("muestra la marca a la izquierda del menú", () => {
+    render(
+      <SectionMenu
+        items={items}
+        active="hoja"
+        onSelect={vi.fn()}
+        logo="assets/logo-round.png"
+        title="DataPilot"
+        sheetName="Ventas"
+      />
+    );
+
+    expect(screen.getByText("DataPilot")).toBeTruthy();
+    expect(screen.getByText("Ventas")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "DataPilot" })).toBeTruthy();
+  });
+
   it("abre el menú estrecho con las mismas entradas", () => {
     render(<SectionMenu items={items} active="hoja" onSelect={vi.fn()} />);
 

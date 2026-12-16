@@ -1,6 +1,5 @@
 import * as React from "react";
 import SectionMenu from "./SectionMenu";
-import Header from "./Header";
 import DataTable from "./DataTable";
 import StatusCard from "./StatusCard";
 import AskAboutButton from "./AskAboutButton";
@@ -131,7 +130,8 @@ const useStyles = makeStyles({
     gap: "12px",
     padding: "12px",
     width: "100%",
-    maxWidth: "100%",
+    maxWidth: "1200px",
+    margin: "0 auto",
     minWidth: 0,
     boxSizing: "border-box",
     "@media (max-width: 350px)": {
@@ -512,8 +512,14 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
   return (
     <div className={styles.root}>
-      <Header logo="assets/logo-round.png" title={title} sheetName={payload?.sheetName} />
-      <SectionMenu items={menuItems} active={activeSection} onSelect={setActiveSection} />
+      <SectionMenu
+        items={menuItems}
+        active={activeSection}
+        onSelect={setActiveSection}
+        logo="assets/logo-round.png"
+        title={title}
+        sheetName={payload?.sheetName}
+      />
       <div className={styles.content}>
         {status === "reading" ? <Spinner label="Leyendo la hoja activa" /> : null}
 

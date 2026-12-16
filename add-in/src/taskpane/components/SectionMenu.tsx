@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Button, makeStyles, tokens } from "@fluentui/react-components";
+import { Button, Image, makeStyles, Text, tokens } from "@fluentui/react-components";
 
 export interface SectionMenuItem {
   id: string;
@@ -12,29 +12,71 @@ export interface SectionMenuProps {
   items: SectionMenuItem[];
   active: string;
   onSelect: (id: string) => void;
+  logo?: string;
+  title?: string;
+  sheetName?: string;
 }
+
+const MAX_WIDTH = "1200px";
 
 const useStyles = makeStyles({
   bar: {
     position: "sticky",
     top: 0,
     zIndex: 20,
-    display: "flex",
-    alignItems: "center",
     width: "100%",
     maxWidth: "100%",
-    minWidth: 0,
     boxSizing: "border-box",
-    padding: "8px 0",
+    padding: "6px 0",
     backgroundColor: tokens.colorNeutralBackground1,
     borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+  },
+  inner: {
+    display: "flex",
+    alignItems: "center",
+    gap: "16px",
+    width: "100%",
+    maxWidth: MAX_WIDTH,
+    margin: "0 auto",
+    padding: "0 12px",
+    boxSizing: "border-box",
+  },
+  brand: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    flexShrink: 0,
+    minWidth: 0,
+  },
+  logo: {
+    width: "36px",
+    height: "36px",
+    borderRadius: "50%",
+    objectFit: "contain",
+  },
+  brandText: {
+    display: "flex",
+    flexDirection: "column",
+    minWidth: 0,
+  },
+  brandTitle: {
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground1,
+    whiteSpace: "nowrap",
+  },
+  brandSheet: {
+    color: tokens.colorNeutralForeground3,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   tabs: {
     display: "flex",
     flexWrap: "nowrap",
     justifyContent: "center",
+    flex: "1 1 auto",
     gap: "4px",
-    width: "100%",
+    minWidth: 0,
     overflowX: "auto",
     "@media (max-width: 350px)": {
       display: "none",
@@ -42,8 +84,9 @@ const useStyles = makeStyles({
   },
   narrow: {
     display: "none",
-    justifyContent: "center",
-    width: "100%",
+    justifyContent: "flex-end",
+    flex: "1 1 auto",
+    minWidth: 0,
     position: "relative",
     "@media (max-width: 350px)": {
       display: "flex",
@@ -68,8 +111,10 @@ const useStyles = makeStyles({
   },
 });
 
+// Barra fija: marca a la izquierda y secciones centradas dentro del mismo
+// ancho máximo que el contenido, para que sus bordes coincidan.
 const SectionMenu: React.FC<SectionMenuProps> = (props: SectionMenuProps) => {
-  const { items, active, onSelect } = props;
+  const { items, active, onSelect, logo, title, sheetName } = props;
   const styles = useStyles();
   const [open, setOpen] = React.useState(false);
 
@@ -96,23 +141,34 @@ const SectionMenu: React.FC<SectionMenuProps> = (props: SectionMenuProps) => {
 
   return (
     <div className={styles.bar}>
-      <div className={styles.tabs} role="tablist" aria-label="Secciones del panel">
-        {items.map(renderItem)}
-      </div>
-      <div className={styles.narrow}>
-        <Button
-          size="small"
-          aria-expanded={open}
-          aria-label="Menú de secciones"
-          onClick={() => setOpen((value) => !value)}
-        >
-          Menú
-        </Button>
-        {open ? (
-          <div className={styles.dropdown} role="tablist" aria-label="Secciones del panel">
-            {items.map(renderItem)}
+      <div className={styles.inner}>
+        <div className={styles.brand}>
+          {logo !== undefined ? <Image className={styles.logo} src={logo} alt={title ?? ""} /> : null}
+          <div className={styles.brandText}>
+            {title !== undefined ? <Text className={styles.brandTitle}>{title}</Text> : null}
+            {sheetName !== undefined && sheetName !== "" ? (
+              <Text className={styles.brandSheet}>{sheetName}</Text>
+            ) : null}
           </div>
-        ) : null}
+        </div>
+        <div className={styles.tabs} role="tablist" aria-label="Secciones del panel">
+          {items.map(renderItem)}
+        </div>
+        <div className={styles.narrow}>
+          <Button
+            size="small"
+            aria-expanded={open}
+            aria-label="Menú de secciones"
+            onClick={() => setOpen((value) => !value)}
+          >
+            Menú
+          </Button>
+          {open ? (
+            <div className={styles.dropdown} role="tablist" aria-label="Secciones del panel">
+              {items.map(renderItem)}
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );
