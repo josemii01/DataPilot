@@ -24,6 +24,10 @@ const useStyles = makeStyles({
       paddingBottom: "16px",
     },
   },
+  logo: {
+    borderRadius: "50%",
+    objectFit: "contain",
+  },
   title: {
     fontSize: tokens.fontSizeHero900,
     fontWeight: tokens.fontWeightRegular,
@@ -50,7 +54,7 @@ const Header: React.FC<HeaderProps> = (props: HeaderProps) => {
 
   return (
     <section className={styles.welcome__header}>
-      <Image width="90" height="90" src={logo} alt={title} />
+      <Image className={styles.logo} width="90" height="90" src={logo} alt={title} />
       <h1 className={styles.title}>{title}</h1>
       {sheetName ? <Text className={styles.sheetName}>{sheetName}</Text> : null}
     </section>

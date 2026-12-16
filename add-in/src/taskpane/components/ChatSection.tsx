@@ -195,16 +195,29 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
     wordBreak: "break-word",
   },
+  userBubble: {
+    alignSelf: "flex-end",
+    maxWidth: "85%",
+    padding: "8px 12px",
+    borderRadius: "12px 12px 4px 12px",
+    backgroundColor: tokens.colorBrandBackground,
+    color: tokens.colorNeutralForegroundInverted,
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+  },
   answer: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: "6px",
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
     boxSizing: "border-box",
     overflowWrap: "anywhere",
     wordBreak: "break-word",
+    borderRadius: "12px 12px 12px 4px",
+    backgroundColor: tokens.colorNeutralBackground3,
+    padding: "10px 12px",
   },
   figures: {
     display: "flex",
@@ -451,9 +464,9 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
         <div className={styles.history} aria-label="Historial del chat">
           {history.map((turn, index) => (
             <div key={index} className={styles.turn}>
-              <Text weight="semibold" className={styles.turnQuestion}>
-                {turn.question}
-              </Text>
+              <div className={styles.userBubble}>
+                <Text className={styles.turnQuestion}>{turn.question}</Text>
+              </div>
               <Card className={styles.answer}>
                 <Badge appearance="tint" color="brand">
                   {turnLabel(turn.answer)}

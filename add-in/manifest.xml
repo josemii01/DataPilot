@@ -9,8 +9,8 @@
   <DefaultLocale>es-ES</DefaultLocale>
   <DisplayName DefaultValue="DataPilot"/>
   <Description DefaultValue="Analista inteligente de datos en el panel lateral."/>
-  <IconUrl DefaultValue="https://localhost:3000/assets/icon-32.png"/>
-  <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-64.png"/>
+  <IconUrl DefaultValue="https://localhost:3000/assets/icon-32-round.png"/>
+  <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-64-round.png"/>
   <SupportUrl DefaultValue="https://github.com/josemii01/DataPilot"/>
   <AppDomains>
     <AppDomain>https://github.com</AppDomain>
@@ -65,9 +65,9 @@
     </Hosts>
     <Resources>
       <bt:Images>
-        <bt:Image id="Icon.16x16" DefaultValue="https://localhost:3000/assets/icon-16.png"/>
-        <bt:Image id="Icon.32x32" DefaultValue="https://localhost:3000/assets/icon-32.png"/>
-        <bt:Image id="Icon.80x80" DefaultValue="https://localhost:3000/assets/icon-80.png"/>
+        <bt:Image id="Icon.16x16" DefaultValue="https://localhost:3000/assets/icon-16-round.png"/>
+        <bt:Image id="Icon.32x32" DefaultValue="https://localhost:3000/assets/icon-32-round.png"/>
+        <bt:Image id="Icon.80x80" DefaultValue="https://localhost:3000/assets/icon-80-round.png"/>
       </bt:Images>
       <bt:Urls>
         <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://github.com/josemii01/DataPilot" />

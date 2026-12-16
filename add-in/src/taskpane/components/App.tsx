@@ -507,7 +507,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
   return (
     <div className={styles.root}>
-      <Header logo="assets/logo-filled.png" title={title} sheetName={payload?.sheetName} />
+      <Header logo="assets/logo-round.png" title={title} sheetName={payload?.sheetName} />
       <div className={styles.content}>
         {status === "reading" ? <Spinner label="Leyendo la hoja activa" /> : null}
 
