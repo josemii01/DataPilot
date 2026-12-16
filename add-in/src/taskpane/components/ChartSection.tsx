@@ -199,7 +199,7 @@ function renderBarChart(
 
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows} margin={{ top: 8, right: 12, bottom: 52, left: 64 }}>
+      <BarChart data={rows} margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           dataKey="label"
@@ -219,7 +219,7 @@ function renderBarChart(
 function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.ReactElement {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data.points} margin={{ top: 8, right: 12, bottom: 52, left: 64 }}>
+      <LineChart data={data.points} margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           type="number"
@@ -243,7 +243,7 @@ function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.Reac
 function renderScatterChart(data: Extract<ChartData, { type: "scatter" }>): React.ReactElement {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ScatterChart margin={{ top: 8, right: 12, bottom: 52, left: 64 }}>
+      <ScatterChart margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           type="number"
