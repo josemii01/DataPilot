@@ -105,9 +105,10 @@ type AppAskQuestion = React.ComponentProps<typeof App>["askQuestion"];
 type AppComparePeriods = React.ComponentProps<typeof App>["comparePeriods"];
 
 function renderApp(askQuestion: AppAskQuestion, comparePeriods?: AppComparePeriods) {
-  return render(
+  const result = render(
     <App
       title="DataPilot"
+      initialSection="chat"
       loadSheet={vi.fn(async () => payload)}
       analyzeSheet={vi.fn(async () => ({
         profile,
@@ -120,6 +121,7 @@ function renderApp(askQuestion: AppAskQuestion, comparePeriods?: AppComparePerio
       askQuestion={askQuestion}
     />
   );
+  return result;
 }
 
 afterEach(cleanup);

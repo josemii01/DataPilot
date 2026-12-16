@@ -1,4 +1,5 @@
 import * as React from "react";
+import SectionMenu from "./SectionMenu";
 import Header from "./Header";
 import DataTable from "./DataTable";
 import StatusCard from "./StatusCard";
@@ -45,6 +46,7 @@ import type { ChatStatus } from "./ChatSection";
 
 interface AppProps {
   title: string;
+  initialSection?: string;
   loadSheet: () => Promise<SheetPayload>;
   analyzeSheet: AnalyzeSheet;
   comparePeriods: (input: ComparePeriodsInput) => Promise<SheetPeriodComparison>;
@@ -257,6 +259,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
   const {
     title,
+    initialSection,
     loadSheet,
     analyzeSheet,
     comparePeriods,
@@ -278,6 +281,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   );
   const [summaryReference, setSummaryReference] = React.useState<string | null>(null);
   const [reanalyzeVersion, setReanalyzeVersion] = React.useState(0);
+  const [activeSection, setActiveSection] = React.useState(initialSection ?? "hoja");
   const headerState = React.useMemo<HeaderState>(
     () => (payload ? detectHeader(payload) : "none"),
     [payload]
@@ -483,9 +487,34 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const headerRow = showsHeader && table ? (table.rows[0] ?? []) : null;
   const bodyRows = table ? (showsHeader ? table.rows.slice(1) : table.rows) : [];
 
+  const menuItems = [
+    { id: "hoja", label: "Hoja", enabled: status === "read" && payload !== null && table !== null, hint: "Lee la hoja activa" },
+    { id: "perfil", label: "Perfil", enabled: profileStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "calidad", label: "Calidad", enabled: qualityStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "anomalias", label: "Anomalías", enabled: anomaliesStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "periodos", label: "Periodos", enabled: periods.status === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "graficos", label: "Gráficos", enabled: profileStatus === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "chat", label: "Chat", enabled: activeSummaryReference !== null, hint: "Disponible tras analizar la hoja" },
+  ];
+  const activeEnabled = menuItems.some((item) => item.id === activeSection && item.enabled);
+  const loading =
+    status === "reading" ||
+    profileStatus === "idle" ||
+    profileStatus === "requesting" ||
+    qualityStatus === "idle" ||
+    qualityStatus === "requesting" ||
+    anomaliesStatus === "idle" ||
+    anomaliesStatus === "requesting" ||
+    periods.status === "idle" ||
+    periods.status === "requesting";
+  React.useEffect(() => {
+    if (!activeEnabled && !loading) setActiveSection("hoja");
+  }, [activeEnabled, loading]);
+
   return (
     <div className={styles.root}>
       <Header logo="assets/logo-round.png" title={title} sheetName={payload?.sheetName} />
+      <SectionMenu items={menuItems} active={activeSection} onSelect={setActiveSection} />
       <div className={styles.content}>
         {status === "reading" ? <Spinner label="Leyendo la hoja activa" /> : null}
 
@@ -503,6 +532,23 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
         {status === "read" && payload && table ? (
           <>
+            <div className={styles.actions} id="global-reanalyze">
+              <Button onClick={() => void readSheet()}>Reanalizar</Button>
+            </div>
+
+            {headerState === "ambiguous" && headerAnswer === null ? (
+              <div className={styles.question}>
+                <Text>¿La primera fila es encabezado?</Text>
+                <div className={styles.actions}>
+                  <Button appearance="primary" onClick={() => setHeaderAnswer("header")}>
+                    Sí, es encabezado
+                  </Button>
+                  <Button onClick={() => setHeaderAnswer("data")}>No, es dato</Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div role="tabpanel" id="panel-hoja" hidden={activeSection !== "hoja"}>
             <Text className={styles.summary}>
               {payload.address} · {payload.rowCount} filas × {payload.columnCount} columnas
             </Text>
@@ -517,18 +563,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </StatusCard>
             ) : null}
 
-            {headerState === "ambiguous" && headerAnswer === null ? (
-              <div className={styles.question}>
-                <Text>¿La primera fila es encabezado?</Text>
-                <div className={styles.actions}>
-                  <Button appearance="primary" onClick={() => setHeaderAnswer("header")}>
-                    Sí, es encabezado
-                  </Button>
-                  <Button onClick={() => setHeaderAnswer("data")}>No, es dato</Button>
-                </div>
-              </div>
-            ) : null}
-
+            </div>
             {profileStatus === "requesting" ? <Spinner label="Perfilando la hoja" /> : null}
 
             {profileStatus === "backend-unreachable" ? (
@@ -548,6 +583,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </StatusCard>
             ) : null}
 
+            <div role="tabpanel" id="panel-perfil" hidden={activeSection !== "perfil"}>
             {profileStatus === "ready" && profile ? (
               <section className={styles.profile} aria-label="Perfil de la hoja activa">
                 {profile.columns.length === 0 ? (
@@ -571,6 +607,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </section>
             ) : null}
 
+            </div>
             {qualityStatus === "requesting" ? <Spinner label="Diagnosticando la calidad" /> : null}
 
             {qualityStatus === "backend-unreachable" ? (
@@ -590,11 +627,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </StatusCard>
             ) : null}
 
+            <div role="tabpanel" id="panel-calidad" hidden={activeSection !== "calidad"}>
             {qualityStatus === "ready" && quality ? (
               <section className={styles.quality} aria-label="Diagnóstico de calidad de la hoja">
                 <div className={styles.qualityHeading}>
                   <Text weight="semibold">Diagnóstico de calidad</Text>
-                  <Button onClick={() => void readSheet()}>Reanalizar</Button>
                 </div>
                 <div className={styles.qualitySummary}>
                   {QUALITY_ISSUE_TYPES.map((type) => (
@@ -637,6 +674,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </section>
             ) : null}
 
+            </div>
+            <div role="tabpanel" id="panel-anomalias" hidden={activeSection !== "anomalias"}>
             <AnomaliesSection
               payload={payload}
               anomalies={anomalies}
@@ -644,8 +683,10 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               onRetry={() => void requestAnalyze(payload, showsHeader)}
               onAskAbout={askAboutEvidence}
             />
+            </div>
 
             {payload ? (
+            <div role="tabpanel" id="panel-periodos" hidden={activeSection !== "periodos"}>
               <PeriodsSection
                 payload={payload}
                 hasHeader={showsHeader}
@@ -660,12 +701,16 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 onRetry={() => periods.retry(payload)}
                 onAskAbout={askAboutEvidence}
               />
+            </div>
             ) : null}
 
             {profileStatus === "ready" && profile ? (
+            <div role="tabpanel" id="panel-graficos" hidden={activeSection !== "graficos"}>
               <ChartSection payload={payload} profile={profile} hasHeader={showsHeader} />
+            </div>
             ) : null}
 
+            <div role="tabpanel" id="panel-chat" hidden={activeSection !== "chat"}>
             <InsightsSection
               payload={payload}
               report={insights.report}
@@ -714,6 +759,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               }}
             />
 
+            </div>
+            <div id="panel-hoja-preview" hidden={activeSection !== "hoja"}>
             {isTrimmed ? (
               <Text className={styles.note}>
                 Mostrando {table.shownRowCount} de {payload.rowCount} filas y{" "}
@@ -726,6 +773,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               headers={headerRow ?? []}
               rows={bodyRows}
             />
+            </div>
           </>
         ) : null}
       </div>

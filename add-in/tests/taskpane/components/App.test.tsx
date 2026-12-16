@@ -169,6 +169,7 @@ interface AppOverrides {
   payload?: SheetPayload;
   analyzeSheet?: AppProps["analyzeSheet"];
   comparePeriods?: AppProps["comparePeriods"];
+  section?: string;
 }
 
 function renderApp(overrides: AppOverrides = {}) {
@@ -185,6 +186,7 @@ function renderApp(overrides: AppOverrides = {}) {
   render(
     <App
       title="DataPilot"
+      initialSection={overrides.section}
       loadSheet={vi.fn(async () => overrides.payload ?? makeAmbiguousPayload())}
       analyzeSheet={analyzeSheet}
       comparePeriods={comparePeriods}
@@ -202,7 +204,7 @@ describe("App", () => {
   // RF-03 / escenario 3: con el encabezado ambiguo y sin responder, el botón
   // de enviar del chat está deshabilitado; al responder, se habilita.
   it("mantiene el chat deshabilitado hasta resolver el encabezado", async () => {
-    renderApp();
+    renderApp({ section: "chat" });
 
     const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
     fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
@@ -219,7 +221,7 @@ describe("App", () => {
 
   // CB-01: con encabezado cierto no hay pregunta pendiente y el chat funciona.
   it("no bloquea el chat con encabezado cierto", async () => {
-    renderApp({ payload: makeCertainPayload() });
+    renderApp({ payload: makeCertainPayload() , section: "chat" });
 
     const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
     fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {
@@ -243,6 +245,7 @@ describe("App", () => {
     const askQuestion = vi.fn(async () => answer);
     render(
       <App
+        initialSection="chat"
         title="DataPilot"
         loadSheet={vi.fn(async () => makeCertainPayload())}
         analyzeSheet={analyzeSheet}
@@ -290,6 +293,7 @@ describe("App", () => {
     const askQuestion = vi.fn(async () => answer);
     render(
       <App
+        initialSection="chat"
         title="DataPilot"
         loadSheet={vi.fn(async () => {
           sheetReads += 1;
@@ -348,7 +352,7 @@ describe("App", () => {
     const explainInsights = vi
       .spyOn(explainInsightsService, "explainInsights")
       .mockResolvedValue(report);
-    renderApp();
+    renderApp({ section: "chat" });
 
     const explainButton = () =>
       within(screen.getByRole("region", { name: "Insights de la hoja activa" })).getByRole(
@@ -408,7 +412,7 @@ describe("App", () => {
       summaryReference,
     }));
     const comparePeriods = vi.fn(async () => comparison);
-    renderApp({ payload, analyzeSheet, comparePeriods });
+    renderApp({ payload, analyzeSheet, comparePeriods , section: "periodos" });
 
     const periodsSection = await screen.findByRole("region", {
       name: "Comparación de periodos de la hoja activa",
@@ -435,7 +439,7 @@ describe("App", () => {
       periods: comparison,
       summaryReference,
     }));
-    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet , section: "perfil" });
 
     await screen.findByRole("region", { name: "Perfil de la hoja activa" });
 
@@ -503,6 +507,7 @@ describe("App", () => {
   // muestra las primeras 100 y un texto «y N más».
   it("muestra como mucho 100 incidencias de calidad y añade «y N más»", async () => {
     renderApp({
+      section: "calidad",
       payload: makeCertainPayload(),
       analyzeSheet: vi.fn(async () => ({
         profile,
@@ -528,7 +533,7 @@ describe("App", () => {
       periods: comparison,
       summaryReference,
     }));
-    renderApp({ payload: makeCertainPayload(), analyzeSheet });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet , section: "calidad" });
 
     const qualitySection = await screen.findByRole("region", {
       name: "Diagnóstico de calidad de la hoja",
@@ -550,6 +555,7 @@ describe("App", () => {
   // CB-02: con exactamente 100 incidencias, se muestran todas sin «y N más».
   it("muestra 100 incidencias de calidad sin el texto «y N más»", async () => {
     renderApp({
+      section: "calidad",
       payload: makeCertainPayload(),
       analyzeSheet: vi.fn(async () => ({
         profile,
@@ -578,10 +584,9 @@ describe("App", () => {
       summaryReference,
     }));
     const comparePeriods = vi.fn(async () => comparison);
-    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods , section: "periodos" });
 
-    await screen.findByRole("region", { name: "Perfil de la hoja activa" });
-    expect(analyzeSheet).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(1));
 
     const periodsSection = await screen.findByRole("region", {
       name: "Comparación de periodos de la hoja activa",
@@ -606,7 +611,7 @@ describe("App", () => {
     const comparePeriods = vi.fn(async () => {
       throw new Error("timeout");
     });
-    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods });
+    renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods , section: "periodos" });
 
     const periodsSection = await screen.findByRole("region", {
       name: "Comparación de periodos de la hoja activa",
@@ -636,6 +641,7 @@ describe("App", () => {
     const askQuestion = vi.fn(async () => answer);
     render(
       <App
+        initialSection="calidad"
         title="DataPilot"
         loadSheet={vi.fn(async () => makeCertainPayload())}
         analyzeSheet={vi.fn(async () => ({
@@ -656,6 +662,7 @@ describe("App", () => {
     fireEvent.click(
       within(qualitySection).getAllByRole("button", { name: "Preguntar sobre esto" })[0]!
     );
+    fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
 
     const chat = screen.getByRole("region", { name: "Chat sobre el resumen calculado" });
     const input = within(chat).getByLabelText("Pregunta sobre la hoja") as HTMLInputElement;
@@ -679,6 +686,7 @@ describe("App", () => {
     const askQuestion = vi.fn(async () => answer);
     render(
       <App
+        initialSection="periodos"
         title="DataPilot"
         loadSheet={vi.fn(async () => makeCertainPayload())}
         analyzeSheet={vi.fn(async () => ({
@@ -700,6 +708,7 @@ describe("App", () => {
     fireEvent.click(
       within(periodsSection).getByRole("button", { name: "Preguntar sobre esto" })
     );
+    fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
 
     const chat = screen.getByRole("region", { name: "Chat sobre el resumen calculado" });
     const input = within(chat).getByLabelText("Pregunta sobre la hoja") as HTMLInputElement;
@@ -720,6 +729,7 @@ describe("App", () => {
       .mockResolvedValue(answer);
     render(
       <App
+        initialSection="periodos"
         title="DataPilot"
         loadSheet={vi.fn(async () => makeCertainPayload())}
         analyzeSheet={analyzeSheet}
@@ -735,6 +745,7 @@ describe("App", () => {
       target: { value: "year" },
     });
     await waitFor(() => expect(comparePeriods).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
 
     const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
     fireEvent.change(within(chat).getByLabelText("Pregunta sobre la hoja"), {

@@ -1,0 +1,45 @@
+import * as React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import "@testing-library/jest-dom/vitest";
+import SectionMenu, { type SectionMenuItem } from "../../../src/taskpane/components/SectionMenu";
+
+const items: SectionMenuItem[] = [
+  { id: "hoja", label: "Hoja", enabled: true },
+  { id: "perfil", label: "Perfil", enabled: true },
+  { id: "calidad", label: "Calidad", enabled: false, hint: "Disponible tras analizar la hoja" },
+];
+
+afterEach(cleanup);
+
+describe("SectionMenu", () => {
+  it("muestra las siete entradas con la activa seleccionada", () => {
+    const onSelect = vi.fn();
+    render(<SectionMenu items={items} active="hoja" onSelect={onSelect} />);
+
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.getByRole("tab", { name: "Hoja" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Perfil" }));
+    expect(onSelect).toHaveBeenCalledWith("perfil");
+  });
+
+  it("deja las entradas no disponibles atenuadas y sin selección", () => {
+    const onSelect = vi.fn();
+    render(<SectionMenu items={items} active="hoja" onSelect={onSelect} />);
+
+    const disabled = screen.getByRole("tab", { name: "Calidad" });
+    expect(disabled).toBeDisabled();
+    fireEvent.click(disabled);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("abre el menú estrecho con las mismas entradas", () => {
+    render(<SectionMenu items={items} active="hoja" onSelect={vi.fn()} />);
+
+    const button = screen.getByText("Menú");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByText("Hoja")).toHaveLength(2);
+  });
+});
