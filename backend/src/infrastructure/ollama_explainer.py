@@ -38,7 +38,10 @@ REPORT_INSTRUCTION = (
 
 CHAT_INSTRUCTION = (
     'Devuelve solo {"text":"..."}. Explica la cifra calculada con frases '
-    "breves, sin añadir cifras ni causas."
+    "breves, sin añadir cifras ni causas. Si el bloque de evidencias contiene "
+    "una lista de valores, usa solo esos valores y sus recuentos, sin añadir "
+    "otros; si contiene fechas, usa solo esas fechas, sin añadir otras ni "
+    "recuentos de fechas."
 )
 
 GenerateText = Callable[[str], str]
