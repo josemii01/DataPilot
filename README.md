@@ -145,7 +145,7 @@ El panel incluye nombres accesibles para las secciones y tablas, roles de pesta�
 
 ### Trazas locales del ciclo de desarrollo
 
-Phoenix es opcional y se usa en `127.0.0.1` para observar trazas del ciclo de trabajo. No es telemetría del producto ni se conecta a un servicio SaaS. En un entorno con las skills instaladas, se prepara con `setup-phoenix` y se inicia con `start-phoenix`. Las métricas locales del backend son independientes de Phoenix.
+Phoenix es opcional y se usa en `127.0.0.1` para observar trazas del ciclo de trabajo. No es telemetría del producto ni se conecta a un servicio SaaS. En un entorno con las skills instaladas, `/setup-phoenix apply` crea `.phoenix/` y escribe `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` en `.env`; `/start-phoenix` arranca el colector con `uvx arize-phoenix==23.0.0 serve` solo en local y `/stop-phoenix` lo detiene. Las variables opcionales están documentadas en `.env.example`; sin `PHOENIX_COLLECTOR_ENDPOINT` no se envían trazas. Las métricas locales del backend son independientes de Phoenix.
 
 ## Contribuir y entregar cambios
 
