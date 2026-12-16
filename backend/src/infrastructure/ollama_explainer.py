@@ -29,7 +29,6 @@ from src.domain.insight_summary import (
     evidence_text,
     summary_as_data,
 )
-
 REPORT_INSTRUCTION = (
     'Devuelve solo {"insights":[{"text":"...","evidenceIds":["id"]}]}. '
     "Una frase breve por conclusión, cada una con al menos un id del bloque. "
@@ -37,11 +36,12 @@ REPORT_INSTRUCTION = (
 )
 
 CHAT_INSTRUCTION = (
-    'Devuelve solo {"text":"..."}. Explica la cifra calculada con frases '
-    "breves, sin añadir cifras ni causas. Si el bloque de evidencias contiene "
-    "una lista de valores, usa solo esos valores y sus recuentos, sin añadir "
-    "otros; si contiene fechas, usa solo esas fechas, sin añadir otras ni "
-    "recuentos de fechas."
+    'Devuelve solo {"text":"..."}. Escribe una sola frase con la etiqueta y '
+    "el valor exactos de la cifra calculada, como «Celdas vacías: 0». No añadas "
+    "la fuente ni el nombre de la hoja: viajan por separado. No añadas "
+    "cifras ni causas. Si el bloque contiene una lista de valores, usa solo "
+    "esos valores y sus recuentos; si contiene fechas, usa solo esas fechas, "
+    "sin añadir otras ni recuentos de fechas."
 )
 
 GenerateText = Callable[[str], str]

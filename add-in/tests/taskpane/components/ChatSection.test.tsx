@@ -105,9 +105,10 @@ type AppAskQuestion = React.ComponentProps<typeof App>["askQuestion"];
 type AppComparePeriods = React.ComponentProps<typeof App>["comparePeriods"];
 
 function renderApp(askQuestion: AppAskQuestion, comparePeriods?: AppComparePeriods) {
-  return render(
+  const result = render(
     <App
       title="DataPilot"
+      initialSection="chat"
       loadSheet={vi.fn(async () => payload)}
       analyzeSheet={vi.fn(async () => ({
         profile,
@@ -120,6 +121,7 @@ function renderApp(askQuestion: AppAskQuestion, comparePeriods?: AppComparePerio
       askQuestion={askQuestion}
     />
   );
+  return result;
 }
 
 afterEach(cleanup);
@@ -242,7 +244,8 @@ describe("ChatSection", () => {
     // respuesta normal, con su insignia, no como error.
     const sinCifra: ChatAnswer = {
       question: "¿De qué color es la hoja?",
-      answer: "Sobre Ventas puedo responder con estas cifras: Filas de datos de la hoja (6).",
+      answer:
+        "No puedo contestar tu pregunta «¿De qué color es la hoja?» porque no ha sido posible obtenerlo de forma determinista a partir del resumen de «Ventas».",
       figures: [],
       source: "resumen-sin-cifra",
     };
@@ -258,7 +261,7 @@ describe("ChatSection", () => {
     fireEvent.click(within(chat).getByRole("button", { name: "Preguntar" }));
 
     await waitFor(() =>
-      expect(within(chat).getByText("Respuesta sin cifra determinista")).toBeTruthy()
+      expect(within(chat).getByText("Sin cifra para esta pregunta")).toBeTruthy()
     );
     expect(within(chat).getByText(sinCifra.answer)).toBeTruthy();
     expect(within(chat).queryByText("Motor local no disponible")).toBeNull();
@@ -295,13 +298,47 @@ describe("ChatSection", () => {
     expect(within(history).getByText(answer.answer)).toBeTruthy();
   });
 
+  it("muestra la procedencia pero no las cifras como insignias", () => {
+    const turno: ChatTurn = {
+      question: answer.question,
+      answer: {
+        ...answer,
+        source: "modelo-local",
+        figures: [
+          {
+            id: "quality.empty-cell",
+            source: "quality",
+            label: "Celdas vacías",
+            value: "0",
+            number: 0,
+          },
+        ],
+      },
+    };
+    render(
+      <ChatSection
+        turns={[turno]}
+        status="idle"
+        question=""
+        onQuestionChange={() => undefined}
+        onAsk={() => undefined}
+        onRetry={() => undefined}
+        onReanalyze={() => undefined}
+      />
+    );
+
+    const chat = screen.getByRole("region", { name: "Chat sobre el resumen calculado" });
+    expect(within(chat).getByText("Explicado por el modelo local")).toBeTruthy();
+    expect(within(chat).queryByText("Celdas vacías: 0")).toBeNull();
+  });
+
   // RF-06 / escenario 5: la respuesta del chat sobre una hoja recortada
   // muestra el aviso de alcance junto a la cifra.
   it("muestra el aviso de alcance del análisis recortado en la respuesta", async () => {
     const conAviso: ChatAnswer = {
       question: "¿Cuántas celdas vacías hay?",
       answer:
-        "Celdas vacías: 0. Fuente: calidad del resumen calculado de Ventas. " +
+        "Según el resumen, hay 0 celdas vacías. " +
         "La hoja se leyó recortada por el límite de filas o celdas: las cifras " +
         "corresponden solo a la parte leída.",
       figures: [],
@@ -378,6 +415,37 @@ describe("ChatSection", () => {
 
     expect(within(chat).queryByLabelText("Sugerencias del chat")).toBeNull();
     expect(within(chat).getByLabelText("Historial del chat")).toBeTruthy();
+  });
+
+  it("muestra preguntas recomendadas desde el inicio y permite preguntarlas", async () => {
+    const askQuestion = vi.fn<AppAskQuestion>().mockResolvedValue(answer);
+    renderApp(askQuestion);
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    const recommended = within(chat).getByLabelText("Preguntas recomendadas");
+    const button = within(recommended).getByRole("button", {
+      name: "¿Cuántas celdas vacías hay?",
+    });
+    expect(button).toBeTruthy();
+
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(askQuestion).toHaveBeenCalledWith(
+        payload,
+        "¿Cuántas celdas vacías hay?",
+        expect.anything(),
+        true,
+        { summaryReference: "resumen-ventas" }
+      )
+    );
+  });
+
+  it("coloca los insights debajo del chat", async () => {
+    renderApp(vi.fn<AppAskQuestion>().mockResolvedValue(answer));
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    const insights = screen.getByRole("region", { name: "Insights de la hoja activa" });
+    expect(chat.compareDocumentPosition(insights) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   // RF-01 / escenario 1: el campo sugiere columnas del perfil y métricas
@@ -567,7 +635,7 @@ describe("ChatSection", () => {
       "redaccion-rechazada",
     ];
     const etiquetas = [
-      "Respuesta sin cifra determinista",
+      "Sin cifra para esta pregunta",
       "Respaldo del resumen: modelo local no disponible",
       "Respaldo del resumen: redacción del modelo rechazada",
     ];
@@ -611,7 +679,7 @@ describe("ChatSection", () => {
     for (const etiqueta of etiquetas) {
       expect(within(history).getByText(etiqueta)).toBeTruthy();
     }
-    expect(within(history).getByText("Cifra calculada por el motor")).toBeTruthy();
+    expect(within(history).queryByText("Cifra calculada por el motor")).toBeNull();
   });
 
   // RF-04 / escenario 4: la copia escribe pregunta, respuesta, cifras y
@@ -684,7 +752,7 @@ describe("ChatSection", () => {
       expect(texto).toContain("Pregunta: ¿Cuál es la facturación?");
       expect(texto).toContain("Respuesta: Suma de facturación en toda la hoja: 651.25.");
       expect(texto).toContain("Suma de facturación en toda la hoja: 651.25");
-      expect(texto).toContain("Fuente: Cifra calculada por el motor (resumen-calculado)");
+      expect(texto).not.toContain("Fuente:");
       // Nada del otro turno.
       expect(texto).not.toContain("¿Cuántas unidades se vendieron en marzo?");
       expect(texto).not.toContain("unidades");

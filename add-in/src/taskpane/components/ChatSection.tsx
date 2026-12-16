@@ -1,4 +1,5 @@
 import * as React from "react";
+import StatusCard from "./StatusCard";
 import {
   Badge,
   Button,
@@ -12,6 +13,7 @@ import {
 import { MAX_QUESTION_LENGTH } from "../../shared/chat";
 import type { ChatAnswer, ChatFallbackReason, ChatTurn } from "../../shared/chat";
 import type { Evidence } from "../../shared/sheetInsights";
+import { layoutSpacing } from "./layoutSpacing";
 
 export type ChatStatus =
   | "idle"
@@ -49,6 +51,15 @@ const HABITUAL_METRICS: string[] = [
   "mediana",
   "valores únicos",
   "anomalías",
+];
+
+// Preguntas que el selector determinista del motor puede responder sin depender
+// de una respuesta previa: se ofrecen desde que se abre el chat.
+const RECOMMENDED_QUESTIONS: string[] = [
+  "¿Cuántas celdas vacías hay?",
+  "¿Cuántas filas duplicadas hay?",
+  "¿Cuántos errores de Excel hay?",
+  "¿Cuántas anomalías hay?",
 ];
 
 const WORD_END = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]+$/;
@@ -118,18 +129,31 @@ function formatTurnForClipboard(turn: ChatTurn): string {
       lines.push(`- ${figure.label}: ${figure.value}`);
     }
   }
-  lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  if (shouldShowSourceBadge(turn.answer)) {
+    lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  }
   return lines.join("\n");
+}
+
+function shouldShowSourceBadge(answer: ChatAnswer): boolean {
+  const reason = answer.fallbackReason;
+  if (
+    answer.source === "resumen-calculado" &&
+    (reason === undefined || reason === null)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 const SOURCE_LABELS: Record<string, string> = {
   "modelo-local": "Explicado por el modelo local",
   "resumen-calculado": "Cifra calculada por el motor",
-  "resumen-sin-cifra": "Respuesta sin cifra determinista",
+  "resumen-sin-cifra": "Sin cifra para esta pregunta",
 };
 
 const FALLBACK_REASON_LABELS: Record<ChatFallbackReason, string> = {
-  "sin-cifra-determinista": "Respuesta sin cifra determinista",
+  "sin-cifra-determinista": "Sin cifra para esta pregunta",
   "modelo-no-disponible": "Respaldo del resumen: modelo local no disponible",
   "redaccion-rechazada": "Respaldo del resumen: redacción del modelo rechazada",
 };
@@ -146,7 +170,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -154,7 +178,7 @@ const useStyles = makeStyles({
   },
   question: {
     display: "flex",
-    gap: "8px",
+    gap: layoutSpacing.inline,
     flexWrap: "wrap",
     alignItems: "stretch",
     width: "100%",
@@ -178,12 +202,12 @@ const useStyles = makeStyles({
   shell: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: layoutSpacing.stack,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
     boxSizing: "border-box",
-    padding: "12px",
+    padding: `${layoutSpacing.cardInner} 14px`,
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderRadius: "12px",
     backgroundColor: tokens.colorNeutralBackground1,
@@ -191,7 +215,7 @@ const useStyles = makeStyles({
   history: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stack,
     width: "100%",
     minWidth: 0,
     maxHeight: "320px",
@@ -205,12 +229,13 @@ const useStyles = makeStyles({
     width: "100%",
     minWidth: 0,
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
-    paddingTop: "10px",
+    paddingTop: layoutSpacing.stack,
+    marginTop: layoutSpacing.stackTight,
   },
   turn: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -233,7 +258,7 @@ const useStyles = makeStyles({
   answer: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -244,17 +269,10 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground3,
     padding: "10px 12px",
   },
-  figures: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "4px",
-    minWidth: 0,
-    maxWidth: "100%",
-  },
   suggestions: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -262,7 +280,7 @@ const useStyles = makeStyles({
   suggestionList: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     minWidth: 0,
     maxWidth: "100%",
     "@media (max-width: 350px)": {
@@ -408,55 +426,69 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onAsk();
   };
 
+  const askRecommendedQuestion = (nextQuestion: string) => {
+    if (disabled || status === "requesting") {
+      return;
+    }
+    if (onSuggestion !== undefined) {
+      onSuggestion(nextQuestion);
+      return;
+    }
+    onQuestionChange(nextQuestion);
+    onAsk();
+  };
+
+  // Se detiene la propagación para que Office WebView no reenvíe el menú al
+  // host (Excel), pero no se cancela: el menú del navegador sigue disponible
+  // para copiar o inspeccionar.
+  const keepFocusInPane = (event: React.MouseEvent) => {
+    event.stopPropagation();
+  };
+
   return (
-    <section className={styles.root} aria-label="Chat sobre el resumen calculado">
+    <section
+      className={styles.root}
+      aria-label="Chat sobre el resumen calculado"
+      onContextMenu={keepFocusInPane}
+    >
       <Text weight="semibold">Pregunta sobre la hoja</Text>
       <Text className={styles.note}>
         Las cifras salen del resumen calculado; el modelo solo las explica.
       </Text>
 
 
-      <div className={styles.shell}>
-        <div className={styles.history} ref={historyRef} aria-label="Historial del chat">
+      <div className={styles.shell} onContextMenu={keepFocusInPane}>
+        <div
+          className={styles.history}
+          ref={historyRef}
+          aria-label="Historial del chat"
+          onContextMenu={keepFocusInPane}
+        >
       {status === "requesting" ? <Spinner label="Consultando el resumen" /> : null}
 
       {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>El motor local no responde. Vuelve a intentarlo cuando esté arrancado.</Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde. Vuelve a intentarlo cuando esté arrancado.
+        </StatusCard>
       ) : null}
 
       {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Pregunta no válida
-          </Badge>
-          <Text>
-            El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
-            arrancado.
-          </Text>
-        </Card>
+        <StatusCard badge="Pregunta no válida" color="warning">
+          El motor ha rechazado la pregunta. Revísala y vuelve a preguntar; el motor está
+          arrancado.
+        </StatusCard>
       ) : null}
 
       {status === "stale-summary" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Resumen caducado
-          </Badge>
-          <Text>
-            El resumen ya no está en el motor; vuelve a analizar la hoja para obtener una
-            referencia nueva.
-          </Text>
-          <Button appearance="primary" onClick={onReanalyze}>
-            Analizar de nuevo
-          </Button>
-        </Card>
+        <StatusCard
+          badge="Resumen caducado"
+          color="warning"
+          actionLabel="Analizar de nuevo"
+          onAction={onReanalyze}
+        >
+          El resumen ya no está en el motor; vuelve a analizar la hoja para obtener una
+          referencia nueva.
+        </StatusCard>
       ) : null}
 
       {history.length > 0 ? (
@@ -467,19 +499,12 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
                 <Text className={styles.turnQuestion}>{turn.question}</Text>
               </div>
               <Card className={styles.answer}>
-                <Badge appearance="tint" color="brand">
-                  {turnLabel(turn.answer)}
-                </Badge>
-                <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
-                {(turn.answer.figures ?? []).length > 0 ? (
-                  <div className={styles.figures}>
-                    {turn.answer.figures.map((figure) => (
-                      <Badge key={figure.id} appearance="tint" color="informative">
-                        {figure.label}: {figure.value}
-                      </Badge>
-                    ))}
-                  </div>
+                {shouldShowSourceBadge(turn.answer) ? (
+                  <Badge appearance="tint" color="brand">
+                    {turnLabel(turn.answer)}
+                  </Badge>
                 ) : null}
+                <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
                 <div className={styles.turnActions}>
                   <Button size="small" onClick={() => void copyTurn(turn, index)}>
                     Copiar
@@ -559,7 +584,23 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
             ))}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className={styles.suggestions} aria-label="Preguntas recomendadas">
+          <Text className={styles.note}>Preguntas recomendadas</Text>
+          <div className={styles.suggestionList}>
+            {RECOMMENDED_QUESTIONS.map((text) => (
+              <Button
+                key={text}
+                className={styles.suggestionButton}
+                disabled={disabled || status === "requesting"}
+                onClick={() => askRecommendedQuestion(text)}
+              >
+                {text}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

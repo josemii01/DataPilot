@@ -431,7 +431,7 @@ describe("PeriodsSection", () => {
   });
 
   // RF-02 / escenario 2: la fila de la comparación de periodos ofrece
-  // «Preguntar sobre esto» con la pregunta y la evidencia del último periodo;
+  // «Preguntar» con la pregunta y la evidencia del último periodo;
   // prellena el chat y no envía nada por sí misma.
   it("ofrece preguntar sobre la comparación con su pregunta y su evidencia", () => {
     const onAskAbout = vi.fn();
@@ -447,7 +447,7 @@ describe("PeriodsSection", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Preguntar sobre esto" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preguntar" }));
 
     expect(onAskAbout).toHaveBeenCalledTimes(1);
     expect(onAskAbout).toHaveBeenCalledWith(

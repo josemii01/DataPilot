@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Label, makeStyles, Select, Text, tokens } from "@fluentui/react-components";
+import { layoutSpacing } from "./layoutSpacing";
 import {
   Bar,
   BarChart,
@@ -67,7 +68,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -76,14 +77,14 @@ const useStyles = makeStyles({
   selectors: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stackLoose,
     width: "100%",
     minWidth: 0,
   },
   selector: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,
@@ -95,6 +96,7 @@ const useStyles = makeStyles({
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
+    marginTop: layoutSpacing.stackTight,
     height: "40vh",
     minHeight: "180px",
     maxHeight: "360px",
@@ -199,7 +201,7 @@ function renderBarChart(
 
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows} margin={{ top: 8, right: 12, bottom: 52, left: 64 }}>
+      <BarChart data={rows} margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           dataKey="label"
@@ -219,7 +221,7 @@ function renderBarChart(
 function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.ReactElement {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data.points} margin={{ top: 8, right: 12, bottom: 52, left: 64 }}>
+      <LineChart data={data.points} margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           type="number"
@@ -243,7 +245,7 @@ function renderLineChart(data: Extract<ChartData, { type: "line" }>): React.Reac
 function renderScatterChart(data: Extract<ChartData, { type: "scatter" }>): React.ReactElement {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ScatterChart margin={{ top: 8, right: 12, bottom: 52, left: 64 }}>
+      <ScatterChart margin={{ top: 8, right: 56, bottom: 52, left: 64 }}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis
           type="number"

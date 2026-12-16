@@ -1,20 +1,16 @@
 import * as React from "react";
+import DataTable from "./DataTable";
+import { layoutSpacing } from "./layoutSpacing";
+import StatusCard from "./StatusCard";
+import AskAboutButton from "./AskAboutButton";
 import {
   Badge,
   Button,
-  Card,
   Input,
   Label,
   makeStyles,
   Select,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableCellLayout,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
   Text,
   tokens,
 } from "@fluentui/react-components";
@@ -67,7 +63,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -76,14 +72,14 @@ const useStyles = makeStyles({
   form: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stackLoose,
     width: "100%",
     minWidth: 0,
   },
   topFields: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 240px))",
-    gap: "8px",
+    gap: layoutSpacing.stackLoose,
     justifyContent: "start",
     width: "100%",
     minWidth: 0,
@@ -94,7 +90,7 @@ const useStyles = makeStyles({
   field: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,
@@ -117,7 +113,7 @@ const useStyles = makeStyles({
   intervalFields: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 240px))",
-    gap: "8px",
+    gap: layoutSpacing.stackLoose,
     justifyContent: "start",
     width: "100%",
     minWidth: 0,
@@ -129,24 +125,6 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     overflowWrap: "anywhere",
     wordBreak: "break-word",
-  },
-  tableWrapper: {
-    width: "100%",
-    maxWidth: "100%",
-    minWidth: 0,
-    overflowX: "auto",
-    boxSizing: "border-box",
-  },
-  table: {
-    width: "100%",
-    tableLayout: "fixed",
-  },
-  cell: {
-    overflowWrap: "anywhere",
-    wordBreak: "break-word",
-    whiteSpace: "normal",
-    minWidth: 0,
-    verticalAlign: "top",
   },
 });
 
@@ -421,28 +399,17 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       {status === "requesting" ? <Spinner label="Comparando periodos" /> : null}
 
       {status === "backend-unreachable" ? (
-        <Card>
-          <Badge appearance="filled" color="danger">
-            Motor local no disponible
-          </Badge>
-          <Text>
-            El motor local no responde en {payload.sheetName}. La comparación de periodos no está
-            disponible; la lectura, la tabla, el perfil, la calidad y los gráficos siguen
-            disponibles.
-          </Text>
-          <Button appearance="primary" onClick={onRetry}>
-            Reintentar
-          </Button>
-        </Card>
+        <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
+          El motor local no responde en {payload.sheetName}. La comparación de periodos no está
+          disponible; la lectura, la tabla, el perfil, la calidad y los gráficos siguen
+          disponibles.
+        </StatusCard>
       ) : null}
 
       {status === "invalid-request" ? (
-        <Card>
-          <Badge appearance="filled" color="warning">
-            Petición no válida
-          </Badge>
-          <Text>El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.</Text>
-        </Card>
+        <StatusCard badge="Petición no válida" color="warning">
+          El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+        </StatusCard>
       ) : null}
 
       {displayedComparison !== null ? (
@@ -454,94 +421,40 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           {displayedComparison.comparisons.length === 0 ? (
             <Text className={styles.note}>{emptyReason(displayedComparison)}</Text>
           ) : (
-            <div className={styles.tableWrapper}>
-              <Table
-                className={styles.table}
-                size="extra-small"
-                aria-label="Comparaciones de periodos de la hoja"
-              >
-                <TableHeader>
-                  <TableRow>
-                    <TableHeaderCell className={styles.cell}>Comparación</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Periodo actual</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Filas</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Periodo anterior</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Filas</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Variación</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Variación %</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {displayedComparison.comparisons.map((item: PeriodComparison) => (
-                    <TableRow key={item.kind}>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {COMPARISON_KIND_LABELS[item.kind]}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {item.current.period}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {formatValue(item.current.value)}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {formatRows(item.current.rows)}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {item.previous.period}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {formatValue(item.previous.value)}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {formatRows(item.previous.rows)}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {formatValue(item.absoluteChange)}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          {formatPercentage(item.percentageChange)}
-                        </TableCellLayout>
-                      </TableCell>
-                      <TableCell className={styles.cell}>
-                        <TableCellLayout className={styles.cell}>
-                          <Button
-                            size="small"
-                            onClick={() =>
-                              onAskAbout?.(
-                                questionForComparison(item),
-                                evidenceIdForComparison(item)
-                              )
-                            }
-                          >
-                            Preguntar sobre esto
-                          </Button>
-                        </TableCellLayout>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <DataTable
+              label="Comparaciones de periodos de la hoja"
+              roomy
+              fixed
+              headers={[
+                "Comparación",
+                "Periodo actual",
+                "Valor",
+                "Filas",
+                "Periodo anterior",
+                "Valor",
+                "Filas",
+                "Variación",
+                "Variación %",
+                "Acción",
+              ]}
+              rows={displayedComparison.comparisons.map((item: PeriodComparison) => [
+                COMPARISON_KIND_LABELS[item.kind],
+                item.current.period,
+                formatValue(item.current.value),
+                formatRows(item.current.rows),
+                item.previous.period,
+                formatValue(item.previous.value),
+                formatRows(item.previous.rows),
+                formatValue(item.absoluteChange),
+                formatPercentage(item.percentageChange),
+                <AskAboutButton
+                  key="accion"
+                  question={questionForComparison(item)}
+                  evidenceId={evidenceIdForComparison(item)}
+                  onAskAbout={onAskAbout}
+                />,
+              ])}
+            />
           )}
         </>
       ) : null}

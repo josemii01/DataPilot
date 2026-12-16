@@ -30,7 +30,9 @@ def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary)
 
     assert answer.source == SOURCE_MODEL
     assert answer.question == EMPTY_CELLS_QUESTION
-    assert answer.answer == "Hay 0 celdas vacías."
+    assert answer.answer == (
+        "Hay 0 celdas vacías. Fuente: calidad del resumen calculado de Ventas."
+    )
     assert [figure.id for figure in answer.figures] == ["quality.empty-cell"]
 
     request = explainer.requests[0]
@@ -113,7 +115,9 @@ def test_the_chat_accepts_the_model_figure_with_comma_decimal(
     )
 
     assert answer.source == SOURCE_MODEL
-    assert answer.answer == "La media de unidades es 5,33."
+    assert answer.answer == (
+        "La media de unidades es 5,33. Fuente: perfil del resumen calculado de Ventas."
+    )
     assert [figure.id for figure in answer.figures] == ["profile.column-3.mean"]
 
 
@@ -173,7 +177,7 @@ def test_a_question_without_a_figure_does_not_get_one(
     assert explainer.requests == []  # sin cifra no se llama al modelo
     assert answer.figures == ()
     assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
-    assert "puedo responder con estas cifras:" in answer.answer
+    assert "Sin cifra determinista en Ventas. Cifras disponibles:" in answer.answer
 
 
 def test_a_model_text_with_a_figure_from_another_evidence_falls_back(
@@ -201,7 +205,7 @@ def test_without_a_model_or_a_figure_the_answer_names_the_available_figures(
 
     assert answer.source == SOURCE_SUMMARY_WITHOUT_FIGURE
     assert answer.figures == ()
-    assert "puedo responder con estas cifras:" in answer.answer
+    assert "Sin cifra determinista en Ventas. Cifras disponibles:" in answer.answer
     assert "no tiene una cifra" not in answer.answer
     assert "Filas de datos de la hoja (6)" in answer.answer
     assert "Celdas vacías (0)" in answer.answer

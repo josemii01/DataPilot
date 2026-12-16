@@ -1277,7 +1277,7 @@ def test_a_model_draft_with_invented_values_falls_back_to_the_summary(
 
     assert accepted.source == SOURCE_MODEL
     assert accepted.fallback_reason is None
-    assert accepted.answer == valid
+    assert accepted.answer == f"{valid} Fuente: perfil del resumen calculado de Ventas."
 
     invented = "Hay Teclado (3), Ratón (1), Monitor (1), Portátil (1) y Silla (1)."
     rejected = answer_question(
