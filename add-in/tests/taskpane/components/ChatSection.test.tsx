@@ -382,6 +382,37 @@ describe("ChatSection", () => {
     expect(within(chat).getByLabelText("Historial del chat")).toBeTruthy();
   });
 
+  it("muestra preguntas recomendadas desde el inicio y permite preguntarlas", async () => {
+    const askQuestion = vi.fn<AppAskQuestion>().mockResolvedValue(answer);
+    renderApp(askQuestion);
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    const recommended = within(chat).getByLabelText("Preguntas recomendadas");
+    const button = within(recommended).getByRole("button", {
+      name: "¿Cuántas celdas vacías hay?",
+    });
+    expect(button).toBeTruthy();
+
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(askQuestion).toHaveBeenCalledWith(
+        payload,
+        "¿Cuántas celdas vacías hay?",
+        expect.anything(),
+        true,
+        { summaryReference: "resumen-ventas" }
+      )
+    );
+  });
+
+  it("coloca los insights debajo del chat", async () => {
+    renderApp(vi.fn<AppAskQuestion>().mockResolvedValue(answer));
+
+    const chat = await screen.findByRole("region", { name: "Chat sobre el resumen calculado" });
+    const insights = screen.getByRole("region", { name: "Insights de la hoja activa" });
+    expect(chat.compareDocumentPosition(insights) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   // RF-01 / escenario 1: el campo sugiere columnas del perfil y métricas
   // habituales del selector determinista, y al elegirlas completa la pregunta.
   it("muestra y completa sugerencias de columna y métrica sin superar el límite", () => {

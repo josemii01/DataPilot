@@ -67,7 +67,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: "14px",
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -76,14 +76,14 @@ const useStyles = makeStyles({
   selectors: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: "14px",
     width: "100%",
     minWidth: 0,
   },
   selector: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: "8px",
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,

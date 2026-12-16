@@ -716,24 +716,6 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             ) : null}
 
             <div role="tabpanel" id="panel-chat" hidden={activeSection !== "chat"}>
-            <InsightsSection
-              payload={payload}
-              report={insights.report}
-              status={insights.status}
-              disabled={headerPending || activeSummaryReference === null}
-              onExplain={() => {
-                if (activeSummaryReference !== null) {
-                  void insights.request(activeSummaryReference);
-                }
-              }}
-              onRetry={() => {
-                if (activeSummaryReference !== null) {
-                  void insights.request(activeSummaryReference);
-                }
-              }}
-              onReanalyze={reanalyzeActiveSheet}
-            />
-
             <ChatSection
               answer={chat.answer}
               turns={chat.turns}
@@ -762,6 +744,24 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 chat.setQuestion(question);
                 askChatSection(question);
               }}
+            />
+
+            <InsightsSection
+              payload={payload}
+              report={insights.report}
+              status={insights.status}
+              disabled={headerPending || activeSummaryReference === null}
+              onExplain={() => {
+                if (activeSummaryReference !== null) {
+                  void insights.request(activeSummaryReference);
+                }
+              }}
+              onRetry={() => {
+                if (activeSummaryReference !== null) {
+                  void insights.request(activeSummaryReference);
+                }
+              }}
+              onReanalyze={reanalyzeActiveSheet}
             />
 
             </div>

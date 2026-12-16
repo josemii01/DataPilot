@@ -52,6 +52,15 @@ const HABITUAL_METRICS: string[] = [
   "anomalías",
 ];
 
+// Preguntas que el selector determinista del motor puede responder sin depender
+// de una respuesta previa: se ofrecen desde que se abre el chat.
+const RECOMMENDED_QUESTIONS: string[] = [
+  "¿Cuántas celdas vacías hay?",
+  "¿Cuántas filas duplicadas hay?",
+  "¿Cuántos errores de Excel hay?",
+  "¿Cuántas anomalías hay?",
+];
+
 const WORD_END = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]+$/;
 const WORD_ANY = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ]/g;
 
@@ -409,6 +418,18 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onAsk();
   };
 
+  const askRecommendedQuestion = (nextQuestion: string) => {
+    if (disabled || status === "requesting") {
+      return;
+    }
+    if (onSuggestion !== undefined) {
+      onSuggestion(nextQuestion);
+      return;
+    }
+    onQuestionChange(nextQuestion);
+    onAsk();
+  };
+
   return (
     <section className={styles.root} aria-label="Chat sobre el resumen calculado">
       <Text weight="semibold">Pregunta sobre la hoja</Text>
@@ -546,7 +567,23 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
             ))}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className={styles.suggestions} aria-label="Preguntas recomendadas">
+          <Text className={styles.note}>Preguntas recomendadas</Text>
+          <div className={styles.suggestionList}>
+            {RECOMMENDED_QUESTIONS.map((text) => (
+              <Button
+                key={text}
+                className={styles.suggestionButton}
+                disabled={disabled || status === "requesting"}
+                onClick={() => askRecommendedQuestion(text)}
+              >
+                {text}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

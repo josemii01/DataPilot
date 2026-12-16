@@ -62,7 +62,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: "14px",
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -71,14 +71,14 @@ const useStyles = makeStyles({
   form: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: "14px",
     width: "100%",
     minWidth: 0,
   },
   topFields: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 240px))",
-    gap: "8px",
+    gap: "14px",
     justifyContent: "start",
     width: "100%",
     minWidth: 0,
@@ -89,7 +89,7 @@ const useStyles = makeStyles({
   field: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: "8px",
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,
@@ -112,7 +112,7 @@ const useStyles = makeStyles({
   intervalFields: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 240px))",
-    gap: "8px",
+    gap: "14px",
     justifyContent: "start",
     width: "100%",
     minWidth: 0,

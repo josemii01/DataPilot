@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableHeaderCell,
   TableRow,
+  tokens,
 } from "@fluentui/react-components";
 
 export interface DataTableProps {
@@ -24,10 +25,18 @@ const useStyles = makeStyles({
     minWidth: 0,
     overflowX: "auto",
     boxSizing: "border-box",
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: "8px",
   },
   table: {
     width: "100%",
     tableLayout: "fixed",
+  },
+  headerCell: {
+    backgroundColor: tokens.colorNeutralBackground3,
+    color: tokens.colorNeutralForeground1,
+    fontWeight: tokens.fontWeightSemibold,
+    borderBottom: `2px solid ${tokens.colorNeutralStroke2}`,
   },
   cell: {
     overflowWrap: "anywhere",
@@ -35,6 +44,12 @@ const useStyles = makeStyles({
     whiteSpace: "normal",
     minWidth: 0,
     verticalAlign: "top",
+    padding: "8px 10px",
+  },
+  row: {
+    "&:nth-child(even)": {
+      backgroundColor: tokens.colorNeutralBackground2,
+    },
   },
 });
 
@@ -51,7 +66,7 @@ const DataTable: React.FC<DataTableProps> = (props: DataTableProps) => {
           <TableHeader>
             <TableRow>
               {headers.map((header, index) => (
-                <TableHeaderCell key={index} className={styles.cell}>
+                <TableHeaderCell key={index} className={`${styles.cell} ${styles.headerCell}`}>
                   {header}
                 </TableHeaderCell>
               ))}
@@ -60,7 +75,7 @@ const DataTable: React.FC<DataTableProps> = (props: DataTableProps) => {
         ) : null}
         <TableBody>
           {rows.map((row, rowIndex) => (
-            <TableRow key={rowIndex}>
+            <TableRow key={rowIndex} className={styles.row}>
               {row.map((value, columnIndex) => (
                 <TableCell key={columnIndex} className={styles.cell}>
                   <TableCellLayout className={styles.cell}>{value}</TableCellLayout>
