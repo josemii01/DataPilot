@@ -39,7 +39,7 @@ Raíz de esta parte: `backend/`, ya creado en la fase 3 con las capas de la tabl
 | Infraestructura | `backend/src/infrastructure/**` | Pandas / NumPy. Adaptador LangGraph + Ollama (Qwen), el mismo para el informe y el chat: recibe el resumen estructurado para el informe y las evidencias elegidas y hasta dos titulares pertinentes para el chat (`ollama_explainer.py`); valida la salida con Pydantic y traduce fallos a `ExplanationUnavailable`. Un semáforo del adaptador limita las generaciones simultáneas por proceso según la configuración compartida. |
 | Shared | `backend/src/shared/**` | Configuración tipada al arrancar: orígenes CORS, modelo/base URL de Ollama y `DATAPILOT_OLLAMA_MAX_CONCURRENT` (entero positivo; predeterminado 1 por proceso). Sin negocio. |
 | Platform | `backend/src/platform/**` | Ajustes de proceso (logging de arranque). Vacío hasta que haga falta. |
-| Raíz de composición | `backend/src/main.py` | Crea FastAPI, conecta casos de uso y adaptadores; registra métricas locales de `/insights` y `/chat` (llamada y resultado de Ollama, `num_predict`, duración y respaldo), sin incluir pregunta ni filas de la hoja. |
+| Raíz de composición | `backend/src/main.py` | Crea FastAPI, conecta casos de uso y adaptadores; registra métricas locales de `/insights` y `/chat`: `ollama_called` (llamada a Ollama), `ollama_responded` (Ollama respondió) y `explanation_accepted` (explicación aceptada), además de `num_predict`, duración y respaldo, sin incluir pregunta ni filas de la hoja. |
 | Pruebas | `backend/tests/**` | Pytest. |
 
 Python no importa Office.js. El add-in no importa Pandas.

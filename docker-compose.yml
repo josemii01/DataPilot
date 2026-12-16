@@ -1,15 +1,21 @@
 # Ejecución local opcional del motor DataPilot en Docker.
-#   docker compose up --build api          API FastAPI en http://127.0.0.1:8000
-#   docker compose --profile ollama up --build  API + Ollama en 127.0.0.1:11434
+#   docker compose up --build api proxy      add-in por HTTPS en https://localhost:8000
+#   docker compose up --build api            API HTTP en http://127.0.0.1:8001 (sin proxy)
+#   docker compose --profile ollama up --build  API + proxy + Ollama en 127.0.0.1:11434
 #
 # Sin el perfil `ollama`, la API arranca igualmente y responde con el resumen
 # calculado cuando el modelo no está disponible. El add-in de Excel, su
-# conexión con Office.js y el certificado TLS de desarrollo siguen en el host;
-# esta configuración no copia certificados ni secretos al repositorio.
+# conexión con Office.js y `npm start` siguen en el host; el compose no lo
+# sustituye. El servicio `proxy` termina TLS en 127.0.0.1:8000 con los
+# certificados de desarrollo del host (generados con
+# `npx office-addin-dev-certs install`) montados en solo lectura; no se copian
+# certificados ni secretos al repositorio. La API solo se publica en HTTP por
+# 127.0.0.1:8001 para diagnóstico directo.
 #
 # La imagen de Ollama está fijada por etiqueta exacta y digest (0.40.22); el
 # modelo `qwen3.5-9b` se registra en el volumen persistente con `ollama create`
-# o se usa otro modelo definido con DATAPILOT_OLLAMA_MODEL.
+# o se usa otro modelo definido con DATAPILOT_OLLAMA_MODEL. La imagen de nginx
+# del proxy está fijada por etiqueta exacta y digest (1.31.11-alpine).
 
 services:
   api:
@@ -25,9 +31,24 @@ services:
       DATAPILOT_OLLAMA_NUM_PREDICT: ${DATAPILOT_OLLAMA_NUM_PREDICT:-1024}
       DATAPILOT_OLLAMA_MAX_CONCURRENT: ${DATAPILOT_OLLAMA_MAX_CONCURRENT:-1}
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
+      # Volumen bind deliberado para desarrollo local: el contenedor usa el
+      # código de ./backend/src del host en lugar del que se copió en la imagen.
+      # La imagen sola (`docker run datapilot-api:local`, sin este volumen) usa
+      # el código empaquetado con COPY en el build.
       - ./backend/src:/app/src:ro
+
+  proxy:
+    image: nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8443"
+    volumes:
+      - "${DATAPILOT_DEV_CERTS:-${USERPROFILE}/.office-addin-dev-certs}:/certs:ro"
+      - ./docker/nginx.https.conf:/etc/nginx/conf.d/default.conf:ro
 
   ollama:
     profiles: ["ollama"]

@@ -21,7 +21,7 @@ Las pruebas de `backend/tests/test_prompt_injection.py` cubren instrucciones mal
 
 ## Métricas locales
 
-Las llamadas a `/insights` y `/chat` escriben métricas mediante el logging local: endpoint, si se llamó a Ollama, si devolvió salida, `num_predict`, duración en milisegundos, respaldo, estado de resolución y, cuando existe, motivo del respaldo. El evento métrico no incluye el texto de la pregunta ni las filas. No se envían estas métricas a un tercero desde el backend.
+Las llamadas a `/insights` y `/chat` escriben métricas mediante el logging local: endpoint, `ollama_called` (si se llamó a Ollama), `ollama_responded` (si Ollama respondió) y `explanation_accepted` (si se aceptó la explicación), además de `num_predict`, duración en milisegundos, respaldo, estado de resolución y, cuando existe, motivo del respaldo. Una respuesta de Ollama no implica que la explicación se haya aceptado. El evento métrico no incluye el texto de la pregunta ni las filas. El backend no envía estas métricas a terceros.
 
 ## Riesgos pendientes
 

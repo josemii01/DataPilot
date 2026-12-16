@@ -19,10 +19,11 @@ DOCKERFILE = REPO_ROOT / "backend" / "Dockerfile"
 DOCKERIGNORE = REPO_ROOT / "backend" / ".dockerignore"
 
 
-def test_compose_defines_api_and_optional_ollama() -> None:
-    compose = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+def test_compose_defines_api_tls_proxy_and_optional_ollama() -> None:
+    compose_text = COMPOSE_FILE.read_text(encoding="utf-8")
+    compose = yaml.safe_load(compose_text)
     services = compose["services"]
-    assert set(services) == {"api", "ollama"}
+    assert set(services) == {"api", "proxy", "ollama"}
 
     api = services["api"]
     assert api["build"] == {
@@ -33,7 +34,7 @@ def test_compose_defines_api_and_optional_ollama() -> None:
     assert api["image"] == "datapilot-api:local"
     # La API arranca sin perfil; Ollama es el servicio opcional.
     assert "profiles" not in api
-    assert api["ports"] == ["127.0.0.1:8000:8000"]
+    assert api["ports"] == ["127.0.0.1:8001:8000"]
     assert api["volumes"] == ["./backend/src:/app/src:ro"]
     environment = api["environment"]
     assert (
@@ -43,6 +44,18 @@ def test_compose_defines_api_and_optional_ollama() -> None:
     assert environment["DATAPILOT_OLLAMA_BASE_URL"] == (
         "${DATAPILOT_OLLAMA_BASE_URL:-http://ollama:11434}"
     )
+    # El bind de src es deliberado para desarrollo local.
+    assert "Volumen bind deliberado" in compose_text
+
+    proxy = services["proxy"]
+    assert "profiles" not in proxy
+    assert proxy["image"].startswith("nginx:1.31.11-alpine@sha256:")
+    assert proxy["ports"] == ["127.0.0.1:8000:8443"]
+    assert proxy["depends_on"] == {"api": {"condition": "service_healthy"}}
+    assert proxy["volumes"] == [
+        "${DATAPILOT_DEV_CERTS:-${USERPROFILE}/.office-addin-dev-certs}:/certs:ro",
+        "./docker/nginx.https.conf:/etc/nginx/conf.d/default.conf:ro",
+    ]
 
     ollama = services["ollama"]
     assert ollama["profiles"] == ["ollama"]
@@ -81,6 +94,17 @@ def test_the_build_context_excludes_everything_but_the_source() -> None:
         if line.strip() and not line.strip().startswith("#")
     ]
     assert entries == ["*", "!src/", "!src/**", "!requirements-docker.txt"]
+
+
+def test_the_tls_proxy_config_preserves_the_panel_origin() -> None:
+    config = (REPO_ROOT / "docker" / "nginx.https.conf").read_text(encoding="utf-8")
+    assert "listen 8443 ssl;" in config
+    assert "ssl_certificate /certs/localhost.crt;" in config
+    assert "ssl_certificate_key /certs/localhost.key;" in config
+    assert "proxy_pass http://api:8000;" in config
+    # El panel sube la hoja entera y espera hasta 90 s.
+    assert "client_max_body_size 50m;" in config
+    assert "proxy_read_timeout 95s;" in config
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="Docker no está instalado")

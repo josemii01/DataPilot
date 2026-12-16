@@ -15,7 +15,7 @@ Complemento de Microsoft Excel para analizar la hoja activa con cálculo estadí
 - Node.js y npm para el complemento. La CI usa Node 22.
 - Python 3.12 para el backend.
 - Ollama es opcional; sin él se mantienen los resultados deterministas.
-- Docker Compose es opcional y ejecuta solo el backend y, si se activa, Ollama.
+- Docker Compose es opcional y ejecuta el backend detrás de un proxy HTTPS; Ollama se puede activar aparte.
 
 ## Instalación y arranque local
 
@@ -64,31 +64,42 @@ Si no hay modelo disponible, el informe y el chat se construyen con el resumen. 
 ## Demo de 2–3 minutos
 
 1. Abre `demo-ventas.xlsx` en Excel y deja activa la hoja **Ventas**.
-2. Arranca el complemento con `npm start` en el host y elige el motor: FastAPI local con TLS, o Docker con la terminación TLS del host o un reverse proxy configurado como se explica abajo. Al abrir el panel, este lee y analiza la hoja automáticamente; si pregunta si la primera fila es encabezado, confirma que sí.
+2. Arranca el complemento con `npm start` en el host y elige el motor: FastAPI local con TLS o Docker con el proxy TLS incluido, como se explica abajo. Al abrir el panel, este lee y analiza la hoja automáticamente; si pregunta si la primera fila es encabezado, confirma que sí.
 3. Sin salir de Excel, recorre **Perfil**, **Calidad**, **Anomalías**, **Periodos** y **Gráficos**. Abre **Chat**: en esa misma sección están el chat y **Insights con evidencias**. Pulsa **Explicar resultados** para generar insights y **Preguntar** para enviar una pregunta.
 4. Comprueba los resultados de la tabla de abajo. En el chat, pregunta **«¿Cuántas celdas vacías hay?»**; la cifra esperada es **1**. Pregunta después **«¿Cuántas anomalías detecta IQR?»**; la cifra esperada es **1**. La respuesta debe mostrar la fuente calculada. Para repetir el análisis, pulsa **Reanalizar**.
 
 ### Catálogo verificado de los libros
 
-Los recuentos corresponden al análisis de los libros versionados; las filas son números de Excel e incluyen el encabezado en la numeración.
+Los valores corresponden al análisis de los libros versionados. Las filas de anomalías son números de Excel e incluyen el encabezado en la numeración. En las tres hojas, el gráfico recomendado es de línea, con `fecha` en el eje y `unidades` como valor.
 
-| Libro y hoja | Calidad | Anomalías potenciales |
-|---|---|---|
-| `demo-ventas.xlsx`, **Ventas** | `empty-cell=1`, `duplicate-row=1`, `excel-error=1`, `wrong-type=1`, `inconsistent-category=1` | `facturación`, fila 13, valor 5000: detectada por `iqr`, `z-score`, `modified-z-score` y `moving-average`. |
-| `hoja-prueba.xlsx`, **Ventas** | Sin incidencias (`0` en los cinco tipos). | `facturación`, fila 12, valor 999, y `unidades`, fila 13, valor 500: cada una detectada por `iqr`, `z-score`, `modified-z-score` y `moving-average`. |
-| `hoja-prueba.xlsx`, **Calidad** | 10 filas de datos; `empty-cell=6`, `excel-error=1`, `wrong-type=1`, `inconsistent-category=2`. | Una anomalía: `unidades`, fila 11, valor 13, método `moving-average`. La fórmula deliberada `=D2+D3` se conserva en el libro. |
+| Libro y hoja | Perfil: columnas, tipo y valores |
+|---|---|
+| `demo-ventas.xlsx`, **Ventas** | `fecha`: temporal, 11 valores únicos, del 2026-01-08 al 2026-03-19; `producto`: categórica, 4 (Altavoz 5, Webcam 4, Cable HDMI 2, Soporte 1); `provincia`: categórica, 6 (Toledo 4, Murcia 3, Asturias 1, Sevilla 1, SEVILLA 1, `#N/A` 1); `unidades`: numérica, 8 valores únicos, mínimo 2, máximo 9, suma 58, media 5.27; `facturación`: numérica, 8 valores únicos, mínimo 90, máximo 5000, suma 6155, media 512.92. |
+| `hoja-prueba.xlsx`, **Ventas** | `fecha`: temporal, 12 valores únicos, del 2026-01-03 al 2026-03-28; `producto`: categórica, 4 (Teclado 4, Raton 3, Monitor 3, Portatil 2); `provincia`: categórica, 4 (Madrid 5, Barcelona 3, Valencia 3, Sevilla 1); `unidades`: numérica, 11 valores únicos, mínimo 1, máximo 500, suma 556, media 46.33; `facturación`: numérica, 12 valores únicos, mínimo 15, máximo 999, suma 2206.25, media 183.85. |
+| `hoja-prueba.xlsx`, **Calidad** | `fecha`: temporal, 9 valores únicos, del 2026-01-03 al 2026-03-21; `producto`: categórica, 4 (Monitor 3, Teclado 2, Raton 2, Portatil 1); `provincia`: categórica, 7 (Madrid 2, Barcelona 2, Ciudad Real 1, Valencia 1, C. Real 1, Sevilla 1, CIUDAD REAL 1); `unidades`: numérica, 7 valores únicos, mínimo 2, máximo 13, suma 44, media 6.29; `facturación`: numérica, 8 valores únicos, mínimo 45.5, máximo 200, suma 932.75, media 116.59. |
 
-El libro de pruebas incluye además la hoja **Como probar**. Las comparaciones de periodos y los gráficos muestran los valores calculados de la hoja activa; no se fijan cifras esperadas adicionales en este catálogo.
+| Libro y hoja | Gráfico recomendado | Periodos mensuales de `unidades` | Insights de respaldo: ID y texto |
+|---|---|---|---|
+| `demo-ventas.xlsx`, **Ventas** | Línea, `fecha` → `unidades`; 10 puntos, rango 2–9, máximo 9 el 05/03/2026. | 2026-03: suma 23 (4 filas); 2026-02: suma 17 (3 filas); variación +6 (+35.29 %). Trimestre y año 2026: suma 58; periodo anterior vacío. | `profile.column-3.mean`: «Media de unidades: 5.27.»; `quality.empty-cell`: «Celdas vacías: 1.»; `periods.latest.percentage-change`: «Variación porcentual del último periodo: 35.29.»; `anomalies.count`: «Anomalías potenciales: 4.». |
+| `hoja-prueba.xlsx`, **Ventas** | Línea, `fecha` → `unidades`; 12 puntos, rango 1–500, máximo 500 el 28/03/2026. | 2026-03: suma 519 (5 filas); 2026-02: suma 15 (3 filas); variación +504 (+3360 %). Trimestre y año 2026: suma 556; periodo anterior vacío. | `profile.column-3.mean`: «Media de unidades: 46.33.»; `quality.empty-cell`: «Celdas vacías: 0.»; `periods.latest.percentage-change`: «Variación porcentual del último periodo: 3360.»; `anomalies.count`: «Anomalías potenciales: 8.». |
+| `hoja-prueba.xlsx`, **Calidad** | Línea, `fecha` → `unidades`; 7 puntos, rango 2–13, máximo 13 el 21/03/2026. | 2026-03: suma 13 (1 fila); 2026-02: suma 14 (3 filas); variación -1 (-7.14 %). Trimestre y año 2026: suma 44; periodo anterior vacío. | `profile.column-3.mean`: «Media de unidades: 6.29.»; `quality.empty-cell`: «Celdas vacías: 6.»; `periods.latest.percentage-change`: «Variación porcentual del último periodo: -7.14.»; `anomalies.count`: «Anomalías potenciales: 1.». |
+
+Calidad y anomalías: `demo-ventas.xlsx` / **Ventas** tiene `empty-cell=1`, `duplicate-row=1`, `excel-error=1`, `wrong-type=1` e `inconsistent-category=1`; `facturación`, fila 13, valor 5000, aparece con `iqr`, `z-score`, `modified-z-score` y `moving-average`. `hoja-prueba.xlsx` / **Ventas** no tiene incidencias en esos cinco tipos; `facturación`, fila 12, valor 999, y `unidades`, fila 13, valor 500, aparecen con los cuatro métodos. **Calidad** tiene 10 filas de datos, `empty-cell=6`, `excel-error=1`, `wrong-type=1` e `inconsistent-category=2`; `unidades`, fila 11, valor 13, aparece con `moving-average`. La fórmula deliberada `=D2+D3` se conserva en el libro. El libro incluye además la hoja **Como probar**.
+
+Los tests deterministas comprueban los resultados calculados del catálogo, incluidos perfil, calidad, anomalías, periodos e insights de respaldo. Comprueba a mano en Excel que el panel presenta sus secciones y que el gráfico recomendado se dibuja correctamente; los tests no verifican esa visualización.
 
 ### Docker opcional
 
-Docker ejecuta FastAPI y puede añadir Ollama mediante su perfil. No arranca Excel ni el add-in: ejecuta `npm start` en el host para abrir el complemento. El add-in conserva Office.js y requiere HTTPS:
+Docker ejecuta FastAPI detrás de un proxy TLS y puede añadir Ollama mediante su perfil. El compose no sustituye `npm start`: arranca el complemento en el host para abrir Excel y conectar Office.js. Instala primero el certificado local que usa Office:
 
 ```powershell
-docker compose up --build api
+npx office-addin-dev-certs install
+docker compose up --build api proxy
 ```
 
-Para arrancar también Ollama y crear el modelo desde un GGUF local:
+El proxy publica HTTPS en `127.0.0.1:8000` y reenvía al puerto 8000 HTTP del servicio `api`. La API también queda disponible directamente para diagnóstico como HTTP en `127.0.0.1:8001`, mapeado a `8000` dentro del contenedor. El proxy monta en solo lectura los certificados de desarrollo generados por `office-addin-dev-certs`; no copies certificados ni credenciales al repositorio. El bind `./backend/src` es deliberado para desarrollo local: el contenedor usa el código del host. Si ejecutas la imagen sin ese volumen, usa el código empaquetado mediante `COPY` durante el build.
+
+Para arrancar también Ollama, disponible en `127.0.0.1:11434`, y crear el modelo desde un GGUF local:
 
 ```powershell
 $env:DATAPILOT_OLLAMA_MODEL = "qwen3.5-9b"
@@ -101,7 +112,7 @@ docker compose cp .\Modelfile.docker ollama:/tmp/Modelfile
 docker compose exec ollama ollama create $env:DATAPILOT_OLLAMA_MODEL -f /tmp/Modelfile
 ```
 
-El compose publica la API solo como HTTP en `http://127.0.0.1:8000` y Ollama, si se activa, en `127.0.0.1:11434`. El add-in apunta a `https://localhost:8000`; no puede usar directamente la API HTTP del compose. Para analizar desde Excel con Docker, conserva la terminación TLS en el host o configura un reverse proxy que ofrezca `https://localhost:8000` y reenvíe a la API del contenedor; ajusta la publicación de puertos para que el proxy pueda ocupar ese origen. También puedes usar el arranque local de FastAPI con TLS descrito arriba. El certificado de Office.js permanece en el host. No copies certificados ni credenciales al repositorio.
+El complemento usa `https://localhost:8000`, atendido por el proxy. También puedes usar el arranque local de FastAPI con TLS descrito arriba. El certificado permanece en el host y se monta en el proxy en solo lectura.
 
 ## Pruebas y comprobaciones
 
@@ -124,7 +135,7 @@ En el add-in también se puede validar el manifiesto con `npm run validate`. En 
 
 Office.js lee la hoja activa y envía el contenido al backend local para calcular los resultados. El modelo predeterminado es Ollama en el equipo; DataPilot no integra un LLM de terceros. El modelo recibe un resumen o evidencias seleccionadas, no todas las filas. El detalle de tratamiento conocido y los datos pendientes están en el [aviso de privacidad](docs/privacy.md).
 
-El backend registra métricas locales de `/insights` y `/chat`: llamada y respuesta de Ollama, `num_predict`, duración y respaldo. Esos eventos no incluyen el texto de la pregunta ni las filas. La base de URL de Ollama se puede cambiar con `DATAPILOT_OLLAMA_BASE_URL`; si se configura una dirección remota, el contenido incluido en el prompt saldrá del equipo. No configures un servicio remoto si necesitas mantener el procesamiento local.
+El backend registra métricas locales de `/insights` y `/chat`: `ollama_called` indica si se llamó a Ollama, `ollama_responded` si Ollama respondió y `explanation_accepted` si la explicación se aceptó; también registra `num_predict`, duración y respaldo. «Ollama respondió» no equivale a «la explicación fue aceptada»: una respuesta recibida puede no superar la validación. Los eventos no incluyen el texto de la pregunta ni las filas. La base de URL de Ollama se puede cambiar con `DATAPILOT_OLLAMA_BASE_URL`; si se configura una dirección remota, el contenido incluido en el prompt saldrá del equipo. No configures un servicio remoto si necesitas mantener el procesamiento local.
 
 Las celdas y las preguntas se tratan como datos, no como instrucciones. El sistema valida las respuestas frente a evidencias y usa el resumen si no hay cifra determinista o si la salida del modelo no pasa la validación. Consulta [seguridad](docs/security.md) para los límites conocidos.
 

@@ -15,10 +15,17 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
+from src.application.build_summary import build_summary
+from src.application.compare_periods import compare_periods
 from src.application.detect_anomalies import detect_anomalies
 from src.application.diagnose_quality import diagnose_quality
+from src.application.explain_results import explain_results
+from src.application.profile_sheet import profile_sheet
 from src.application.sheet_payload import SheetPayload
 from src.domain.anomaly_rules import DEFAULT_ANOMALY_THRESHOLDS
+from src.domain.explanation import ExplanationRequest, ExplanationUnavailable
+from src.domain.period_comparison import PeriodGranularity
+from src.infrastructure.pandas_column_statistics import PandasColumnStatistics
 from src.infrastructure.pandas_date_text import PandasDateText
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -220,3 +227,194 @@ def test_catalog_counts_match_current_analysis() -> None:
         (item.column, item.row, item.value, item.method)
         for item in calidad_anomalies.anomalies
     ] == [("unidades", 11, 13.0, "moving-average")]
+
+
+class _NoModel:
+    """Explicador sin modelo: el informe sale del resumen calculado."""
+
+    def explain(self, request: ExplanationRequest):
+        raise ExplanationUnavailable("sin modelo en la prueba")
+
+
+def _report(payload: SheetPayload, date_text: PandasDateText):
+    profile = profile_sheet(payload, date_text, PandasColumnStatistics())
+    quality = diagnose_quality(payload, date_text)
+    comparison = compare_periods(payload, PeriodGranularity.MONTH, None, date_text)
+    anomalies = detect_anomalies(payload, DEFAULT_ANOMALY_THRESHOLDS, date_text)
+    summary = build_summary(
+        profile,
+        quality,
+        comparison,
+        anomalies,
+        payload.row_count,
+        payload.has_header,
+    )
+    return profile, comparison, explain_results(summary, _NoModel())
+
+
+def test_catalog_profile_periods_and_insights_match_current_analysis() -> None:
+    date_text = PandasDateText()
+    expected_columns = [
+        ("fecha", "temporal"),
+        ("producto", "categorical"),
+        ("provincia", "categorical"),
+        ("unidades", "numeric"),
+        ("facturación", "numeric"),
+    ]
+
+    demo = workbook_payload(DEMO_BOOK, "Ventas")
+    demo_profile, demo_periods, demo_report = _report(demo, date_text)
+    assert [(column.name, column.column_type) for column in demo_profile.columns] == (
+        expected_columns
+    )
+    dates, products, provinces, units, billing = demo_profile.columns
+    assert (
+        dates.temporal.min_date.isoformat(),
+        dates.temporal.max_date.isoformat(),
+    ) == ("2026-01-08", "2026-03-19")
+    assert (products.unique_count, provinces.unique_count) == (4, 6)
+    assert (units.numeric.minimum, units.numeric.maximum, units.numeric.total) == (
+        2.0,
+        9.0,
+        58.0,
+    )
+    assert (
+        billing.numeric.minimum,
+        billing.numeric.maximum,
+        billing.numeric.total,
+    ) == (90.0, 5000.0, 6155.0)
+    assert (demo_periods.date_column, demo_periods.measure_column) == (
+        "fecha",
+        "unidades",
+    )
+    demo_latest = demo_periods.comparisons[0]
+    assert (
+        demo_latest.current.period,
+        demo_latest.current.value,
+        demo_latest.current.rows,
+    ) == ("2026-03", 23.0, 4)
+    assert (
+        demo_latest.previous.period,
+        demo_latest.previous.value,
+        demo_latest.previous.rows,
+    ) == ("2026-02", 17.0, 3)
+    assert (demo_latest.absolute_change, demo_latest.percentage_change) == (6.0, 35.29)
+    assert [(item.evidence_ids, item.text) for item in demo_report.insights][:4] == [
+        (("profile.column-3.mean",), "Media de unidades: 5.27."),
+        (("profile.column-3.total",), "Suma de unidades en toda la hoja: 58."),
+        (("profile.row-count",), "Filas de datos de la hoja: 12."),
+        (("quality.empty-cell",), "Celdas vacías: 1."),
+    ]
+    assert (
+        "periods.latest.percentage-change",
+        "Variación porcentual del último periodo: 35.29.",
+    ) in {
+        (item.evidence_ids[0], item.text) for item in demo_report.insights
+    }
+    assert (
+        "anomalies.count",
+        "Anomalías potenciales: 4.",
+    ) in {(item.evidence_ids[0], item.text) for item in demo_report.insights}
+
+    ventas = workbook_payload(TEST_BOOK, "Ventas")
+    ventas_profile, ventas_periods, ventas_report = _report(ventas, date_text)
+    assert [
+        (column.name, column.column_type) for column in ventas_profile.columns
+    ] == expected_columns
+    dates, products, provinces, units, billing = ventas_profile.columns
+    assert (
+        dates.temporal.min_date.isoformat(),
+        dates.temporal.max_date.isoformat(),
+    ) == ("2026-01-03", "2026-03-28")
+    assert (products.unique_count, provinces.unique_count) == (4, 4)
+    assert (units.numeric.minimum, units.numeric.maximum, units.numeric.total) == (
+        1.0,
+        500.0,
+        556.0,
+    )
+    assert (
+        billing.numeric.minimum,
+        billing.numeric.maximum,
+        billing.numeric.total,
+    ) == (15.0, 999.0, 2206.25)
+    ventas_latest = ventas_periods.comparisons[0]
+    assert (ventas_periods.date_column, ventas_periods.measure_column) == (
+        "fecha",
+        "unidades",
+    )
+    assert (
+        ventas_latest.current.period,
+        ventas_latest.current.value,
+        ventas_latest.current.rows,
+    ) == ("2026-03", 519.0, 5)
+    assert (
+        ventas_latest.previous.period,
+        ventas_latest.previous.value,
+        ventas_latest.previous.rows,
+    ) == ("2026-02", 15.0, 3)
+    assert (ventas_latest.absolute_change, ventas_latest.percentage_change) == (
+        504.0,
+        3360.0,
+    )
+    ventas_insights = {
+        (item.evidence_ids[0], item.text) for item in ventas_report.insights
+    }
+    assert (
+        "profile.column-3.mean",
+        "Media de unidades: 46.33.",
+    ) in ventas_insights
+    assert ("quality.empty-cell", "Celdas vacías: 0.") in ventas_insights
+    assert (
+        "periods.latest.percentage-change",
+        "Variación porcentual del último periodo: 3360.",
+    ) in ventas_insights
+    assert ("anomalies.count", "Anomalías potenciales: 8.") in ventas_insights
+
+    calidad = workbook_payload(TEST_BOOK, "Calidad")
+    calidad_profile, calidad_periods, calidad_report = _report(calidad, date_text)
+    assert [
+        (column.name, column.column_type) for column in calidad_profile.columns
+    ] == expected_columns
+    dates, products, provinces, units, billing = calidad_profile.columns
+    assert (
+        dates.temporal.min_date.isoformat(),
+        dates.temporal.max_date.isoformat(),
+    ) == ("2026-01-03", "2026-03-21")
+    assert (products.unique_count, provinces.unique_count) == (4, 7)
+    assert (units.numeric.minimum, units.numeric.maximum, units.numeric.total) == (
+        2.0,
+        13.0,
+        44.0,
+    )
+    assert (
+        billing.numeric.minimum,
+        billing.numeric.maximum,
+        billing.numeric.total,
+    ) == (45.5, 200.0, 932.75)
+    calidad_latest = calidad_periods.comparisons[0]
+    assert (calidad_latest.current.period, calidad_latest.current.value) == (
+        "2026-03",
+        13.0,
+    )
+    assert (calidad_latest.previous.period, calidad_latest.previous.value) == (
+        "2026-02",
+        14.0,
+    )
+    assert (calidad_latest.absolute_change, calidad_latest.percentage_change) == (
+        -1.0,
+        -7.14,
+    )
+    calidad_insights = {
+        (item.evidence_ids[0], item.text)
+        for item in calidad_report.insights
+    }
+    assert (
+        "profile.column-3.mean",
+        "Media de unidades: 6.29.",
+    ) in calidad_insights
+    assert ("quality.empty-cell", "Celdas vacías: 6.") in calidad_insights
+    assert (
+        "periods.latest.percentage-change",
+        "Variación porcentual del último periodo: -7.14.",
+    ) in calidad_insights
+    assert ("anomalies.count", "Anomalías potenciales: 1.") in calidad_insights

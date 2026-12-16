@@ -39,7 +39,12 @@ from src.application.profile_sheet import SheetProfile, profile_sheet
 from src.application.sheet_payload import SheetPayload
 from src.application.summarize_sheet import summarize_sheet
 from src.domain.anomaly_rules import AnomalyThresholds
-from src.domain.explanation import Explanation, ExplanationRequest, Explain
+from src.domain.explanation import (
+    Explanation,
+    ExplanationRequest,
+    ExplanationUnavailable,
+    Explain,
+)
 from src.domain.insight_summary import SOURCE_MODEL, InsightSummary
 from src.domain.period_comparison import PeriodGranularity, PeriodIntervals
 from src.infrastructure.ollama_explainer import OllamaExplainer
@@ -90,17 +95,27 @@ class _CachedQuality:
 
 
 class _TrackedExplain:
-    """Envuelve el explicador para saber si la petición invocó al modelo."""
+    """Envuelve el explicador para saber si llamó al modelo y si tuvo respuesta.
+
+    `responded` se marca cuando el adaptador obtiene texto del modelo, aunque
+    después falle el parseo del JSON; `accepted` depende del caso de uso y se
+    calcula fuera, según si la explicación publicada procede del modelo.
+    """
 
     def __init__(self, explain: Explain) -> None:
         self._explain = explain
         self.called = False
-        self.succeeded = False
+        self.responded = False
 
     def explain(self, request: ExplanationRequest) -> Explanation:
         self.called = True
-        explanation = self._explain.explain(request)
-        self.succeeded = True
+        try:
+            explanation = self._explain.explain(request)
+        except ExplanationUnavailable as error:
+            if error.response_received:
+                self.responded = True
+            raise
+        self.responded = True
         return explanation
 
 
@@ -110,6 +125,7 @@ def _log_request_metrics(
     num_predict: int | None,
     started_at: float,
     tracked: _TrackedExplain,
+    accepted: bool,
     fallback: bool,
     resolved: bool,
     fallback_reason: str | None = None,
@@ -124,11 +140,13 @@ def _log_request_metrics(
     # Se emite en WARNING para que uvicorn muestre la métrica con su
     # configuración de logging por defecto, sin tocar el logging global.
     logger.warning(
-        "metrica local endpoint=%s ollama_called=%s ollama_output=%s "
-        "num_predict=%s duration_ms=%.2f fallback=%s resolved=%s%s",
+        "metrica local endpoint=%s ollama_called=%s ollama_responded=%s "
+        "explanation_accepted=%s num_predict=%s duration_ms=%.2f "
+        "fallback=%s resolved=%s%s",
         endpoint,
         str(tracked.called).lower(),
-        str(tracked.succeeded).lower(),
+        str(tracked.responded).lower(),
+        str(accepted).lower(),
         num_predict if num_predict is not None else "sin-limite",
         duration_ms,
         str(fallback).lower(),
@@ -452,6 +470,7 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 num_predict=settings.ollama_num_predict,
                 started_at=started_at,
                 tracked=tracked,
+                accepted=report is not None and report.source == SOURCE_MODEL,
                 fallback=report is not None and report.source != SOURCE_MODEL,
                 resolved=report is not None,
             )
@@ -483,6 +502,7 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 num_predict=settings.ollama_num_predict,
                 started_at=started_at,
                 tracked=tracked,
+                accepted=answer is not None and answer.source == SOURCE_MODEL,
                 fallback=answer is not None and answer.source != SOURCE_MODEL,
                 resolved=answer is not None,
                 fallback_reason=answer.fallback_reason if answer is not None else None,

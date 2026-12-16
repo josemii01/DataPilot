@@ -118,7 +118,12 @@ class OllamaExplainer:
         try:
             data = ExplanationModel.model_validate_json(_without_fences(raw))
         except ValidationError as error:
-            raise ExplanationUnavailable(error) from error
+            # El texto del modelo no se propaga al mensaje: puede repetir la
+            # pregunta o etiquetas de la hoja, y el log no debe incluirlos.
+            raise ExplanationUnavailable(
+                "respuesta del modelo no válida",
+                response_received=True,
+            ) from error
         if request.kind == "report":
             return Explanation(
                 insights=tuple(
