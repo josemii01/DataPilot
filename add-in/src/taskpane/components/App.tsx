@@ -1,5 +1,6 @@
 import * as React from "react";
 import Header from "./Header";
+import DataTable from "./DataTable";
 import ChartSection from "./ChartSection";
 import { formatNumber } from "./formatNumber";
 import {
@@ -8,13 +9,6 @@ import {
   Card,
   makeStyles,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableCellLayout,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
   Text,
   tokens,
 } from "@fluentui/react-components";
@@ -670,69 +664,34 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                   <Text className={styles.note}>La hoja no tiene incidencias de calidad.</Text>
                 ) : (
                   <>
-                    <div className={styles.tableWrapper}>
-                      <Table
-                        className={styles.table}
-                        size="extra-small"
-                        aria-label="Incidencias de calidad de la hoja"
-                      >
-                        <TableHeader>
-                          <TableRow>
-                            <TableHeaderCell className={styles.cell}>Tipo</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Columna</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Fila</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
-                            <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {quality.issues
-                            .slice(0, MAX_ISSUES_SHOWN)
-                            .map((issue, issueIndex) => (
-                              <TableRow key={issueIndex}>
-                                <TableCell className={styles.cell}>
-                                  <Badge
-                                    appearance="tint"
-                                    color={QUALITY_ISSUE_COLORS[issue.type]}
-                                  >
-                                    {QUALITY_ISSUE_LABELS[issue.type]}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className={styles.cell}>
-                                  <TableCellLayout className={styles.cell}>
-                                    {issue.column === "" ? "—" : issue.column}
-                                  </TableCellLayout>
-                                </TableCell>
-                                <TableCell className={styles.cell}>
-                                  <TableCellLayout className={styles.cell}>
-                                    {issue.row}
-                                  </TableCellLayout>
-                                </TableCell>
-                                <TableCell className={styles.cell}>
-                                  <TableCellLayout className={styles.cell}>
-                                    {issue.reason}
-                                  </TableCellLayout>
-                                </TableCell>
-                                <TableCell className={styles.cell}>
-                                  <TableCellLayout className={styles.cell}>
-                                    <Button
-                                      size="small"
-                                      onClick={() =>
-                                        askAboutEvidence(
-                                          QUALITY_QUESTIONS[issue.type],
-                                          `quality.${issue.type}`
-                                        )
-                                      }
-                                    >
-                                      Preguntar sobre esto
-                                    </Button>
-                                  </TableCellLayout>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                        </TableBody>
-                      </Table>
-                    </div>
+                    <DataTable
+                      label="Incidencias de calidad de la hoja"
+                      headers={["Tipo", "Columna", "Fila", "Motivo", "Acción"]}
+                      rows={quality.issues.slice(0, MAX_ISSUES_SHOWN).map((issue) => [
+                        <Badge
+                          key="tipo"
+                          appearance="tint"
+                          color={QUALITY_ISSUE_COLORS[issue.type]}
+                        >
+                          {QUALITY_ISSUE_LABELS[issue.type]}
+                        </Badge>,
+                        issue.column === "" ? "—" : issue.column,
+                        issue.row,
+                        issue.reason,
+                        <Button
+                          key="accion"
+                          size="small"
+                          onClick={() =>
+                            askAboutEvidence(
+                              QUALITY_QUESTIONS[issue.type],
+                              `quality.${issue.type}`
+                            )
+                          }
+                        >
+                          Preguntar sobre esto
+                        </Button>,
+                      ])}
+                    />
                     {quality.issueCount > MAX_ISSUES_SHOWN ? (
                       <Text className={styles.note}>
                         y {formatNumber(quality.issueCount - MAX_ISSUES_SHOWN)} más
@@ -827,36 +786,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </Text>
             ) : null}
 
-            <div className={styles.tableWrapper}>
-              <Table
-                className={styles.table}
-                size="extra-small"
-                aria-label="Vista previa de la hoja activa"
-              >
-                {headerRow ? (
-                  <TableHeader>
-                    <TableRow>
-                      {headerRow.map((cell, columnIndex) => (
-                        <TableHeaderCell key={columnIndex} className={styles.cell}>
-                          {cell}
-                        </TableHeaderCell>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                ) : null}
-                <TableBody>
-                  {bodyRows.map((row, rowIndex) => (
-                    <TableRow key={rowIndex}>
-                      {row.map((cell, columnIndex) => (
-                        <TableCell key={columnIndex} className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>{cell}</TableCellLayout>
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <DataTable
+              label="Vista previa de la hoja activa"
+              headers={headerRow ?? []}
+              rows={bodyRows}
+            />
           </>
         ) : null}
       </div>

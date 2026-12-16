@@ -1,17 +1,11 @@
 import * as React from "react";
+import DataTable from "./DataTable";
 import {
   Badge,
   Button,
   Card,
   makeStyles,
   Spinner,
-  Table,
-  TableBody,
-  TableCell,
-  TableCellLayout,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
   Text,
   tokens,
 } from "@fluentui/react-components";
@@ -142,76 +136,32 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
           <Text className={styles.note}>La hoja no tiene anomalías potenciales.</Text>
         ) : (
           <>
-            <div className={styles.tableWrapper}>
-              <Table
-                className={styles.table}
-                size="extra-small"
-                aria-label="Anomalías potenciales de la hoja"
-              >
-                <TableHeader>
-                  <TableRow>
-                    <TableHeaderCell className={styles.cell}>Método</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Columna</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Fila</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Valor</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Desviación</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Motivo</TableHeaderCell>
-                    <TableHeaderCell className={styles.cell}>Acción</TableHeaderCell>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {anomalies.anomalies
-                    .slice(0, MAX_ISSUES_SHOWN)
-                    .map((anomaly: Anomaly, anomalyIndex) => (
-                      <TableRow key={anomalyIndex}>
-                        <TableCell className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>
-                            <Badge appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
-                              {ANOMALY_METHOD_LABELS[anomaly.method]}
-                            </Badge>
-                          </TableCellLayout>
-                        </TableCell>
-                        <TableCell className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>
-                            {anomaly.column === "" ? "—" : anomaly.column}
-                          </TableCellLayout>
-                        </TableCell>
-                        <TableCell className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>{anomaly.row}</TableCellLayout>
-                        </TableCell>
-                        <TableCell className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>
-                            {formatNumber(anomaly.value)}
-                          </TableCellLayout>
-                        </TableCell>
-                        <TableCell className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>
-                            {formatNumber(anomaly.deviation)}
-                          </TableCellLayout>
-                        </TableCell>
-                        <TableCell className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>{anomaly.reason}</TableCellLayout>
-                        </TableCell>
-                        <TableCell className={styles.cell}>
-                          <TableCellLayout className={styles.cell}>
-                            <Button
-                              size="small"
-                              onClick={() =>
-                                onAskAbout?.(
-                                  questionForAnomaly(anomaly),
-                                  evidenceIdForAnomaly(anomaly)
-                                )
-                              }
-                            >
-                              Preguntar sobre esto
-                            </Button>
-                          </TableCellLayout>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                </TableBody>
-              </Table>
-            </div>
+            <DataTable
+              label="Anomalías potenciales de la hoja"
+              headers={["Método", "Columna", "Fila", "Valor", "Desviación", "Motivo", "Acción"]}
+              rows={anomalies.anomalies.slice(0, MAX_ISSUES_SHOWN).map((anomaly: Anomaly) => [
+                <Badge key="metodo" appearance="tint" color={ANOMALY_METHOD_COLORS[anomaly.method]}>
+                  {ANOMALY_METHOD_LABELS[anomaly.method]}
+                </Badge>,
+                anomaly.column === "" ? "—" : anomaly.column,
+                anomaly.row,
+                formatNumber(anomaly.value),
+                formatNumber(anomaly.deviation),
+                anomaly.reason,
+                <Button
+                  key="accion"
+                  size="small"
+                  onClick={() =>
+                    onAskAbout?.(
+                      questionForAnomaly(anomaly),
+                      evidenceIdForAnomaly(anomaly)
+                    )
+                  }
+                >
+                  Preguntar sobre esto
+                </Button>,
+              ])}
+            />
             {anomalies.anomalyCount > MAX_ISSUES_SHOWN ? (
               <Text className={styles.note}>
                 y {formatNumber(anomalies.anomalyCount - MAX_ISSUES_SHOWN)} más
