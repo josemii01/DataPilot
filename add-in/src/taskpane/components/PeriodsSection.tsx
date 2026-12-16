@@ -80,6 +80,17 @@ const useStyles = makeStyles({
     width: "100%",
     minWidth: 0,
   },
+  topFields: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 240px))",
+    gap: "8px",
+    justifyContent: "start",
+    width: "100%",
+    minWidth: 0,
+    "@media (max-width: 350px)": {
+      gridTemplateColumns: "1fr",
+    },
+  },
   field: {
     display: "flex",
     flexDirection: "column",
@@ -105,8 +116,9 @@ const useStyles = makeStyles({
   },
   intervalFields: {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr",
+    gridTemplateColumns: "repeat(2, minmax(0, 240px))",
     gap: "8px",
+    justifyContent: "start",
     width: "100%",
     minWidth: 0,
     "@media (max-width: 350px)": {
@@ -303,8 +315,9 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
       <Text weight="semibold">Comparación de periodos</Text>
 
       <div className={styles.form}>
-        {numericColumnOptions.length > 0 ? (
-          <div className={styles.field}>
+        <div className={styles.topFields}>
+          {numericColumnOptions.length > 0 ? (
+            <div className={styles.field}>
             <Label htmlFor="periods-measure">Medida</Label>
             <Select
               className={styles.control}
@@ -343,6 +356,7 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
               </option>
             ))}
           </Select>
+        </div>
         </div>
 
         <div className={styles.intervalFields}>
@@ -463,46 +477,66 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
                 <TableBody>
                   {displayedComparison.comparisons.map((item: PeriodComparison) => (
                     <TableRow key={item.kind}>
-                      <TableCellLayout className={styles.cell}>
-                        {COMPARISON_KIND_LABELS[item.kind]}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {item.current.period}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatValue(item.current.value)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatRows(item.current.rows)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {item.previous.period}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatValue(item.previous.value)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatRows(item.previous.rows)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatValue(item.absoluteChange)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        {formatPercentage(item.percentageChange)}
-                      </TableCellLayout>
-                      <TableCellLayout className={styles.cell}>
-                        <Button
-                          size="small"
-                          onClick={() =>
-                            onAskAbout?.(
-                              questionForComparison(item),
-                              evidenceIdForComparison(item)
-                            )
-                          }
-                        >
-                          Preguntar sobre esto
-                        </Button>
-                      </TableCellLayout>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {COMPARISON_KIND_LABELS[item.kind]}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {item.current.period}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {formatValue(item.current.value)}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {formatRows(item.current.rows)}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {item.previous.period}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {formatValue(item.previous.value)}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {formatRows(item.previous.rows)}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {formatValue(item.absoluteChange)}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          {formatPercentage(item.percentageChange)}
+                        </TableCellLayout>
+                      </TableCell>
+                      <TableCell className={styles.cell}>
+                        <TableCellLayout className={styles.cell}>
+                          <Button
+                            size="small"
+                            onClick={() =>
+                              onAskAbout?.(
+                                questionForComparison(item),
+                                evidenceIdForComparison(item)
+                              )
+                            }
+                          >
+                            Preguntar sobre esto
+                          </Button>
+                        </TableCellLayout>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
