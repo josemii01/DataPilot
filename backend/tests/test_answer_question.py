@@ -30,7 +30,9 @@ def test_the_answer_uses_the_deterministic_figure(sales_summary: InsightSummary)
 
     assert answer.source == SOURCE_MODEL
     assert answer.question == EMPTY_CELLS_QUESTION
-    assert answer.answer == "Hay 0 celdas vacías."
+    assert answer.answer == (
+        "Hay 0 celdas vacías. Fuente: calidad del resumen calculado de Ventas."
+    )
     assert [figure.id for figure in answer.figures] == ["quality.empty-cell"]
 
     request = explainer.requests[0]
@@ -113,7 +115,9 @@ def test_the_chat_accepts_the_model_figure_with_comma_decimal(
     )
 
     assert answer.source == SOURCE_MODEL
-    assert answer.answer == "La media de unidades es 5,33."
+    assert answer.answer == (
+        "La media de unidades es 5,33. Fuente: perfil del resumen calculado de Ventas."
+    )
     assert [figure.id for figure in answer.figures] == ["profile.column-3.mean"]
 
 

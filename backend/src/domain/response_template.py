@@ -27,19 +27,32 @@ def figure_text(evidence: Evidence) -> str:
     return f"{evidence.label}: {evidence_text(evidence)}"
 
 
-def format_answer(sheet: str, figures: tuple[Evidence, ...] | list[Evidence]) -> str:
-    """Una o varias cifras con la forma que debe usar también el modelo."""
-    items = "; ".join(figure_text(figure) for figure in figures)
+def sources_label(figures: tuple[Evidence, ...] | list[Evidence]) -> str:
+    """Fuente o fuentes de las evidencias, con nombres legibles."""
     labels: list[str] = []
     for figure in figures:
         label = SOURCE_LABELS.get(figure.source, figure.source)
         if label not in labels:
             labels.append(label)
     if len(labels) == 1:
-        sources = labels[0]
-    else:
-        sources = f"{', '.join(labels[:-1])} y {labels[-1]}"
-    return ANSWER_TEMPLATE.format(figure=items, source=sources, sheet=sheet)
+        return labels[0]
+    return f"{', '.join(labels[:-1])} y {labels[-1]}"
+
+
+def format_answer(sheet: str, figures: tuple[Evidence, ...] | list[Evidence]) -> str:
+    """Una o varias cifras con la forma que debe usar también el modelo."""
+    items = "; ".join(figure_text(figure) for figure in figures)
+    return ANSWER_TEMPLATE.format(
+        figure=items, source=sources_label(figures), sheet=sheet
+    )
+
+
+def format_model_answer(sheet: str, text: str, source: str) -> str:
+    """Dar la plantilla a una frase del modelo ya validada, sin tocar su cifra."""
+    clean = text.strip()
+    if clean.endswith("."):
+        clean = clean[:-1]
+    return ANSWER_TEMPLATE.format(figure=clean, source=source, sheet=sheet)
 
 
 def format_without_figure(sheet: str, listing: str) -> str:
@@ -56,6 +69,8 @@ __all__ = [
     "ANSWER_TEMPLATE",
     "WITHOUT_FIGURE_TEMPLATE",
     "format_answer",
+    "format_model_answer",
     "format_without_figure",
     "figure_text",
+    "sources_label",
 ]

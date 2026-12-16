@@ -32,7 +32,12 @@ from src.domain.insight_summary import (
     figures_match_evidence,
     has_causal_language,
 )
-from src.domain.response_template import format_answer, format_without_figure
+from src.domain.response_template import (
+    format_answer,
+    format_model_answer,
+    format_without_figure,
+    sources_label,
+)
 
 # Aviso de alcance cuando el panel leyó solo una parte de la hoja por el tope
 # de filas o celdas: la cifra no se atribuye a la hoja completa.
@@ -136,9 +141,12 @@ def answer_question(
             fallback_reason=FALLBACK_REASON_DRAFT_REJECTED,
         )
 
+    answer = format_model_answer(
+        summary.sheet_name, text, sources_label((figure,))
+    )
     return ChatAnswer(
         question=question,
-        answer=_with_scope_notice(text, truncated),
+        answer=_with_scope_notice(answer, truncated),
         figures=(figure,),
         source=SOURCE_MODEL,
         suggestions=headlines(summary),
