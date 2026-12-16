@@ -36,3 +36,54 @@ Mode: team. Rama base: `staging`. Una issue por sesión; merge a la rama base lo
 ## Idioma
 
 Español en documentación, commits y respuestas. Identificadores de código en inglés.
+
+<!-- delivery-workflow:context7 -->
+- @fluentui/react-components
+- @fluentui/react-icons
+- core-js
+- es6-promise
+- react
+- react-dom
+- recharts
+- regenerator-runtime
+- @babel/core
+- @babel/preset-env
+- @babel/preset-typescript
+- @testing-library/jest-dom
+- @testing-library/react
+- acorn
+- babel-loader
+- copy-webpack-plugin
+- eslint-plugin-office-addins
+- eslint-plugin-react
+- file-loader
+- html-loader
+- html-webpack-plugin
+- jsdom
+- less
+- less-loader
+- office-addin-cli
+- office-addin-debugging
+- office-addin-dev-certs
+- office-addin-lint
+- office-addin-manifest
+- office-addin-prettier-config
+- os-browserify
+- process
+- source-map-loader
+- ts-loader
+- vitest
+- webpack
+- webpack-cli
+- webpack-dev-server
+- fastapi
+- pydantic
+- uvicorn
+- pandas
+- numpy
+- langgraph
+- langchain-ollama
+- pytest
+- httpx
+- import-linter
+<!-- /delivery-workflow:context7 -->
