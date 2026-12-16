@@ -587,6 +587,7 @@ describe("App", () => {
     renderApp({ payload: makeCertainPayload(), analyzeSheet, comparePeriods , section: "periodos" });
 
     await waitFor(() => expect(analyzeSheet).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("tab", { name: "Periodos" })).toBeEnabled();
 
     const periodsSection = await screen.findByRole("region", {
       name: "Comparación de periodos de la hoja activa",

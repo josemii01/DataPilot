@@ -492,7 +492,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     { id: "perfil", label: "Perfil", enabled: profileStatus === "ready", hint: "Disponible tras analizar la hoja" },
     { id: "calidad", label: "Calidad", enabled: qualityStatus === "ready", hint: "Disponible tras analizar la hoja" },
     { id: "anomalias", label: "Anomalías", enabled: anomaliesStatus === "ready", hint: "Disponible tras analizar la hoja" },
-    { id: "periodos", label: "Periodos", enabled: periods.status === "ready", hint: "Disponible tras analizar la hoja" },
+    { id: "periodos", label: "Periodos", enabled: periods.comparison !== null || initialPeriods !== null, hint: "Disponible tras analizar la hoja" },
     { id: "graficos", label: "Gráficos", enabled: profileStatus === "ready", hint: "Disponible tras analizar la hoja" },
     { id: "chat", label: "Chat", enabled: activeSummaryReference !== null, hint: "Disponible tras analizar la hoja" },
   ];
