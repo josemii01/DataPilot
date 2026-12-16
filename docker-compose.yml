@@ -1,0 +1,41 @@
+# Ejecución local opcional del motor DataPilot en Docker.
+#   docker compose up --build api          API FastAPI en http://127.0.0.1:8000
+#   docker compose --profile ollama up --build  API + Ollama en 127.0.0.1:11434
+#
+# Sin el perfil `ollama`, la API arranca igualmente y responde con el resumen
+# calculado cuando el modelo no está disponible. El add-in de Excel, su
+# conexión con Office.js y el certificado TLS de desarrollo siguen en el host;
+# esta configuración no copia certificados ni secretos al repositorio.
+#
+# La imagen de Ollama está fijada por etiqueta exacta y digest (0.40.22); el
+# modelo `qwen3.5-9b` se registra en el volumen persistente con `ollama create`
+# o se usa otro modelo definido con DATAPILOT_OLLAMA_MODEL.
+
+services:
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: runtime
+    image: datapilot-api:local
+    environment:
+      DATAPILOT_CORS_ORIGINS: ${DATAPILOT_CORS_ORIGINS:-https://localhost:3000}
+      DATAPILOT_OLLAMA_BASE_URL: ${DATAPILOT_OLLAMA_BASE_URL:-http://ollama:11434}
+      DATAPILOT_OLLAMA_MODEL: ${DATAPILOT_OLLAMA_MODEL:-qwen3.5-9b}
+      DATAPILOT_OLLAMA_NUM_PREDICT: ${DATAPILOT_OLLAMA_NUM_PREDICT:-1024}
+      DATAPILOT_OLLAMA_MAX_CONCURRENT: ${DATAPILOT_OLLAMA_MAX_CONCURRENT:-1}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backend/src:/app/src:ro
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  ollama-models:
