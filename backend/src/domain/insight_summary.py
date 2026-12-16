@@ -238,6 +238,28 @@ _LIST_PROSE_WORDS = frozenset(
         "respecto",
         "corresponde",
         "corresponden",
+        "encontramos",
+        "encontro",
+        "encontrado",
+        "encontrada",
+        "encontrados",
+        "encontradas",
+        "observamos",
+        "observa",
+        "observan",
+        "observado",
+        "detallamos",
+        "detalla",
+        "detallan",
+        "vemos",
+        "indica",
+        "indican",
+        "refleja",
+        "reflejan",
+        "apunta",
+        "apuntan",
+        "senala",
+        "senalan",
     }
 )
 
@@ -675,16 +697,33 @@ def _listed_text_matches(
                 )
                 if following is not None and int(following.group(1)) != count:
                     return False
-    allowed_stems = {
+    base_stems = {
         _stem(word) for word in _LIST_PROSE_WORDS | _GENERIC_LABEL_WORDS
     }
     for evidence in cited:
-        allowed_stems.update(_listed_tokens(evidence.label))
-        parts = _listed_evidence_parts(evidence)
-        if parts is not None:
-            for name, _ in parts[0]:
-                allowed_stems.update(_listed_tokens(name))
-    allowed_stems.update(_listed_tokens(summary.sheet_name))
+        base_stems.update(_listed_tokens(evidence.label))
+    base_stems.update(_listed_tokens(summary.sheet_name))
+
+    # Un valor puede tener varias palabras. Comprobar solo que cada palabra
+    # esté en el vocabulario permite colar «York» cuando el valor listado es
+    # «Nueva York». Exigimos que las palabras propias de un valor aparezcan
+    # formando el valor completo en algún punto del texto.
+    value_sequences = tuple(name for name in top_counts if name)
+    value_stems = {word for sequence in value_sequences for word in sequence}
+    value_only_stems = value_stems - base_stems
+    if value_only_stems:
+        tokens = tuple(_stem(word) for word in _WORD_PATTERN.findall(normalized))
+        covered: set[int] = set()
+        for sequence in value_sequences:
+            length = len(sequence)
+            for position in range(len(tokens) - length + 1):
+                if tokens[position : position + length] == sequence:
+                    covered.update(range(position, position + length))
+        for position, token in enumerate(tokens):
+            if token in value_only_stems and position not in covered:
+                return False
+
+    allowed_stems = base_stems | value_stems
     for word in _WORD_PATTERN.findall(normalized):
         if word.isdigit() or len(word) < 3:
             continue

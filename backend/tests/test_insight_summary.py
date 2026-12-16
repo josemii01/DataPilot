@@ -1292,6 +1292,49 @@ def test_a_model_draft_with_invented_values_falls_back_to_the_summary(
     assert "Silla" not in rejected.answer
 
 
+def test_a_value_made_from_words_of_a_listed_value_is_rejected() -> None:
+    payload = {
+        "sheetName": "Ventas",
+        "address": "A1:B2",
+        "values": [["destino", "unidades"], ["Nueva York", 1]],
+        "formulas": [["", ""], ["", ""]],
+        "text": [["destino", "unidades"], ["Nueva York", "1"]],
+        "rowCount": 2,
+        "columnCount": 2,
+        "hasHeader": True,
+    }
+    summary = make_summary(payload)
+    valid = answer_question(
+        summary,
+        "¿Qué destinos hay?",
+        RecordingExplain(Explanation(text="Hay Nueva York (1).")),
+    )
+    assert valid.source == SOURCE_MODEL
+
+    invented = answer_question(
+        summary,
+        "¿Qué destinos hay?",
+        RecordingExplain(Explanation(text="Hay Nueva York (1) y York.")),
+    )
+    assert invented.source == SOURCE_SUMMARY
+    assert invented.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+
+
+def test_a_model_draft_with_a_writing_verb_is_accepted(
+    sales_summary: InsightSummary,
+) -> None:
+    accepted = answer_question(
+        sales_summary,
+        "¿Qué productos hay?",
+        RecordingExplain(
+            Explanation(text="Encontramos Teclado (3), Ratón (1), Monitor (1) y Portátil (1).")
+        ),
+    )
+
+    assert accepted.source == SOURCE_MODEL
+    assert accepted.fallback_reason is None
+
+
 def test_a_model_draft_with_a_changed_count_falls_back_to_the_summary(
     sales_summary: InsightSummary,
 ) -> None:
