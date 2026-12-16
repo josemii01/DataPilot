@@ -37,7 +37,7 @@ describe("componentes compartidos", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Preguntar sobre esto" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preguntar" }));
     expect(onAskAbout).toHaveBeenCalledWith("¿Qué productos hay?", "quality.empty-cell");
   });
 });

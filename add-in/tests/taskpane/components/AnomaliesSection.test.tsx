@@ -105,7 +105,7 @@ describe("AnomaliesSection", () => {
     expect(screen.getByText("La hoja no tiene anomalías potenciales.")).toBeTruthy();
   });
 
-  // RF-02 / escenario 2: «Preguntar sobre esto» prellena la pregunta del chat
+  // RF-02 / escenario 2: «Preguntar» prellena la pregunta del chat
   // con la evidencia del método y la columna de la anomalía; no envía nada
   // por sí misma.
   it("ofrece preguntar sobre una anomalía con su pregunta y su evidencia", async () => {
@@ -123,7 +123,7 @@ describe("AnomaliesSection", () => {
     const section = await screen.findByRole("region", {
       name: "Anomalías potenciales de la hoja activa",
     });
-    fireEvent.click(within(section).getByRole("button", { name: "Preguntar sobre esto" }));
+    fireEvent.click(within(section).getByRole("button", { name: "Preguntar" }));
 
     expect(onAskAbout).toHaveBeenCalledTimes(1);
     expect(onAskAbout).toHaveBeenCalledWith(
@@ -151,7 +151,7 @@ describe("AnomaliesSection", () => {
     const section = await screen.findByRole("region", {
       name: "Anomalías potenciales de la hoja activa",
     });
-    fireEvent.click(within(section).getByRole("button", { name: "Preguntar sobre esto" }));
+    fireEvent.click(within(section).getByRole("button", { name: "Preguntar" }));
 
     expect(onAskAbout).toHaveBeenCalledWith(
       "¿Cuántas anomalías por IQR hay en la columna total?",
@@ -189,7 +189,7 @@ describe("AnomaliesSection", () => {
     const section = await screen.findByRole("region", {
       name: "Anomalías potenciales de la hoja activa",
     });
-    fireEvent.click(within(section).getByRole("button", { name: "Preguntar sobre esto" }));
+    fireEvent.click(within(section).getByRole("button", { name: "Preguntar" }));
 
     expect(onAskAbout).toHaveBeenCalledWith(
       "¿Cuántas anomalías por Media móvil hay?",

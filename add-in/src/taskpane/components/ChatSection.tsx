@@ -13,6 +13,7 @@ import {
 import { MAX_QUESTION_LENGTH } from "../../shared/chat";
 import type { ChatAnswer, ChatFallbackReason, ChatTurn } from "../../shared/chat";
 import type { Evidence } from "../../shared/sheetInsights";
+import { layoutSpacing } from "./layoutSpacing";
 
 export type ChatStatus =
   | "idle"
@@ -156,7 +157,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -164,7 +165,7 @@ const useStyles = makeStyles({
   },
   question: {
     display: "flex",
-    gap: "8px",
+    gap: layoutSpacing.inline,
     flexWrap: "wrap",
     alignItems: "stretch",
     width: "100%",
@@ -188,12 +189,12 @@ const useStyles = makeStyles({
   shell: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: layoutSpacing.stack,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
     boxSizing: "border-box",
-    padding: "12px",
+    padding: `${layoutSpacing.cardInner} 14px`,
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     borderRadius: "12px",
     backgroundColor: tokens.colorNeutralBackground1,
@@ -201,7 +202,7 @@ const useStyles = makeStyles({
   history: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stack,
     width: "100%",
     minWidth: 0,
     maxHeight: "320px",
@@ -215,12 +216,13 @@ const useStyles = makeStyles({
     width: "100%",
     minWidth: 0,
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
-    paddingTop: "10px",
+    paddingTop: layoutSpacing.stack,
+    marginTop: layoutSpacing.stackTight,
   },
   turn: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -243,7 +245,7 @@ const useStyles = makeStyles({
   answer: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -264,7 +266,7 @@ const useStyles = makeStyles({
   suggestions: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -272,7 +274,7 @@ const useStyles = makeStyles({
   suggestionList: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     minWidth: 0,
     maxWidth: "100%",
     "@media (max-width: 350px)": {

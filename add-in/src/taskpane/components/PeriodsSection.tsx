@@ -1,5 +1,6 @@
 import * as React from "react";
 import DataTable from "./DataTable";
+import { layoutSpacing } from "./layoutSpacing";
 import StatusCard from "./StatusCard";
 import AskAboutButton from "./AskAboutButton";
 import {
@@ -62,7 +63,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -71,14 +72,14 @@ const useStyles = makeStyles({
   form: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
+    gap: layoutSpacing.stackLoose,
     width: "100%",
     minWidth: 0,
   },
   topFields: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 240px))",
-    gap: "14px",
+    gap: layoutSpacing.stackLoose,
     justifyContent: "start",
     width: "100%",
     minWidth: 0,
@@ -89,7 +90,7 @@ const useStyles = makeStyles({
   field: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,
@@ -112,7 +113,7 @@ const useStyles = makeStyles({
   intervalFields: {
     display: "grid",
     gridTemplateColumns: "repeat(2, minmax(0, 240px))",
-    gap: "14px",
+    gap: layoutSpacing.stackLoose,
     justifyContent: "start",
     width: "100%",
     minWidth: 0,

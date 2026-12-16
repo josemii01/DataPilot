@@ -478,7 +478,7 @@ describe("App", () => {
     renderApp({ payload: makeCertainPayload(), analyzeSheet });
 
     await waitFor(() =>
-      expect(screen.queryAllByText("Petición no válida")).toHaveLength(3)
+      expect(screen.queryAllByText("Petición no válida")).toHaveLength(1)
     );
 
     expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(0);
@@ -494,7 +494,7 @@ describe("App", () => {
     renderApp({ payload: makeCertainPayload(), analyzeSheet });
 
     await waitFor(() =>
-      expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(3)
+      expect(screen.queryAllByText("Motor local no disponible")).toHaveLength(1)
     );
     expect(screen.queryAllByText("Petición no válida")).toHaveLength(0);
 
@@ -636,7 +636,7 @@ describe("App", () => {
     expect(within(periodsSection).getByText("2026-03")).toBeTruthy();
   });
 
-  // RF-02 / escenario 2: «Preguntar sobre esto» en una incidencia de calidad
+  // RF-02 / escenario 2: «Preguntar» en una incidencia de calidad
   // prellena el campo del chat y no envía nada hasta que la persona pregunta.
   it("prellena el chat desde una incidencia de calidad sin enviarla", async () => {
     const askQuestion = vi.fn(async () => answer);
@@ -661,7 +661,7 @@ describe("App", () => {
       name: "Diagnóstico de calidad de la hoja",
     });
     fireEvent.click(
-      within(qualitySection).getAllByRole("button", { name: "Preguntar sobre esto" })[0]!
+      within(qualitySection).getAllByRole("button", { name: "Preguntar" })[0]!
     );
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
 
@@ -707,7 +707,7 @@ describe("App", () => {
     });
     await waitFor(() => expect(within(periodsSection).getByText("2026-03")).toBeTruthy());
     fireEvent.click(
-      within(periodsSection).getByRole("button", { name: "Preguntar sobre esto" })
+      within(periodsSection).getByRole("button", { name: "Preguntar" })
     );
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
 

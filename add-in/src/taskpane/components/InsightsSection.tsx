@@ -3,6 +3,7 @@ import StatusCard from "./StatusCard";
 import { Badge, Button, Card, makeStyles, Spinner, Text, tokens } from "@fluentui/react-components";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { InsightsReport } from "../../shared/sheetInsights";
+import { layoutSpacing } from "./layoutSpacing";
 
 export type InsightsStatus =
   | "idle"
@@ -31,7 +32,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -49,21 +50,30 @@ const useStyles = makeStyles({
       alignItems: "stretch",
     },
   },
+  insightList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: layoutSpacing.stack,
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+  },
   insight: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
     boxSizing: "border-box",
+    padding: `${layoutSpacing.cardInner} 14px`,
     overflowWrap: "anywhere",
     wordBreak: "break-word",
   },
   evidence: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     minWidth: 0,
     maxWidth: "100%",
   },
@@ -126,21 +136,23 @@ const InsightsSection: React.FC<InsightsSectionProps> = (props: InsightsSectionP
           {report.insights.length === 0 ? (
             <Text className={styles.note}>El resumen calculado no tiene conclusiones.</Text>
           ) : (
-            report.insights.map((insight, index) => (
-              <Card key={index} className={styles.insight}>
-                <Text>{insight.text}</Text>
-                <div className={styles.evidence}>
-                  {insight.evidenceIds.map((id) => {
-                    const evidence = evidenceById.get(id);
-                    return (
-                      <Badge key={id} appearance="tint" color="informative">
-                        {evidence ? `${evidence.label}: ${evidence.value}` : id}
-                      </Badge>
-                    );
-                  })}
-                </div>
-              </Card>
-            ))
+            <div className={styles.insightList}>
+              {report.insights.map((insight, index) => (
+                <Card key={index} className={styles.insight}>
+                  <Text>{insight.text}</Text>
+                  <div className={styles.evidence}>
+                    {insight.evidenceIds.map((id) => {
+                      const evidence = evidenceById.get(id);
+                      return (
+                        <Badge key={id} appearance="tint" color="informative">
+                          {evidence ? `${evidence.label}: ${evidence.value}` : id}
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                </Card>
+              ))}
+            </div>
           )}
         </>
       ) : null}

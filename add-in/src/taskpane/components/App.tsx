@@ -11,6 +11,7 @@ import {
   Button,
   Card,
   makeStyles,
+  mergeClasses,
   Spinner,
   Text,
   tokens,
@@ -42,9 +43,13 @@ import InsightsSection from "./InsightsSection";
 import type { InsightsStatus } from "./InsightsSection";
 import ChatSection from "./ChatSection";
 import type { ChatStatus } from "./ChatSection";
+import { layoutSpacing } from "./layoutSpacing";
+import type { ThemeMode } from "../themeMode";
 
 interface AppProps {
   title: string;
+  themeMode?: ThemeMode;
+  onToggleTheme?: () => void;
   initialSection?: string;
   loadSheet: () => Promise<SheetPayload>;
   analyzeSheet: AnalyzeSheet;
@@ -127,17 +132,39 @@ const useStyles = makeStyles({
   content: {
     display: "flex",
     flexDirection: "column",
-    gap: "12px",
-    padding: "12px",
+    gap: layoutSpacing.pageGap,
+    padding: layoutSpacing.pagePadding,
     width: "100%",
     maxWidth: "800px",
     margin: "0 auto",
     minWidth: 0,
     boxSizing: "border-box",
     "@media (max-width: 350px)": {
-      padding: "8px",
-      gap: "8px",
+      padding: layoutSpacing.inline,
+      gap: layoutSpacing.stack,
     },
+  },
+  tabPanel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: layoutSpacing.sectionGap,
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+  },
+  chatPanel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: layoutSpacing.sectionMajor,
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    boxSizing: "border-box",
+  },
+  // Office WebView a veces ignora el atributo hidden si el panel usa flex.
+  tabPanelHidden: {
+    display: "none",
   },
   summary: {
     color: tokens.colorNeutralForeground2,
@@ -152,13 +179,13 @@ const useStyles = makeStyles({
   question: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stack,
     minWidth: 0,
     maxWidth: "100%",
   },
   actions: {
     display: "flex",
-    gap: "8px",
+    gap: layoutSpacing.inline,
     flexWrap: "wrap",
     minWidth: 0,
     "@media (max-width: 350px)": {
@@ -169,7 +196,7 @@ const useStyles = makeStyles({
   profile: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -178,7 +205,8 @@ const useStyles = makeStyles({
   columnCard: {
     display: "flex",
     flexDirection: "column",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
+    padding: `${layoutSpacing.cardInner} 14px`,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -196,7 +224,7 @@ const useStyles = makeStyles({
   quality: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -216,7 +244,7 @@ const useStyles = makeStyles({
   },
   qualitySummary: {
     display: "flex",
-    gap: "8px",
+    gap: layoutSpacing.inline,
     flexWrap: "wrap",
     minWidth: 0,
   },
@@ -258,6 +286,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const styles = useStyles();
   const {
     title,
+    themeMode = "light",
+    onToggleTheme = () => undefined,
     initialSection,
     loadSheet,
     analyzeSheet,
@@ -281,6 +311,17 @@ const App: React.FC<AppProps> = (props: AppProps) => {
   const [summaryReference, setSummaryReference] = React.useState<string | null>(null);
   const [reanalyzeVersion, setReanalyzeVersion] = React.useState(0);
   const [activeSection, setActiveSection] = React.useState(initialSection ?? "hoja");
+
+  const sectionPanelClass = (sectionId: string, variant: "default" | "chat" = "default"): string =>
+    mergeClasses(
+      variant === "chat" ? styles.chatPanel : styles.tabPanel,
+      activeSection === sectionId ? "" : styles.tabPanelHidden,
+    );
+
+  const analyzeFailedGlobally =
+    profileStatus === qualityStatus &&
+    profileStatus === anomaliesStatus &&
+    (profileStatus === "backend-unreachable" || profileStatus === "invalid-request");
   const headerState = React.useMemo<HeaderState>(
     () => (payload ? detectHeader(payload) : "none"),
     [payload]
@@ -519,6 +560,8 @@ const App: React.FC<AppProps> = (props: AppProps) => {
         logo="assets/logo-round.png"
         title={title}
         sheetName={payload?.sheetName}
+        themeMode={themeMode}
+        onToggleTheme={onToggleTheme}
       />
       <div className={styles.content}>
         {status === "reading" ? <Spinner label="Leyendo la hoja activa" /> : null}
@@ -553,7 +596,24 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </div>
             ) : null}
 
-            <div role="tabpanel" id="panel-hoja" hidden={activeSection !== "hoja"}>
+            {analyzeFailedGlobally && profileStatus === "backend-unreachable" ? (
+              <StatusCard
+                badge="Motor local no disponible"
+                actionLabel="Reintentar"
+                onAction={() => void requestAnalyze(payload, showsHeader)}
+              >
+                El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
+                disponibles; reintenta cuando el backend esté activo.
+              </StatusCard>
+            ) : null}
+
+            {analyzeFailedGlobally && profileStatus === "invalid-request" ? (
+              <StatusCard badge="Petición no válida" color="warning">
+                El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
+              </StatusCard>
+            ) : null}
+
+            <div role="tabpanel" id="panel-hoja" className={sectionPanelClass("hoja")}>
             <Text className={styles.summary}>
               {payload.address} · {payload.rowCount} filas × {payload.columnCount} columnas
             </Text>
@@ -568,27 +628,23 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               </StatusCard>
             ) : null}
 
+            {isTrimmed ? (
+              <Text className={styles.note}>
+                Mostrando {table.shownRowCount} de {payload.rowCount} filas y{" "}
+                {table.shownColumnCount} de {payload.columnCount} columnas.
+              </Text>
+            ) : null}
+
+            <DataTable
+              label="Vista previa de la hoja activa"
+              headers={headerRow ?? []}
+              rows={bodyRows}
+            />
             </div>
+
+            <div role="tabpanel" id="panel-perfil" className={sectionPanelClass("perfil")}>
             {profileStatus === "requesting" ? <Spinner label="Perfilando la hoja" /> : null}
 
-            {profileStatus === "backend-unreachable" ? (
-              <StatusCard
-                badge="Motor local no disponible"
-                actionLabel="Reintentar"
-                onAction={() => void requestAnalyze(payload, showsHeader)}
-              >
-                El motor local no responde en {payload.sheetName}. La lectura y la tabla siguen
-                disponibles.
-              </StatusCard>
-            ) : null}
-
-            {profileStatus === "invalid-request" ? (
-              <StatusCard badge="Petición no válida" color="warning">
-                El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
-              </StatusCard>
-            ) : null}
-
-            <div role="tabpanel" id="panel-perfil" hidden={activeSection !== "perfil"}>
             {profileStatus === "ready" && profile ? (
               <section className={styles.profile} aria-label="Perfil de la hoja activa">
                 {profile.columns.length === 0 ? (
@@ -613,26 +669,10 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             ) : null}
 
             </div>
+
+            <div role="tabpanel" id="panel-calidad" className={sectionPanelClass("calidad")}>
             {qualityStatus === "requesting" ? <Spinner label="Diagnosticando la calidad" /> : null}
 
-            {qualityStatus === "backend-unreachable" ? (
-              <StatusCard
-                badge="Motor local no disponible"
-                actionLabel="Reintentar"
-                onAction={() => void requestAnalyze(payload, showsHeader)}
-              >
-                El motor local no responde en {payload.sheetName}. El diagnóstico no está
-                disponible; la lectura, la tabla y el perfil siguen disponibles.
-              </StatusCard>
-            ) : null}
-
-            {qualityStatus === "invalid-request" ? (
-              <StatusCard badge="Petición no válida" color="warning">
-                El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
-              </StatusCard>
-            ) : null}
-
-            <div role="tabpanel" id="panel-calidad" hidden={activeSection !== "calidad"}>
             {qualityStatus === "ready" && quality ? (
               <section className={styles.quality} aria-label="Diagnóstico de calidad de la hoja">
                 <div className={styles.qualityHeading}>
@@ -680,18 +720,19 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             ) : null}
 
             </div>
-            <div role="tabpanel" id="panel-anomalias" hidden={activeSection !== "anomalias"}>
+            <div role="tabpanel" id="panel-anomalias" className={sectionPanelClass("anomalias")}>
             <AnomaliesSection
               payload={payload}
               anomalies={anomalies}
               status={anomaliesStatus}
+              suppressAnalyzeFailure={analyzeFailedGlobally}
               onRetry={() => void requestAnalyze(payload, showsHeader)}
               onAskAbout={askAboutEvidence}
             />
             </div>
 
             {payload ? (
-            <div role="tabpanel" id="panel-periodos" hidden={activeSection !== "periodos"}>
+            <div role="tabpanel" id="panel-periodos" className={sectionPanelClass("periodos")}>
               <PeriodsSection
                 payload={payload}
                 hasHeader={showsHeader}
@@ -710,12 +751,12 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             ) : null}
 
             {profileStatus === "ready" && profile ? (
-            <div role="tabpanel" id="panel-graficos" hidden={activeSection !== "graficos"}>
+            <div role="tabpanel" id="panel-graficos" className={sectionPanelClass("graficos")}>
               <ChartSection payload={payload} profile={profile} hasHeader={showsHeader} />
             </div>
             ) : null}
 
-            <div role="tabpanel" id="panel-chat" hidden={activeSection !== "chat"}>
+            <div role="tabpanel" id="panel-chat" className={sectionPanelClass("chat", "chat")}>
             <ChatSection
               answer={chat.answer}
               turns={chat.turns}
@@ -764,20 +805,6 @@ const App: React.FC<AppProps> = (props: AppProps) => {
               onReanalyze={reanalyzeActiveSheet}
             />
 
-            </div>
-            <div id="panel-hoja-preview" hidden={activeSection !== "hoja"}>
-            {isTrimmed ? (
-              <Text className={styles.note}>
-                Mostrando {table.shownRowCount} de {payload.rowCount} filas y{" "}
-                {table.shownColumnCount} de {payload.columnCount} columnas.
-              </Text>
-            ) : null}
-
-            <DataTable
-              label="Vista previa de la hoja activa"
-              headers={headerRow ?? []}
-              rows={bodyRows}
-            />
             </div>
           </>
         ) : null}

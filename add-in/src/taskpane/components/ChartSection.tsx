@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Label, makeStyles, Select, Text, tokens } from "@fluentui/react-components";
+import { layoutSpacing } from "./layoutSpacing";
 import {
   Bar,
   BarChart,
@@ -67,7 +68,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -76,14 +77,14 @@ const useStyles = makeStyles({
   selectors: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
+    gap: layoutSpacing.stackLoose,
     width: "100%",
     minWidth: 0,
   },
   selector: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.stackTight,
     width: "100%",
     maxWidth: "240px",
     minWidth: 0,
@@ -95,6 +96,7 @@ const useStyles = makeStyles({
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
+    marginTop: layoutSpacing.stackTight,
     height: "40vh",
     minHeight: "180px",
     maxHeight: "360px",

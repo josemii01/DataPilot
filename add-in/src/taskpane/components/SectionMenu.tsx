@@ -1,5 +1,8 @@
 import * as React from "react";
 import { Button, Image, makeStyles, Text, tokens } from "@fluentui/react-components";
+import { WeatherMoonRegular, WeatherSunnyRegular } from "@fluentui/react-icons";
+import type { ThemeMode } from "../themeMode";
+import { layoutSpacing } from "./layoutSpacing";
 
 export interface SectionMenuItem {
   id: string;
@@ -15,6 +18,8 @@ export interface SectionMenuProps {
   logo?: string;
   title?: string;
   sheetName?: string;
+  themeMode?: ThemeMode;
+  onToggleTheme?: () => void;
 }
 
 const useStyles = makeStyles({
@@ -25,25 +30,30 @@ const useStyles = makeStyles({
     width: "100%",
     maxWidth: "100%",
     boxSizing: "border-box",
-    padding: "6px 0",
+    padding: "10px 0 12px",
     backgroundColor: tokens.colorNeutralBackground1,
     borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
   },
   inner: {
+    position: "relative",
     display: "flex",
     alignItems: "center",
-    gap: "16px",
     width: "100%",
     maxWidth: "100%",
-    padding: "0 12px",
+    minHeight: "44px",
+    padding: `0 ${layoutSpacing.pagePadding}`,
     boxSizing: "border-box",
   },
   brand: {
+    position: "relative",
+    zIndex: 2,
     display: "flex",
     alignItems: "center",
     gap: "8px",
     flexShrink: 0,
     minWidth: 0,
+    paddingRight: "8px",
+    backgroundColor: tokens.colorNeutralBackground1,
   },
   logo: {
     width: "36px",
@@ -68,25 +78,43 @@ const useStyles = makeStyles({
     textOverflow: "ellipsis",
   },
   tabs: {
+    position: "absolute",
+    left: layoutSpacing.pagePadding,
+    right: "52px",
     display: "flex",
     flexWrap: "nowrap",
     justifyContent: "center",
-    flex: "1 1 auto",
-    gap: "4px",
+    gap: layoutSpacing.stackTight,
     minWidth: 0,
     overflowX: "auto",
+    paddingBottom: "2px",
+    pointerEvents: "none",
+    zIndex: 1,
     "@media (max-width: 350px)": {
       display: "none",
     },
   },
+  tabWrap: {
+    pointerEvents: "auto",
+  },
+  rightCluster: {
+    position: "absolute",
+    top: "50%",
+    right: 0,
+    zIndex: 2,
+    display: "flex",
+    alignItems: "center",
+    gap: layoutSpacing.stackTight,
+    transform: "translateY(-50%)",
+    paddingRight: layoutSpacing.pagePadding,
+    backgroundColor: tokens.colorNeutralBackground1,
+  },
   narrow: {
     display: "none",
-    justifyContent: "flex-end",
-    flex: "1 1 auto",
-    minWidth: 0,
     position: "relative",
+    minWidth: 0,
     "@media (max-width: 350px)": {
-      display: "flex",
+      display: "block",
     },
   },
   dropdown: {
@@ -108,10 +136,18 @@ const useStyles = makeStyles({
   },
 });
 
-// Barra fija: marca a la izquierda y secciones centradas dentro del mismo
-// ancho máximo que el contenido, para que sus bordes coincidan.
+// Barra fija: marca a la izquierda; pestañas centradas respecto al ancho del panel.
 const SectionMenu: React.FC<SectionMenuProps> = (props: SectionMenuProps) => {
-  const { items, active, onSelect, logo, title, sheetName } = props;
+  const {
+    items,
+    active,
+    onSelect,
+    logo,
+    title,
+    sheetName,
+    themeMode = "light",
+    onToggleTheme = () => undefined,
+  } = props;
   const styles = useStyles();
   const [open, setOpen] = React.useState(false);
 
@@ -121,7 +157,7 @@ const SectionMenu: React.FC<SectionMenuProps> = (props: SectionMenuProps) => {
   };
 
   const renderItem = (item: SectionMenuItem) => (
-    <span key={item.id} title={item.enabled ? undefined : item.hint}>
+    <span key={item.id} className={styles.tabWrap} title={item.enabled ? undefined : item.hint}>
       <Button
         className={styles.tab}
         size="small"
@@ -151,20 +187,30 @@ const SectionMenu: React.FC<SectionMenuProps> = (props: SectionMenuProps) => {
         <div className={styles.tabs} role="tablist" aria-label="Secciones del panel">
           {items.map(renderItem)}
         </div>
-        <div className={styles.narrow}>
+        <div className={styles.rightCluster}>
           <Button
             size="small"
-            aria-expanded={open}
-            aria-label="Menú de secciones"
-            onClick={() => setOpen((value) => !value)}
-          >
-            Menú
-          </Button>
-          {open ? (
-            <div className={styles.dropdown} role="tablist" aria-label="Secciones del panel">
-              {items.map(renderItem)}
-            </div>
-          ) : null}
+            appearance="subtle"
+            aria-label={themeMode === "dark" ? "Activar modo día" : "Activar modo noche"}
+            title={themeMode === "dark" ? "Modo día" : "Modo noche"}
+            icon={themeMode === "dark" ? <WeatherSunnyRegular /> : <WeatherMoonRegular />}
+            onClick={onToggleTheme}
+          />
+          <div className={styles.narrow}>
+            <Button
+              size="small"
+              aria-expanded={open}
+              aria-label="Menú de secciones"
+              onClick={() => setOpen((value) => !value)}
+            >
+              Menú
+            </Button>
+            {open ? (
+              <div className={styles.dropdown} role="tablist" aria-label="Secciones del panel">
+                {items.map(renderItem)}
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

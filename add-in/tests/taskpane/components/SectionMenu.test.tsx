@@ -50,6 +50,16 @@ describe("SectionMenu", () => {
     expect(screen.getByRole("img", { name: "DataPilot" })).toBeTruthy();
   });
 
+  it("cambia entre modo noche y modo día", () => {
+    const onToggleTheme = vi.fn();
+    render(
+      <SectionMenu items={items} active="hoja" onSelect={vi.fn()} onToggleTheme={onToggleTheme} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Activar modo noche" }));
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+  });
+
   it("abre el menú estrecho con las mismas entradas", () => {
     render(<SectionMenu items={items} active="hoja" onSelect={vi.fn()} />);
 

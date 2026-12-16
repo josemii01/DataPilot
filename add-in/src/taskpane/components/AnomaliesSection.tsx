@@ -7,6 +7,7 @@ import { Badge, makeStyles, Spinner, Text, tokens } from "@fluentui/react-compon
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { Anomaly, AnomalyMethod, SheetAnomalies } from "../../shared/sheetAnomalies";
 import { formatNumber } from "./formatNumber";
+import { layoutSpacing } from "./layoutSpacing";
 
 export type AnomaliesStatus =
   | "idle"
@@ -20,6 +21,8 @@ interface AnomaliesSectionProps {
   payload: SheetPayload;
   anomalies: SheetAnomalies | null;
   status: AnomaliesStatus;
+  /** Evita duplicar el aviso global del análisis agrupado en /analyze. */
+  suppressAnalyzeFailure?: boolean;
   onRetry: () => void;
   onAskAbout?: (question: string, evidenceId?: string) => void;
 }
@@ -45,7 +48,7 @@ const useStyles = makeStyles({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: layoutSpacing.sectionGap,
     width: "100%",
     maxWidth: "100%",
     minWidth: 0,
@@ -73,7 +76,7 @@ function evidenceIdForAnomaly(anomaly: Anomaly): string {
 
 const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSectionProps) => {
   const styles = useStyles();
-  const { payload, anomalies, status, onRetry } = props;
+  const { payload, anomalies, status, onRetry, suppressAnalyzeFailure = false } = props;
   const { onAskAbout } = props;
 
   return (
@@ -82,7 +85,7 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
 
       {status === "requesting" ? <Spinner label="Buscando anomalías" /> : null}
 
-      {status === "backend-unreachable" ? (
+      {status === "backend-unreachable" && !suppressAnalyzeFailure ? (
         <StatusCard badge="Motor local no disponible" actionLabel="Reintentar" onAction={onRetry}>
           El motor local no responde en {payload.sheetName}. La detección de anomalías no está
           disponible; la lectura, la tabla, el perfil, la calidad, los gráficos y los periodos
@@ -90,7 +93,7 @@ const AnomaliesSection: React.FC<AnomaliesSectionProps> = (props: AnomaliesSecti
         </StatusCard>
       ) : null}
 
-      {status === "invalid-request" ? (
+      {status === "invalid-request" && !suppressAnalyzeFailure ? (
         <StatusCard badge="Petición no válida" color="warning">
           El motor ha rechazado la petición; revisa la hoja y vuelve a intentarlo.
         </StatusCard>
