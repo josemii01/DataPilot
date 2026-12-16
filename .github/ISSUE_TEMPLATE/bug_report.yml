@@ -1,0 +1,36 @@
+name: Informe de fallo
+description: Describe un comportamiento que no coincide con lo esperado.
+title: "[Fallo] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: "No adjuntes libros reales, datos personales, secretos ni credenciales. Usa una hoja sintética."
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      description: Indica hoja sintética, sección del panel y acciones.
+      placeholder: "1. Abrir la hoja sintética…"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado actual
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Entorno
+      description: Versiones de Excel, Node, Python y sistema operativo; no incluyas identificadores.
+    validations:
+      required: false

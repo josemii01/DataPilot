@@ -57,8 +57,12 @@ def test_json_fences_are_accepted(sales_summary: InsightSummary) -> None:
 def test_an_invalid_json_is_unavailable(sales_summary: InsightSummary) -> None:
     explainer = _explainer(lambda prompt: "no es JSON")
 
-    with pytest.raises(ExplanationUnavailable):
+    with pytest.raises(ExplanationUnavailable) as caught:
         explainer.explain(ExplanationRequest(summary=sales_summary, kind="chat"))
+
+    assert caught.value.response_received is True
+    assert "no es JSON" not in str(caught.value)
+    assert isinstance(caught.value.__cause__, Exception)
 
 
 def test_a_missing_evidence_id_field_is_unavailable(
@@ -81,6 +85,7 @@ def test_a_generator_failure_is_unavailable(sales_summary: InsightSummary) -> No
         explainer.explain(ExplanationRequest(summary=sales_summary, kind="chat"))
 
     assert isinstance(caught.value.cause, RuntimeError)
+    assert caught.value.response_received is False
 
 
 def test_the_prompt_carries_only_the_summary_and_the_question(

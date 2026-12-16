@@ -59,6 +59,9 @@ ExplainResults = Callable[[InsightSummary], InsightsReport]
 
 def explain_results(summary: InsightSummary, explain: Explain) -> InsightsReport:
     """Explica el resumen; nunca deja pasar una cifra o causa inventada."""
+    if not _has_deterministic_figure(summary):
+        logger.info("sin cifra determinista; informe desde el resumen, sin modelo")
+        return _from_summary(summary)
     try:
         explanation = explain.explain(
             ExplanationRequest(summary=summary, kind="report")
@@ -88,6 +91,15 @@ def explain_results(summary: InsightSummary, explain: Explain) -> InsightsReport
         ),
         evidence=summary.evidence,
         source=SOURCE_MODEL,
+    )
+
+
+def _has_deterministic_figure(summary: InsightSummary) -> bool:
+    """El resumen contiene al menos una cifra calculada que respalde el informe."""
+    return any(
+        evidence.number is not None
+        or isinstance(evidence.value, (int, float))
+        for evidence in summary.evidence
     )
 
 

@@ -222,7 +222,7 @@ Huecos que siguen (producto, no entrega #37):
 4. No mostrar historial de otra hoja (6.2); Copiar con cifras tras restaurar (6.3).
 5. Tope de incidencias en el JSON del motor (5.4) y revalidar el pane en Excel (5.5).
 
-La entrega del bootcamp (docs UE, Docker opcional, catálogo de la hoja demo, Langfuse/Phoenix) está en **#37**, no en este corte de código.
+La entrega incluye bases documentales orientativas, Docker opcional, catálogo de la hoja demo y trazas locales del ciclo con Phoenix en `127.0.0.1`.
 
 ---
 

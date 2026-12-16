@@ -59,8 +59,18 @@ class Explain(Protocol):
 
 
 class ExplanationUnavailable(Exception):
-    """El modelo local no ha podido explicar el resumen."""
+    """El modelo local no ha podido explicar el resumen.
 
-    def __init__(self, cause: BaseException | str | None = None) -> None:
+    `response_received` distingue un fallo de llamada de una respuesta recibida
+    que no pasó la validación del esquema.
+    """
+
+    def __init__(
+        self,
+        cause: BaseException | str | None = None,
+        *,
+        response_received: bool = False,
+    ) -> None:
         super().__init__(str(cause) if cause is not None else "modelo local no disponible")
         self.cause = cause
+        self.response_received = response_received
