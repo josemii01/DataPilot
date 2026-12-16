@@ -46,7 +46,8 @@ const useStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
     padding: "8px 12px",
     textAlign: "left",
-    whiteSpace: "nowrap",
+    whiteSpace: "normal",
+    overflowWrap: "anywhere",
   },
   cell: {
     overflowWrap: "anywhere",
