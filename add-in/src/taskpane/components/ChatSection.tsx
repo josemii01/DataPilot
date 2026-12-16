@@ -438,9 +438,10 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onAsk();
   };
 
-  // Office WebView suele reenviar el menú contextual al host (Excel u otra pestaña).
+  // Se detiene la propagación para que Office WebView no reenvíe el menú al
+  // host (Excel), pero no se cancela: el menú del navegador sigue disponible
+  // para copiar o inspeccionar.
   const keepFocusInPane = (event: React.MouseEvent) => {
-    event.preventDefault();
     event.stopPropagation();
   };
 
