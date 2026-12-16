@@ -129,18 +129,31 @@ function formatTurnForClipboard(turn: ChatTurn): string {
       lines.push(`- ${figure.label}: ${figure.value}`);
     }
   }
-  lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  if (shouldShowSourceBadge(turn.answer)) {
+    lines.push(`Fuente: ${turnLabel(turn.answer)} (${turn.answer.source})`);
+  }
   return lines.join("\n");
+}
+
+function shouldShowSourceBadge(answer: ChatAnswer): boolean {
+  const reason = answer.fallbackReason;
+  if (
+    answer.source === "resumen-calculado" &&
+    (reason === undefined || reason === null)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 const SOURCE_LABELS: Record<string, string> = {
   "modelo-local": "Explicado por el modelo local",
   "resumen-calculado": "Cifra calculada por el motor",
-  "resumen-sin-cifra": "Respuesta sin cifra determinista",
+  "resumen-sin-cifra": "Sin cifra para esta pregunta",
 };
 
 const FALLBACK_REASON_LABELS: Record<ChatFallbackReason, string> = {
-  "sin-cifra-determinista": "Respuesta sin cifra determinista",
+  "sin-cifra-determinista": "Sin cifra para esta pregunta",
   "modelo-no-disponible": "Respaldo del resumen: modelo local no disponible",
   "redaccion-rechazada": "Respaldo del resumen: redacción del modelo rechazada",
 };
@@ -255,13 +268,6 @@ const useStyles = makeStyles({
     borderRadius: "12px 12px 12px 4px",
     backgroundColor: tokens.colorNeutralBackground3,
     padding: "10px 12px",
-  },
-  figures: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "4px",
-    minWidth: 0,
-    maxWidth: "100%",
   },
   suggestions: {
     display: "flex",
@@ -432,16 +438,31 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
     onAsk();
   };
 
+  // Office WebView suele reenviar el menú contextual al host (Excel u otra pestaña).
+  const keepFocusInPane = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   return (
-    <section className={styles.root} aria-label="Chat sobre el resumen calculado">
+    <section
+      className={styles.root}
+      aria-label="Chat sobre el resumen calculado"
+      onContextMenu={keepFocusInPane}
+    >
       <Text weight="semibold">Pregunta sobre la hoja</Text>
       <Text className={styles.note}>
         Las cifras salen del resumen calculado; el modelo solo las explica.
       </Text>
 
 
-      <div className={styles.shell}>
-        <div className={styles.history} ref={historyRef} aria-label="Historial del chat">
+      <div className={styles.shell} onContextMenu={keepFocusInPane}>
+        <div
+          className={styles.history}
+          ref={historyRef}
+          aria-label="Historial del chat"
+          onContextMenu={keepFocusInPane}
+        >
       {status === "requesting" ? <Spinner label="Consultando el resumen" /> : null}
 
       {status === "backend-unreachable" ? (
@@ -477,19 +498,12 @@ const ChatSection: React.FC<ChatSectionProps> = (props: ChatSectionProps) => {
                 <Text className={styles.turnQuestion}>{turn.question}</Text>
               </div>
               <Card className={styles.answer}>
-                <Badge appearance="tint" color="brand">
-                  {turnLabel(turn.answer)}
-                </Badge>
-                <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
-                {(turn.answer.figures ?? []).length > 0 ? (
-                  <div className={styles.figures}>
-                    {turn.answer.figures.map((figure) => (
-                      <Badge key={figure.id} appearance="tint" color="informative">
-                        {figure.label}: {figure.value}
-                      </Badge>
-                    ))}
-                  </div>
+                {shouldShowSourceBadge(turn.answer) ? (
+                  <Badge appearance="tint" color="brand">
+                    {turnLabel(turn.answer)}
+                  </Badge>
                 ) : null}
+                <Text className={styles.turnQuestion}>{turn.answer.answer}</Text>
                 <div className={styles.turnActions}>
                   <Button size="small" onClick={() => void copyTurn(turn, index)}>
                     Copiar
