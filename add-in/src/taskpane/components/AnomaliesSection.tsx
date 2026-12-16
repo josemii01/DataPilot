@@ -3,13 +3,7 @@ import DataTable from "./DataTable";
 import StatusCard from "./StatusCard";
 import AskAboutButton from "./AskAboutButton";
 import { capNotice, MAX_ISSUES_SHOWN } from "./listLimits";
-import {
-  Badge,
-  makeStyles,
-  Spinner,
-  Text,
-  tokens,
-} from "@fluentui/react-components";
+import { Badge, makeStyles, Spinner, Text, tokens } from "@fluentui/react-components";
 import type { SheetPayload } from "../../shared/sheetPayload";
 import type { Anomaly, AnomalyMethod, SheetAnomalies } from "../../shared/sheetAnomalies";
 import { formatNumber } from "./formatNumber";

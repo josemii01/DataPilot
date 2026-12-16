@@ -422,6 +422,8 @@ const PeriodsSection: React.FC<PeriodsSectionProps> = (props: PeriodsSectionProp
           ) : (
             <DataTable
               label="Comparaciones de periodos de la hoja"
+              roomy
+              fixed
               headers={[
                 "Comparación",
                 "Periodo actual",
