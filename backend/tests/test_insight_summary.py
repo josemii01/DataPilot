@@ -6,10 +6,18 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import make_summary, sales_payload
+from tests.conftest import RecordingExplain, make_summary, sales_payload
 
+from src.application.answer_question import (
+    FALLBACK_REASON_DRAFT_REJECTED,
+    answer_question,
+)
+from src.domain.explanation import Explanation
 from src.domain.insight_summary import (
     DATA_INSTRUCTION,
+    SOURCE_MODEL,
+    SOURCE_SUMMARY,
+    SOURCE_SUMMARY_WITHOUT_FIGURE,
     Evidence,
     InsightSummary,
     asks_multiple_figures,
@@ -22,6 +30,7 @@ from src.domain.insight_summary import (
     find_evidence,
     has_causal_language,
     direction_matches,
+    headlines,
     no_invented_figures,
     number_text,
     summary_as_data,
@@ -1149,3 +1158,742 @@ def test_alias_y_meses_sin_evidencia_no_se_resuelven_con_otro_total(
         is None
     )
     assert figures_for_question(sales_summary, "¿Cuál es la variación de unidades entre abril y marzo?") == ()
+
+
+def _sales_payload_with_sevilla() -> dict[str, Any]:
+    payload = sales_payload()
+    values = [list(row) for row in payload["values"]]
+    text = [list(row) for row in payload["text"]]
+    values[-1][2] = "Sevilla"
+    text[-1][2] = "Sevilla"
+    return payload | {"values": values, "text": text}
+
+
+def _single_column_payload(header: str, cells: list[str]) -> dict[str, Any]:
+    values = [[header]] + [[cell] for cell in cells]
+    text = [[header]] + [[cell] for cell in cells]
+    return {
+        "sheetName": "Hoja",
+        "address": f"A1:A{len(values)}",
+        "values": values,
+        "formulas": [["" for _ in row] for row in values],
+        "text": text,
+        "rowCount": len(values),
+        "columnCount": 1,
+        "hasHeader": True,
+    }
+
+
+def test_a_question_about_category_values_answers_the_list(
+    sales_summary: InsightSummary,
+) -> None:
+    figure = figure_for_question(sales_summary, "¿Qué productos hay?")
+
+    assert figure == find_evidence(sales_summary, "profile.column-1.top-values")
+    assert figure is not None
+    assert figure.value == "Teclado (3) · Ratón (1) · Monitor (1) · Portátil (1)"
+    assert figures_for_question(sales_summary, "¿Qué productos hay?") == (figure,)
+    assert figure_for_question(sales_summary, "valores de producto") == figure
+
+
+def test_another_named_category_column_answers_its_values() -> None:
+    summary = make_summary(_sales_payload_with_sevilla())
+
+    figure = figure_for_question(summary, "¿Qué provincias aparecen?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-2.top-values"
+    assert figure.value == "Madrid (3) · Barcelona (1) · Valencia (1) · Sevilla (1)"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "¿Qué unidades hay?",
+        "¿Qué valores de unidades hay?",
+        "¿Qué inventario hay?",
+        "¿Qué valores hay?",
+        "¿Cuántos productos hay?",
+    ],
+)
+def test_a_numeric_or_unknown_column_is_not_answered_with_a_value_list(
+    sales_summary: InsightSummary, question: str
+) -> None:
+    assert figure_for_question(sales_summary, question) is None
+    assert figures_for_question(sales_summary, question) == ()
+
+
+def test_a_numeric_column_list_question_can_use_its_existing_statistic(
+    sales_summary: InsightSummary,
+) -> None:
+    figure = figure_for_question(sales_summary, "¿Qué media de unidades hay?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-3.mean"
+
+
+def test_a_column_with_more_than_twenty_values_answers_a_capped_list() -> None:
+    summary = make_summary(
+        _single_column_payload(
+            "producto", [f"Producto {index}" for index in range(1, 26)]
+        )
+    )
+
+    figure = figure_for_question(summary, "¿Qué productos hay?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-0.top-values"
+    assert figure.value == (
+        " · ".join(f"Producto {index} (1)" for index in range(1, 21))
+        + " · y 5 más"
+    )
+
+
+@pytest.mark.parametrize("question", ["¿Qué fechas hay?", "fechas de fecha"])
+def test_a_question_about_date_values_answers_the_list(
+    sales_summary: InsightSummary, question: str
+) -> None:
+    figure = figure_for_question(sales_summary, question)
+
+    assert figure == find_evidence(sales_summary, "profile.column-0.date-values")
+    assert figure is not None
+    assert figure.value == (
+        "2026-01-03 · 2026-01-10 · 2026-01-17 · "
+        "2026-02-07 · 2026-02-14 · 2026-03-27"
+    )
+    assert "(" not in str(figure.value)
+    assert figures_for_question(sales_summary, question) == (figure,)
+
+
+def test_a_model_draft_with_invented_values_falls_back_to_the_summary(
+    sales_summary: InsightSummary,
+) -> None:
+    valid = "Hay Teclado (3), Ratón (1), Monitor (1) y Portátil (1)."
+    accepted = answer_question(
+        sales_summary,
+        "¿Qué productos hay?",
+        RecordingExplain(Explanation(text=valid)),
+    )
+
+    assert accepted.source == SOURCE_MODEL
+    assert accepted.fallback_reason is None
+    assert accepted.answer == valid
+
+    invented = "Hay Teclado (3), Ratón (1), Monitor (1), Portátil (1) y Silla (1)."
+    rejected = answer_question(
+        sales_summary,
+        "¿Qué productos hay?",
+        RecordingExplain(Explanation(text=invented)),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert rejected.answer.startswith("Valores de producto: ")
+    assert "Silla" not in rejected.answer
+
+
+def test_a_value_made_from_words_of_a_listed_value_is_rejected() -> None:
+    payload = {
+        "sheetName": "Ventas",
+        "address": "A1:B2",
+        "values": [["destino", "unidades"], ["Nueva York", 1]],
+        "formulas": [["", ""], ["", ""]],
+        "text": [["destino", "unidades"], ["Nueva York", "1"]],
+        "rowCount": 2,
+        "columnCount": 2,
+        "hasHeader": True,
+    }
+    summary = make_summary(payload)
+    valid = answer_question(
+        summary,
+        "¿Qué destinos hay?",
+        RecordingExplain(Explanation(text="Hay Nueva York (1).")),
+    )
+    assert valid.source == SOURCE_MODEL
+
+    invented = answer_question(
+        summary,
+        "¿Qué destinos hay?",
+        RecordingExplain(Explanation(text="Hay Nueva York (1) y York.")),
+    )
+    assert invented.source == SOURCE_SUMMARY
+    assert invented.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+
+
+def test_a_value_word_shared_with_the_column_name_is_not_a_standalone_value() -> None:
+    payload = {
+        "sheetName": "Ventas",
+        "address": "A1:B2",
+        "values": [["ciudad", "unidades"], ["Nueva Ciudad", 1]],
+        "formulas": [["", ""], ["", ""]],
+        "text": [["ciudad", "unidades"], ["Nueva Ciudad", "1"]],
+        "rowCount": 2,
+        "columnCount": 2,
+        "hasHeader": True,
+    }
+    summary = make_summary(payload)
+    valid = answer_question(
+        summary,
+        "¿Qué ciudades hay?",
+        RecordingExplain(Explanation(text="Hay Nueva Ciudad (1).")),
+    )
+    assert valid.source == SOURCE_MODEL
+
+    invented = answer_question(
+        summary,
+        "¿Qué ciudades hay?",
+        RecordingExplain(Explanation(text="Hay Nueva Ciudad (1) y Ciudad.")),
+    )
+    assert invented.source == SOURCE_SUMMARY
+    assert invented.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+
+
+def test_a_model_draft_with_a_writing_verb_is_accepted(
+    sales_summary: InsightSummary,
+) -> None:
+    accepted = answer_question(
+        sales_summary,
+        "¿Qué productos hay?",
+        RecordingExplain(
+            Explanation(text="Encontramos Teclado (3), Ratón (1), Monitor (1) y Portátil (1).")
+        ),
+    )
+
+    assert accepted.source == SOURCE_MODEL
+    assert accepted.fallback_reason is None
+
+
+def test_a_model_draft_with_a_changed_count_falls_back_to_the_summary(
+    sales_summary: InsightSummary,
+) -> None:
+    changed = "Hay Teclado (1), Ratón (1), Monitor (1) y Portátil (1)."
+
+    rejected = answer_question(
+        sales_summary,
+        "¿Qué productos hay?",
+        RecordingExplain(Explanation(text=changed)),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert rejected.answer.startswith("Valores de producto: ")
+
+
+def test_a_model_draft_with_invented_dates_falls_back_to_the_summary(
+    sales_summary: InsightSummary,
+) -> None:
+    valid = (
+        "Las fechas son 2026-01-03, 2026-01-10, 2026-01-17, "
+        "2026-02-07, 2026-02-14 y 2026-03-27."
+    )
+    accepted = answer_question(
+        sales_summary,
+        "¿Qué fechas hay?",
+        RecordingExplain(Explanation(text=valid)),
+    )
+
+    assert accepted.source == SOURCE_MODEL
+    assert accepted.fallback_reason is None
+
+    invented = (
+        "Las fechas son 2026-01-03, 2026-01-10, 2026-01-17, "
+        "2026-02-07, 2026-02-14 y 2026-04-01."
+    )
+    rejected = answer_question(
+        sales_summary,
+        "¿Qué fechas hay?",
+        RecordingExplain(Explanation(text=invented)),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert rejected.answer.startswith("Fechas de fecha: ")
+    assert "2026-04-01" not in rejected.answer
+
+
+def test_a_truncated_sheet_answers_the_list_with_the_scope_notice(
+    sales_summary: InsightSummary,
+) -> None:
+    valid = "Hay Teclado (3), Ratón (1), Monitor (1) y Portátil (1)."
+
+    answer = answer_question(
+        sales_summary,
+        "¿Qué productos hay?",
+        RecordingExplain(Explanation(text=valid)),
+        truncated=True,
+    )
+
+    assert answer.source == SOURCE_MODEL
+    assert answer.fallback_reason is None
+    assert "Teclado (3)" in answer.answer
+    assert answer.answer.endswith("parte leída.")
+
+
+def test_a_summary_without_categorical_or_temporal_columns_answers_no_list() -> None:
+    summary = make_summary(
+        {
+            "sheetName": "Hoja",
+            "address": "A1:A3",
+            "values": [["unidades"], [3], [10]],
+            "formulas": [[""], [""], [""]],
+            "text": [["unidades"], ["3"], ["10"]],
+            "rowCount": 3,
+            "columnCount": 1,
+            "hasHeader": True,
+        }
+    )
+
+    for question in ("¿Qué productos hay?", "¿Qué fechas hay?"):
+        assert figure_for_question(summary, question) is None, question
+        assert figures_for_question(summary, question) == (), question
+
+
+def test_a_temporal_column_without_sample_answers_the_extremes_not_a_list() -> None:
+    summary = InsightSummary(
+        "Hoja",
+        "A1:B3",
+        (
+            Evidence(
+                "profile.column-0.min-date",
+                "profile",
+                "Fecha mínima de fecha",
+                "2026-01-03",
+            ),
+            Evidence(
+                "profile.column-0.max-date",
+                "profile",
+                "Fecha máxima de fecha",
+                "2026-03-27",
+            ),
+        ),
+    )
+
+    # Sin muestra distinta no hay lista que responder: no se inventa una.
+    assert figure_for_question(summary, "fechas de fecha") is None
+    assert figures_for_question(summary, "fechas de fecha") == ()
+
+    # La redacción con fechas ajenas se rechaza y el respaldo cita los extremos.
+    rejected = answer_question(
+        summary,
+        "fechas de fecha",
+        RecordingExplain(
+            Explanation(
+                text="Las fechas son 2026-01-03, 2026-01-10, 2026-02-07 y 2026-03-27."
+            )
+        ),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY_WITHOUT_FIGURE
+    assert "2026-01-03" in rejected.answer
+    assert "2026-03-27" in rejected.answer
+    assert "2026-01-10" not in rejected.answer
+
+
+def test_a_model_draft_with_a_count_on_a_date_falls_back_to_the_summary(
+    sales_summary: InsightSummary,
+) -> None:
+    counted = (
+        "Hay 2026-01-03 (2), 2026-01-10, 2026-01-17, "
+        "2026-02-07, 2026-02-14 y 2026-03-27."
+    )
+
+    rejected = answer_question(
+        sales_summary,
+        "¿Qué fechas hay?",
+        RecordingExplain(Explanation(text=counted)),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert rejected.answer.startswith("Fechas de fecha: ")
+
+
+def _profile_figure(evidence_id: str, value: float, label: str = "Dato") -> Evidence:
+    return Evidence(evidence_id, "profile", label, value, value)
+
+
+def test_the_unique_count_ranking_returns_the_largest_column() -> None:
+    summary = InsightSummary(
+        "Ventas",
+        "A1:B2",
+        (
+            _profile_figure(
+                "profile.column-0.unique-count", 2.0, "Valores únicos de fecha"
+            ),
+            _profile_figure(
+                "profile.column-1.unique-count", 7.0, "Valores únicos de producto"
+            ),
+            _profile_figure(
+                "profile.column-2.unique-count", 3.0, "Valores únicos de provincia"
+            ),
+        ),
+    )
+    figure = figure_for_question(summary, "¿Qué columna tiene más valores únicos?")
+
+    assert figure is not None
+    assert figure.id == "profile.column-1.unique-count"
+    assert figure.number == 7.0
+    assert [
+        evidence.id
+        for evidence in figures_for_question(
+            summary, "¿Qué columna tiene más valores únicos?"
+        )
+    ] == ["profile.column-1.unique-count"]
+
+
+def test_a_ranking_tie_returns_every_tied_evidence() -> None:
+    summary = InsightSummary(
+        "Ventas",
+        "A1:B2",
+        (
+            _profile_figure(
+                "profile.column-0.unique-count", 5.0, "Valores únicos de fecha"
+            ),
+            _profile_figure(
+                "profile.column-1.unique-count", 5.0, "Valores únicos de producto"
+            ),
+            _profile_figure(
+                "profile.column-2.unique-count", 1.0, "Valores únicos de provincia"
+            ),
+        ),
+    )
+    figures = figures_for_question(
+        summary, "¿Qué columna tiene más valores únicos?"
+    )
+
+    assert [figure.id for figure in figures] == [
+        "profile.column-0.unique-count",
+        "profile.column-1.unique-count",
+    ]
+
+
+def test_the_mean_and_dispersion_rankings_pick_the_largest_numeric_column(
+    sales_summary: InsightSummary,
+) -> None:
+    mean = figure_for_question(sales_summary, "¿Qué columna tiene la media más alta?")
+    dispersion = figure_for_question(sales_summary, "¿Dónde hay más dispersión?")
+
+    assert mean is not None
+    assert mean.id == "profile.column-4.mean"
+    assert mean.number == pytest.approx(108.54166666666667)
+    assert dispersion is not None
+    assert dispersion.id == "profile.column-4.std"
+    assert dispersion.number == pytest.approx(77.92663483473842)
+
+
+def test_the_quality_ranking_returns_the_most_common_issue_and_ties() -> None:
+    summary = InsightSummary(
+        "Ventas",
+        "A1:B2",
+        (
+            Evidence(
+                "quality.empty-cell", "quality", "Celdas vacías", 3.0, 3.0
+            ),
+            Evidence(
+                "quality.duplicate-row", "quality", "Filas duplicadas", 7.0, 7.0
+            ),
+            Evidence(
+                "quality.excel-error", "quality", "Errores de Excel", 1.0, 1.0
+            ),
+        ),
+    )
+    figure = figure_for_question(
+        summary, "¿Cuál es el problema de calidad más común?"
+    )
+
+    assert figure is not None
+    assert figure.id == "quality.duplicate-row"
+    assert figure.number == 7.0
+
+    tied = InsightSummary(
+        "Ventas",
+        "A1:B2",
+        (
+            Evidence(
+                "quality.empty-cell", "quality", "Celdas vacías", 4.0, 4.0
+            ),
+            Evidence(
+                "quality.duplicate-row", "quality", "Filas duplicadas", 4.0, 4.0
+            ),
+            Evidence(
+                "quality.wrong-type", "quality", "Tipos incorrectos", 1.0, 1.0
+            ),
+        ),
+    )
+    assert [
+        evidence.id
+        for evidence in figures_for_question(
+            tied, "¿Cuál es el problema de calidad más común?"
+        )
+    ] == ["quality.empty-cell", "quality.duplicate-row"]
+
+
+def test_the_anomaly_rankings_pick_the_method_and_the_column(
+    sales_summary: InsightSummary,
+) -> None:
+    method = figure_for_question(sales_summary, "¿Qué método detecta más anomalías?")
+    column = figure_for_question(sales_summary, "¿En qué columna hay más atípicos?")
+
+    assert method is not None
+    assert method.id == "anomalies.method.moving-average"
+    assert method.number == 1.0
+    assert column is not None
+    assert column.id == "anomalies.method.moving-average.column-3"
+    assert column.number == 1.0
+
+
+def test_the_date_range_combines_the_existing_extremes_and_validates(
+    sales_summary: InsightSummary,
+) -> None:
+    question = "¿Qué rango de fechas cubre la hoja?"
+    range_figure = figure_for_question(sales_summary, question)
+
+    assert range_figure is not None
+    assert range_figure.id == "profile.date-range"
+    assert range_figure.source == "profile"
+    assert "2026-01-03" in str(range_figure.value)
+    assert "2026-03-27" in str(range_figure.value)
+    assert all(evidence.id != range_figure.id for evidence in sales_summary.evidence)
+    assert figures_for_question(sales_summary, question) == (range_figure,)
+    assert figures_match_evidence(
+        "La hoja cubre de 2026-01-03 a 2026-03-27.",
+        (range_figure.id,),
+        sales_summary,
+    )
+    assert figures_match_evidence(
+        "La hoja cubre del 03/01/2026 al 27/03/2026.",
+        (range_figure.id,),
+        sales_summary,
+    )
+    assert not figures_match_evidence(
+        "La hoja cubre de 2025-01-03 a 2026-03-27.",
+        (range_figure.id,),
+        sales_summary,
+    )
+    assert figure_in_text("La hoja cubre de 2026-01-03 a 2026-03-27.", range_figure)
+    assert not figure_in_text("La hoja cubre de 2026-01-03.", range_figure)
+
+    rejected = answer_question(
+        sales_summary,
+        question,
+        RecordingExplain(Explanation(text="La hoja cubre de 2025-01-03 a 2026-03-27.")),
+    )
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert "2026-01-03" in rejected.answer
+    assert "2026-03-27" in rejected.answer
+    assert "2025-01-03" not in rejected.answer
+
+
+def test_headline_questions_answer_with_the_existing_headlines(
+    sales_summary: InsightSummary,
+) -> None:
+    expected = headlines(sales_summary)
+
+    assert expected
+    for question in ("¿Qué me puedes preguntar?", "¿Cuáles son los titulares?"):
+        assert figures_for_question(sales_summary, question) == expected
+        figure = figure_for_question(sales_summary, question)
+        assert figure is not None
+        assert figure.id == expected[0].id
+
+
+def test_the_column_counts_count_profile_columns_and_numeric_ones(
+    sales_summary: InsightSummary,
+) -> None:
+    total = figure_for_question(sales_summary, "¿Cuántas columnas tiene la hoja?")
+    numeric = figure_for_question(sales_summary, "¿Cuántas son numéricas?")
+
+    assert total is not None
+    assert total.id == "profile.column-count"
+    assert total.number == 5.0
+    assert numeric is not None
+    assert numeric.id == "profile.numeric-column-count"
+    assert numeric.number == 2.0
+    assert all(
+        evidence.id not in {"profile.column-count", "profile.numeric-column-count"}
+        for evidence in sales_summary.evidence
+    )
+    assert figures_match_evidence(
+        "La hoja tiene 5 columnas.", (total.id,), sales_summary
+    )
+    assert not figures_match_evidence(
+        "La hoja tiene 8 columnas.", (total.id,), sales_summary
+    )
+    assert figures_match_evidence(
+        "La hoja tiene 2 columnas numéricas.", (numeric.id,), sales_summary
+    )
+
+
+def test_rankings_and_counts_without_evidence_return_no_figure() -> None:
+    summary = InsightSummary("Hoja", "A1:A1", ())
+
+    for question in (
+        "¿Qué columna tiene más valores únicos?",
+        "¿Qué columna tiene la media más alta?",
+        "¿Dónde hay más dispersión?",
+        "¿Cuál es el problema de calidad más común?",
+        "¿Qué método detecta más anomalías?",
+        "¿En qué columna hay más atípicos?",
+        "¿Qué rango de fechas cubre la hoja?",
+        "¿Qué me puedes preguntar?",
+        "¿Cuáles son los titulares?",
+        "¿Cuántas columnas tiene la hoja?",
+        "¿Cuántas son numéricas?",
+    ):
+        assert figure_for_question(summary, question) is None, question
+        assert figures_for_question(summary, question) == (), question
+
+
+def _summary_with_empty_cell() -> InsightSummary:
+    return make_summary(
+        {
+            "sheetName": "Hoja",
+            "address": "A1:B3",
+            "values": [["producto", "unidades"], ["Teclado", 3], ["Ratón", None]],
+            "formulas": [["", ""], ["", ""], ["", ""]],
+            "text": [["producto", "unidades"], ["Teclado", "3"], ["Ratón", ""]],
+            "rowCount": 3,
+            "columnCount": 2,
+            "hasHeader": True,
+        }
+    )
+
+
+def test_a_question_about_the_empty_cell_percentage_answers_the_derived_figure() -> None:
+    summary = _summary_with_empty_cell()
+    expected = find_evidence(summary, "derived.empty-cell-ratio")
+
+    assert expected is not None
+    assert expected.number == 25.0
+    for question in (
+        "¿Qué porcentaje de celdas está vacío?",
+        "¿Cuál es el porcentaje de celdas vacías?",
+    ):
+        assert figure_for_question(summary, question) == expected
+        assert figures_for_question(summary, question) == (expected,)
+
+
+def test_a_changed_empty_cell_percentage_falls_back_to_the_summary() -> None:
+    summary = _summary_with_empty_cell()
+    question = "¿Qué porcentaje de celdas está vacío?"
+    accepted = answer_question(
+        summary,
+        question,
+        RecordingExplain(Explanation(text="El 25 % de las celdas está vacío.")),
+    )
+
+    assert accepted.source == SOURCE_MODEL
+    assert accepted.fallback_reason is None
+
+    rejected = answer_question(
+        summary,
+        question,
+        RecordingExplain(Explanation(text="El 40 % de las celdas está vacío.")),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert rejected.answer.startswith("Porcentaje de celdas vacías: ")
+
+
+def test_the_empty_cell_percentage_without_rows_gets_no_figure() -> None:
+    summary = make_summary(
+        {
+            "sheetName": "Hoja",
+            "address": "A1:B1",
+            "values": [["producto", "unidades"]],
+            "formulas": [["", ""]],
+            "text": [["producto", "unidades"]],
+            "rowCount": 1,
+            "columnCount": 2,
+            "hasHeader": True,
+        }
+    )
+
+    assert find_evidence(summary, "quality.empty-cell").number == 0
+    assert find_evidence(summary, "derived.empty-cell-ratio") is None
+    question = "¿Qué porcentaje de celdas está vacío?"
+    assert figure_for_question(summary, question) is None
+    assert figures_for_question(summary, question) == ()
+
+
+def test_a_question_about_the_best_month_answers_the_derived_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    expected = find_evidence(sales_summary, "derived.best-period")
+
+    assert expected is not None
+    assert expected.number == 9.0
+    assert expected.motor_label == "2026-03"
+    for question in ("¿Qué mes vendió más?", "¿Qué periodo vendió más?"):
+        assert figure_for_question(sales_summary, question) == expected
+        assert figures_for_question(sales_summary, question) == (expected,)
+
+
+def test_a_changed_winning_period_falls_back_to_the_summary(
+    sales_summary: InsightSummary,
+) -> None:
+    question = "¿Qué mes vendió más?"
+    valid = "El mes que más vendió fue 2026-03 con 9 unidades."
+    accepted = answer_question(
+        sales_summary,
+        question,
+        RecordingExplain(Explanation(text=valid)),
+    )
+
+    assert accepted.source == SOURCE_MODEL
+    assert accepted.fallback_reason is None
+
+    changed = "El mes que más vendió fue 2026-02 con 9 unidades."
+    rejected = answer_question(
+        sales_summary,
+        question,
+        RecordingExplain(Explanation(text=changed)),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert "2026-03" in rejected.answer
+    assert "2026-02" not in rejected.answer
+
+
+def test_a_question_about_the_numeric_columns_sum_answers_the_derived_figure(
+    sales_summary: InsightSummary,
+) -> None:
+    expected = find_evidence(sales_summary, "derived.numeric-total-sum")
+
+    assert expected is not None
+    assert expected.number == 683.25
+    for question in (
+        "¿Cuánto suman todas las columnas numéricas?",
+        "¿Cuál es la suma de todas las columnas numéricas?",
+    ):
+        assert figure_for_question(sales_summary, question) == expected
+        assert figures_for_question(sales_summary, question) == (expected,)
+
+
+def test_a_changed_numeric_sum_falls_back_to_the_summary(
+    sales_summary: InsightSummary,
+) -> None:
+    question = "¿Cuánto suman todas las columnas numéricas?"
+    valid = "Las columnas numéricas suman 683,25 unidades."
+    accepted = answer_question(
+        sales_summary,
+        question,
+        RecordingExplain(Explanation(text=valid)),
+    )
+
+    assert accepted.source == SOURCE_MODEL
+    assert accepted.fallback_reason is None
+
+    changed = "Las columnas numéricas suman 700 unidades."
+    rejected = answer_question(
+        sales_summary,
+        question,
+        RecordingExplain(Explanation(text=changed)),
+    )
+
+    assert rejected.source == SOURCE_SUMMARY
+    assert rejected.fallback_reason == FALLBACK_REASON_DRAFT_REJECTED
+    assert rejected.answer.startswith("Suma de todas las columnas numéricas: ")
