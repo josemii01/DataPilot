@@ -149,27 +149,48 @@ class _TraceHandler(BaseHTTPRequestHandler):
 
 
 def _imprimir_evento(evento: dict) -> None:
-    def si(valor: object) -> str:
-        return str(bool(valor)).lower()
+    """Un bloque alineado por llamada, en vez de una línea larga."""
+    ancho = 62
 
-    tokens_in = evento.get("input_tokens")
-    tokens_out = evento.get("output_tokens")
-    partes = [
-        f"endpoint={evento.get('endpoint', '?')}",
-        f"ollama_called={si(evento.get('ollama_called'))}",
-        f"ollama_responded={si(evento.get('ollama_responded'))}",
-        f"accepted={si(evento.get('explanation_accepted'))}",
-        f"num_predict={evento.get('num_predict') if evento.get('num_predict') is not None else 'sin-limite'}",
-        f"duration_ms={evento.get('duration_ms', '?')}",
-        f"tokens_in={tokens_in if tokens_in is not None else '?'}",
-        f"tokens_out={tokens_out if tokens_out is not None else '?'}",
-        f"fallback={si(evento.get('fallback'))}",
-        f"resolved={si(evento.get('resolved'))}",
-    ]
+    def si(valor: object) -> str:
+        return "sí" if bool(valor) else "no"
+
+    def dato(valor: object) -> str:
+        return "—" if valor is None else str(valor)
+
+    def fila(etiqueta: str, texto: str) -> None:
+        linea = f"│ {etiqueta:<15}{texto}"
+        print(linea.ljust(ancho - 1) + "│", flush=True)
+
+    duracion = evento.get("duration_ms")
+    tiempo = f"{float(duracion) / 1000:.2f} s" if duracion is not None else "—"
+    print("┌" + "─" * (ancho - 2) + "┐", flush=True)
+    fila("EVENTO LOCAL", "traza de la petición al motor")
+    print("├" + "─" * (ancho - 2) + "┤", flush=True)
+    fila("Petición", dato(evento.get("endpoint")))
+    fila(
+        "Modelo",
+        f"llamada {si(evento.get('ollama_called'))} · "
+        f"respuesta {si(evento.get('ollama_responded'))} · "
+        f"aceptada {si(evento.get('explanation_accepted'))}",
+    )
+    fila(
+        "Tokens",
+        f"entrada {dato(evento.get('input_tokens'))} · "
+        f"salida {dato(evento.get('output_tokens'))}",
+    )
+    fila(
+        "Tiempo",
+        f"{tiempo} · tope {dato(evento.get('num_predict'))}",
+    )
+    fila(
+        "Respaldo",
+        f"{si(evento.get('fallback'))} · resuelto {si(evento.get('resolved'))}",
+    )
     reason = evento.get("fallback_reason")
     if reason is not None:
-        partes.append(f"fallback_reason={reason}")
-    print("EVENTO LOCAL " + " ".join(partes), flush=True)
+        fila("Motivo", dato(reason))
+    print("└" + "─" * (ancho - 2) + "┘", flush=True)
 
 
 def escuchar() -> None:
