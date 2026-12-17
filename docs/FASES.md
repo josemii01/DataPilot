@@ -107,7 +107,7 @@ Al implementar, abrir issues con `/delivery-workflow`: título en inglés, cuerp
 - Nulos, duplicados, errores de Excel (`#N/A`, `#VALUE!`, `#DIV/0!` y equivalentes), tipos incorrectos, inconsistencias categóricas (p. ej. «Ciudad Real» / «CIUDAD REAL» / «C. Real»).
 - Botón de reanálisis tras cambiar el libro.
 
-**Criterio de hecho:** los resultados de `demo-ventas.xlsx` y `hoja-prueba.xlsx` coinciden con el catálogo verificado del README; la hoja de demo contiene datos sintéticos.
+**Criterio de hecho:** los resultados de `demo-datapilot.xlsx` y `hoja-prueba.xlsx` coinciden con el catálogo verificado del README; los libros de demo contienen datos sintéticos.
 
 ## Fase 5 — Visualizaciones
 
