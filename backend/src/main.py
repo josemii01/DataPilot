@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import Callable, TypeVar
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -106,6 +107,8 @@ class _TrackedExplain:
         self._explain = explain
         self.called = False
         self.responded = False
+        self.input_tokens: int | None = None
+        self.output_tokens: int | None = None
 
     def explain(self, request: ExplanationRequest) -> Explanation:
         self.called = True
@@ -116,6 +119,8 @@ class _TrackedExplain:
                 self.responded = True
             raise
         self.responded = True
+        self.input_tokens = explanation.input_tokens
+        self.output_tokens = explanation.output_tokens
         return explanation
 
 
@@ -129,6 +134,9 @@ def _log_request_metrics(
     fallback: bool,
     resolved: bool,
     fallback_reason: str | None = None,
+    trace_endpoint: str | None = None,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
 ) -> None:
     """Registra un evento local con los indicadores de una petición explicada."""
     duration_ms = (time.perf_counter() - started_at) * 1000.0
@@ -153,6 +161,30 @@ def _log_request_metrics(
         str(resolved).lower(),
         reason_field,
     )
+    if trace_endpoint is None:
+        return
+    # Envío local y best effort: si el escucha no está, la petición sigue
+    # respondiendo igual. Solo van indicadores: ni filas ni texto de pregunta.
+    try:
+        httpx.post(
+            trace_endpoint,
+            json={
+                "endpoint": endpoint,
+                "ollama_called": tracked.called,
+                "ollama_responded": tracked.responded,
+                "explanation_accepted": accepted,
+                "num_predict": num_predict,
+                "duration_ms": round(duration_ms, 2),
+                "fallback": fallback,
+                "resolved": resolved,
+                "fallback_reason": fallback_reason,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+            },
+            timeout=1.0,
+        )
+    except httpx.HTTPError:
+        logger.debug("no se pudo enviar la traza local a %s", trace_endpoint)
 
 
 def _sheet_fingerprint(payload: SheetPayload) -> int:
@@ -473,6 +505,9 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 accepted=report is not None and report.source == SOURCE_MODEL,
                 fallback=report is not None and report.source != SOURCE_MODEL,
                 resolved=report is not None,
+                trace_endpoint=settings.trace_endpoint,
+                input_tokens=tracked.input_tokens,
+                output_tokens=tracked.output_tokens,
             )
 
     def answer_cached(
@@ -506,6 +541,9 @@ def create_app(explainer: Explain | None = None) -> FastAPI:
                 fallback=answer is not None and answer.source != SOURCE_MODEL,
                 resolved=answer is not None,
                 fallback_reason=answer.fallback_reason if answer is not None else None,
+                trace_endpoint=settings.trace_endpoint,
+                input_tokens=tracked.input_tokens,
+                output_tokens=tracked.output_tokens,
             )
 
     app = FastAPI(title="DataPilot")

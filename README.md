@@ -149,6 +149,15 @@ El panel incluye nombres accesibles para las secciones y tablas, roles de pesta�
 
 Phoenix es opcional y se usa en `127.0.0.1` para observar trazas del ciclo de trabajo. No es telemetría del producto ni se conecta a un servicio SaaS. En un entorno con las skills instaladas, `/setup-phoenix apply` crea `.phoenix/` y escribe `PHOENIX_COLLECTOR_ENDPOINT=http://127.0.0.1:6006` en `.env`; `/start-phoenix` arranca el colector con `uvx arize-phoenix==23.0.0 serve` solo en local y `/stop-phoenix` lo detiene. Las variables opcionales están documentadas en `.env.example`; sin `PHOENIX_COLLECTOR_ENDPOINT` no se envían trazas. Las métricas locales del backend son independientes de Phoenix.
 
+Para ver en vivo las llamadas del motor mientras haces la demo, arranca el escucha local en una terminal:
+
+```powershell
+cd backend
+.venv\Scripts\python.exe scripts/demo_trace.py
+```
+
+Se queda abierto en `http://127.0.0.1:8765/trace` hasta que pulses Ctrl+C. Arranca el backend en otra terminal con `DATAPILOT_TRACE_ENDPOINT=http://127.0.0.1:8765/trace`; cada petición a `/insights` o `/chat` añade una línea `EVENTO LOCAL` con el endpoint, si se llamó a Ollama, si se aceptó la redacción, `num_predict`, duración, tokens de entrada y salida y el motivo de respaldo. No se envían filas ni texto de pregunta, y el envío es best effort: si el escucha no está, la petición sigue respondiendo igual. El puerto se cambia con `DATAPILOT_TRACE_PORT`. Con `--once` el script hace la demo puntual de eventos de LangGraph y consumo exacto de Ollama sobre un prompt sintético.
+
 ## Contribuir y entregar cambios
 
 El flujo es **issue → rama → pull request → CI**. El trabajo parte de `staging` y las pull requests se prueban mediante CI; GitHub conserva `main` como rama predeterminada, mientras los pushes a `staging` también disparan la CI. La persona responsable integra los cambios en la rama elegida.

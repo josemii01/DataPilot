@@ -30,6 +30,7 @@ class Settings:
     ollama_think: bool
     ollama_timeout_seconds: int | None
     ollama_max_concurrent: int
+    trace_endpoint: str | None
 
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -85,4 +86,5 @@ def load_settings() -> Settings:
         ollama_max_concurrent=_env_positive_int(
             "DATAPILOT_OLLAMA_MAX_CONCURRENT", DEFAULT_OLLAMA_MAX_CONCURRENT
         ),
+        trace_endpoint=os.environ.get("DATAPILOT_TRACE_ENDPOINT", "").strip() or None,
     )

@@ -48,6 +48,8 @@ class Explanation:
 
     insights: tuple[ProposedInsight, ...] = ()
     text: str = ""
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class Explain(Protocol):

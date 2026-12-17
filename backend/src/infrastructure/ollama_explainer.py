@@ -12,7 +12,7 @@ cifras calculadas.
 from __future__ import annotations
 
 from threading import Semaphore
-from typing import Any, Callable, TypedDict
+from typing import Any, Callable, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -65,10 +65,12 @@ class ExplanationModel(BaseModel):
 
 
 class ExplanationState(TypedDict):
-    """Estado del grafo de una sola pasada: prompt de entrada y texto de salida."""
+    """Estado del grafo: prompt, texto y consumo de tokens de la respuesta."""
 
     prompt: str
     text: str
+    input_tokens: NotRequired[int | None]
+    output_tokens: NotRequired[int | None]
 
 
 class OllamaExplainer:
@@ -107,12 +109,15 @@ class OllamaExplainer:
         # Grafo del modelo local: se compila en la primera llamada y se
         # reutiliza después, para no crear cliente ni grafo en cada pregunta.
         self._graph: Any | None = None
+        self._last_tokens: tuple[int | None, int | None] = (None, None)
 
     def explain(self, request: ExplanationRequest) -> Explanation:
         """Pide la explicación y valida que tenga la forma acordada."""
+        self._last_tokens = (None, None)
         try:
             with self._generation_slots:
                 raw = self._generate(self._prompt(request))
+            input_tokens, output_tokens = self._last_tokens
         except Exception as error:
             raise ExplanationUnavailable(error) from error
         try:
@@ -132,9 +137,15 @@ class OllamaExplainer:
                         evidence_ids=tuple(item.evidence_ids),
                     )
                     for item in data.insights
-                )
+                ),
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
             )
-        return Explanation(text=data.text)
+        return Explanation(
+            text=data.text,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        )
 
     def _prompt(self, request: ExplanationRequest) -> str:
         data = (
@@ -169,6 +180,10 @@ class OllamaExplainer:
         result: ExplanationState = self._explain_graph().invoke(
             {"prompt": prompt, "text": ""}
         )
+        self._last_tokens = (
+            result.get("input_tokens"),
+            result.get("output_tokens"),
+        )
         return result["text"]
 
     def _explain_graph(self) -> Any:
@@ -200,8 +215,14 @@ class OllamaExplainer:
             client_kwargs=client_kwargs,
         )
 
-        def call_model(state: ExplanationState) -> dict[str, str]:
-            return {"text": _content_text(chat_model.invoke(state["prompt"]))}
+        def call_model(state: ExplanationState) -> dict[str, object]:
+            response = chat_model.invoke(state["prompt"])
+            usage = getattr(response, "usage_metadata", None) or {}
+            return {
+                "text": _content_text(response),
+                "input_tokens": usage.get("input_tokens"),
+                "output_tokens": usage.get("output_tokens"),
+            }
 
         graph = StateGraph(ExplanationState)
         graph.add_node("explicar", call_model)
